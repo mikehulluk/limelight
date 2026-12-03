@@ -50,6 +50,11 @@ versions may break things.
 
 ### Changed
 
+- **CSV doubles are written exactly.** A CSV dataset's doubles were written
+  with 12 significant digits, so a large counter or a long timestamp lost
+  digits; each is now the shortest text that reads back to the same value
+  (`0.1`, `1.0`, `1234567890.1234567`). Every CSV's bytes, and so its
+  fingerprint, change once. A non-finite double is still refused: use `None`.
 - **`.ll` folders are deprecated.** Writing or opening a `.ll` folder still
   works, with a `DeprecationWarning`; from the next release `.ll` means a
   zip only, like `.limelight`. Name folders `.llf` (or `.llf.local`).

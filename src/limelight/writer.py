@@ -632,7 +632,11 @@ def _format_csv_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, float):
-        return _dhall_float(value)
+        # The shortest text that reads back to the same double: a CSV is
+        # data, so it must not round (Dhall literals keep `_dhall_float`).
+        if not math.isfinite(value):
+            raise ValueError(f"a CSV cannot hold the non-finite float {value!r}: use None for a missing value")
+        return repr(float(value))
     return str(value)
 
 
