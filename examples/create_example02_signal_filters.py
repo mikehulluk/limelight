@@ -448,7 +448,7 @@ Each filter's response is a function of `frequencies_hz`{{role="parameter"}}, th
 
 
 def main() -> None:
-    output = ROOT / "_build" / "examples" / "example02-signal-filters.limelight"
+    output = ROOT / "_build" / "examples" / "example02-signal-filters.llf"
     build_project().write_folder(output, overwrite=True)
     print(output)
 

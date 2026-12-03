@@ -562,3 +562,72 @@ def test_a_time_series_artist_names_its_transform() -> None:
     from limelight.writer import TimeSeriesArtist
 
     assert TimeSeriesArtist(data="src", array="y").transform == "identity"
+
+
+@pytest.mark.parametrize("panel", [1, 2])
+def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path, panel: int) -> None:
+    """Only the bottom of stacked panels labels the shared x-axis, but a view
+    limiting x on any of them - the top one, as fig.view().xlim() does by
+    default - is the window of all of them."""
+    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.writer import figure_view_builder
+
+    package_dir = _two_panel_package(tmp_path)
+    actions = figure_view_builder("bode").xlim(2.0, 50.0, panel=panel).actions
+    project_view = LimelightProject(title="v", authors=["Test"]).add_figure_view(id="zoom", ref="bode", actions=actions)
+    view_actions = [
+        {"ref": action.ref, "action": {"xLower": 2.0, "xUpper": 50.0}} for action in project_view.actions
+    ]
+    with open_limelight(package_dir) as package:
+        manifest = package.manifest_json()
+        assert {spec["id"] for spec in manifest["figures"][0]["axesSpecs"]} >= {a["ref"] for a in view_actions}
+        runtime = LimelightRuntime(package, manifest)
+        figure = Figure()
+        _render_figure_view_to_matplotlib_figure(runtime, figure, "bode", figure_view_actions=view_actions)
+
+    for axes in figure.axes:
+        assert axes.get_xlim() == pytest.approx((2.0, 50.0))
+
+
+def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path: Path) -> None:
+    """A large series opens on the whole range of its shared x-axis; one drawn
+    on a panel after the windowed one must not undo the view's window."""
+    import h5py
+    import numpy as np
+
+    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.writer import Index, Panel, TimeSeriesArtist, hdf_array
+
+    h5 = tmp_path / "series.h5"
+    with h5py.File(h5, "w") as handle:
+        handle["/a"] = np.sin(np.arange(5000) / 100.0)
+        handle["/b"] = np.cos(np.arange(5000) / 100.0)
+    project = LimelightProject(title="Big", authors=["Test"])
+    project.add_hdf_dataset(
+        id="big", hdf5_path=h5, y_arrays=[hdf_array("a", "/a"), hdf_array("b", "/b")], index=Index.regular_int(0, 1)
+    )
+    project.add_figure(
+        id="stack",
+        title="Stack",
+        panels=[
+            Panel(time_series=[TimeSeriesArtist(data="big", array="a")], data="big", x="unused"),
+            Panel(time_series=[TimeSeriesArtist(data="big", array="b")], data="big", x="unused"),
+        ],
+    )
+    package_dir = project.write_folder(tmp_path / "pkg.llf")
+
+    with open_limelight(package_dir) as package:
+        manifest = package.manifest_json()
+        top_id = manifest["figures"][0]["axesSpecs"][0]["id"]
+        runtime = LimelightRuntime(package, manifest)
+        figure = Figure()
+        _render_figure_view_to_matplotlib_figure(
+            runtime, figure, "stack", figure_view_actions=[{"ref": top_id, "action": {"xLower": 1000, "xUpper": 2000}}]
+        )
+        for axes in figure.axes:
+            assert axes.get_xlim() == pytest.approx((1000.0, 2000.0))
+            # Each series redrew for the window, not just the axis: no
+            # panel is left holding the whole range behind it.
+            for line in axes.lines:
+                xs = np.asarray(line.get_xdata(), dtype=float)
+                assert xs.size and xs.min() >= 1000.0 - 1 and xs.max() <= 2000.0 + 1

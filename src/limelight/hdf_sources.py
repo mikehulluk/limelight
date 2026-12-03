@@ -6,9 +6,11 @@ columns, and is as long as the source's other arrays. `verify` runs this over
 a package, and the writer runs it when a dataset is added, so a wrong binding
 is reported where it is made rather than by the viewer at first draw.
 
-An hdf source's file is either in the package, at its `path`, or - with a
-`remote` entry - at a URL, downloaded into the reader's cache (see
-remote_files); `hdf_file_path` says where it is either way.
+An hdf source's file is either in the package, at its `path`; with a
+`remote` entry, at a URL, downloaded into the reader's cache (see
+remote_files); or, with a `local` entry in a `.llf.local` package, a file on
+this computer, read where it is once it passes the local-path rules (see
+local_files). `hdf_file_path` says where it is in every case.
 
 A writer describing a remote file it has no copy of declares each dataset's
 dtype and shape instead (`check_declared_bindings`): the same checks run
@@ -30,7 +32,16 @@ from .remote_files import RemoteFile, RemoteFileNotDownloaded, download, remote_
 
 
 def hdf_file_path(package: Any, source: dict[str, Any]) -> Path:
-    """Where an hdf source's file is; RemoteFileNotDownloaded if it is not here yet."""
+    """Where an hdf source's file is; RemoteFileNotDownloaded if it is not here yet.
+
+    A local file is checked (local_files.verified_path) before its path is
+    given: LocalFileError if the package may not name it, or it is not the
+    file the manifest describes.
+    """
+    if source.get("local"):
+        from .local_files import verified_path
+
+        return verified_path(package, source)
     remote = remote_file_of(source)
     if remote is None:
         return package.package_path(source["path"])

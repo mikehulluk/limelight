@@ -54,7 +54,9 @@ native installers have: an entry in the applications menu, a taskbar icon,
 and `.limelight` files that open with Limelight. `LL desktop-entry --remove`
 takes it away again.
 
-The scripts in `examples/` build sample packages into `_build/examples/`, and
+The scripts in `examples/` build sample packages into `_build/examples/`;
+`examples/example40_incremental/` builds a report one figure at a time with
+Snakemake, each figure a figure package of its own.
 `src/limelight/language-reference/` holds the Dhall types a manifest is
 written against; the writer copies them into every package it builds.
 

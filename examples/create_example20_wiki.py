@@ -224,7 +224,7 @@ The current figure includes a map spec backed by the wiki places latitude/longit
 
 
 def main() -> None:
-    output = ROOT / "_build" / "examples" / "example20-wiki.limelight"
+    output = ROOT / "_build" / "examples" / "example20-wiki.llf"
     build_project().write_folder(output, overwrite=True)
     (output / "data" / "countries.geojson").write_text(
         json.dumps(COUNTRIES_GEOJSON, indent=2),

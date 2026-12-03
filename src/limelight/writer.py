@@ -7,8 +7,10 @@ import io
 import json
 import logging
 import math
+import os
 import re
 import shutil
+import warnings
 import zipfile
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -36,7 +38,14 @@ from .geometry import (
     DEFAULT_PAGE_WIDTH_MM,
 )
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
-from .reader import PACKAGE_SUFFIXES, LimelightError
+from .reader import (
+    DEPRECATED_FOLDER_SUFFIXES,
+    FOLDER_SUFFIXES,
+    LL_FOLDER_DEPRECATION,
+    LOCAL_FOLDER_SUFFIX,
+    PACKAGE_SUFFIXES,
+    LimelightError,
+)
 from .remote_files import RemoteFile
 from .signing import DocumentSignature, sign_digest, sign_document
 from .story_syntax import code_tokens_json
@@ -320,6 +329,49 @@ class PageGeometry:
                 ("marginTB", _dhall_float(self.margin_tb_mm)),
             ]
         )
+
+
+# The resolution of a figure's preview raster. One standard value, in place of
+# a dpi picked ad hoc per figure; named like images.DEFAULT_MAX_WIDTH.
+DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI = 150
+
+
+@dataclass(frozen=True)
+class FigureContext:
+    """What a figure needs to render itself before there is necessarily a project to ask.
+
+    ``page`` sizes a preview to the column it will sit in, ``typography``
+    makes it look like the finished figure rather than matplotlib's defaults,
+    ``preview_dpi`` is the preview raster's resolution, and
+    ``draft_watermark`` stamps the preview "DRAFT".
+
+    The watermark is on whichever way the context was made: a preview is
+    never the deliverable (the real rendering is drawn from the figure's
+    spec and data), whether or not a project was in hand. Turn it off with
+    ``dataclasses.replace(context, draft_watermark=False)``.
+
+    Being plain data, one context can be declared once and imported by every
+    figure script of a report that wants its previews to match its page.
+    """
+
+    page: PageGeometry = PageGeometry()
+    typography: Typography = Typography()
+    preview_dpi: int = DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI
+    draft_watermark: bool = True
+
+    def __post_init__(self) -> None:
+        if self.preview_dpi <= 0:
+            raise ValueError(f"preview_dpi must be more than zero, not {self.preview_dpi}")
+
+    @classmethod
+    def default(cls) -> "FigureContext":
+        """The context when nothing says otherwise: an A4 page and the built-in typography."""
+        return cls()
+
+    @classmethod
+    def from_project(cls, project: "LimelightProject") -> "FigureContext":
+        """The page and typography ``project`` uses, with the default dpi and watermark."""
+        return cls(page=project.page, typography=project.typography)
 
 
 
@@ -1000,14 +1052,23 @@ class Dataset:
     header: bool = True
     provenance: SourceProvenance | None = None
     signatures: list[DocumentSignature] = field(default_factory=list)
+    # The CSV already encoded, for a dataset that came from a figure package
+    # (see figure_package): written as it is, and its arrays carry only their
+    # schema. None for a dataset whose values are held here.
+    csv_data: bytes | None = field(default=None, repr=False, compare=False)
 
     def sample_count(self) -> int:
+        if self.csv_data is not None:
+            rows = sum(1 for _ in csv.reader(io.StringIO(self.csv_data.decode("utf-8"), newline="")))
+            return rows - 1 if self.header else rows
         lengths = {len(spec.values) for spec in self.arrays.values()}
         if len(lengths) != 1:
             raise ValueError(f"Dataset {self.id!r} arrays have different lengths: {sorted(lengths)}")
         return lengths.pop()
 
     def csv_bytes(self) -> bytes:
+        if self.csv_data is not None:
+            return self.csv_data
         handle = io.StringIO(newline="")
         writer = csv.writer(handle)
         names = list(self.arrays)
@@ -1367,6 +1428,12 @@ class HdfDataset:
     url: str | None = None
     sha256: str | None = None
     size_bytes: int | None = None
+    # Set for a file on this computer that a .llf.local package names rather
+    # than holds (see local_files): its absolute path, and whether the writer
+    # was given it as relative, in which case the manifest names it relative
+    # to the folder holding the package. sha256/size_bytes are the file's.
+    local_path: Path | None = None
+    local_path_relative: bool = False
 
     def manifest_source(self) -> dict[str, Any]:
         """This source as a manifest holds it - enough of it for the
@@ -1397,6 +1464,44 @@ class HdfDataset:
             digest = _file_sha256(self.hdf5_source_path)
         return [(self.path, digest[:8])]
 
+    def _render_local(self, package_folder: Path | None, bundle_local: bool) -> str:
+        if self.local_path is None or bundle_local:
+            return "None Limelight.LocalFile"
+        from .local_files import manifest_path
+
+        if package_folder is None:
+            stored = str(self.local_path)
+        else:
+            stored = manifest_path(
+                self.local_path, given_relative=self.local_path_relative, package_folder=package_folder
+            )
+        local = _record(
+            [
+                ("path", _quote(stored)),
+                ("sha256", _quote(self.sha256 or "")),
+                ("sizeBytes", str(self.size_bytes)),
+            ]
+        )
+        return f"Some\n{_indent(local, 2)}"
+
+    def check_local_file_unchanged(self) -> None:
+        """Raise LimelightError if a local file is no longer the one that was added.
+
+        Its digest is what the manifest records and what readers check, so a
+        file changed since `add_hdf_dataset` must be added again (its
+        bindings were checked against the old bytes).
+        """
+        if self.local_path is None:
+            return
+        from .local_files import file_sha256, require_regular_file
+
+        context = f"hdf dataset {self.id!r}"
+        info = require_regular_file(self.local_path, context)
+        if info.st_size != self.size_bytes or file_sha256(self.local_path) != self.sha256:
+            raise LimelightError(
+                f"{context}: {self.local_path} has changed since it was added; add the dataset again"
+            )
+
     def _render_remote(self) -> str:
         if self.url is None:
             return "None Limelight.RemoteFile"
@@ -1409,15 +1514,23 @@ class HdfDataset:
         )
         return f"Some\n{_indent(remote, 2)}"
 
-    def write_source_file(self, package_root: Path) -> None:
+    def write_source_file(self, package_root: Path, *, bundle_local: bool = False) -> None:
         if self.url is not None:
+            return
+        if self.local_path is not None and not bundle_local:
             return
         assert self.hdf5_source_path is not None
         target = package_root / self.path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(self.hdf5_source_path, target)
 
-    def render_source(self) -> str:
+    def render_source(self, *, package_folder: Path | None = None, bundle_local: bool = False) -> str:
+        """This source as project.dhall holds it.
+
+        `package_folder` is the folder that will hold the package, which a
+        local file given as relative is named relative to; `bundle_local`
+        writes a local file as bundled, for a package that holds it.
+        """
         payload = _record(
             [
                 ("id", _quote(self.id)),
@@ -1443,6 +1556,7 @@ class HdfDataset:
                 ("largeSeriesChunkSize", str(self.chunk_size)),
                 ("statusCodes", _list([code.render() for code in self.status_codes], "Limelight.StatusCode")),
                 ("remote", self._render_remote()),
+                ("local", self._render_local(package_folder, bundle_local)),
                 ("provenance", _optional_provenance(self.provenance)),
                 ("signatures", _render_signatures(self.signatures)),
             ]
@@ -2786,6 +2900,7 @@ def hdf_source(
     status_codes: Sequence[StatusCode] = (),
     remote: RemoteFile | None = None,
     shapes: Mapping[str, tuple[str, Sequence[int]]] | None = None,
+    local_path: str | Path | None = None,
 ) -> HdfDataset:
     """An hdf source, bundled in the package or, given a `url`, not - checked
     against its file now, but not yet part of any project:
@@ -2811,21 +2926,42 @@ def hdf_source(
     mean (see `StatusCode`); one table serves the whole source. A file
     whose status datasets give one code different meanings is two
     sources over the same file.
+
+    `local_path`, given instead of `hdf5_path`, is a file on this computer
+    that the package names rather than holds: only a package written as a
+    `*.llf.local` folder may have one, and it is read where it is. A
+    relative `local_path` is relative to the current directory, like any
+    path; the manifest names it relative to the folder holding the
+    package, so the two can move together. The file's SHA-256 and size are
+    recorded, and the file must still be those bytes when the package is
+    written and whenever it is read. `LL bundle` (or `write_archive`)
+    copies it into the package. A source has one residency, so `url` or
+    `remote` with `local_path` is an error.
     """
     context = f"hdf dataset {id!r}"
-    if (hdf5_path is None) == (remote is None):
-        raise ValueError(f"{context}: give exactly one of hdf5_path and remote")
+    if local_path is not None and (url is not None or remote is not None):
+        raise ValueError(f"{context}: a source is either local or remote; give local_path or url/remote, not both")
+    if sum(given is not None for given in (hdf5_path, remote, local_path)) != 1:
+        raise ValueError(f"{context}: give exactly one of hdf5_path, remote and local_path")
     if remote is not None and url is not None:
         raise ValueError(f"{context}: url goes with hdf5_path; a remote file's URL is in `remote`")
     if remote is not None and shapes is None:
         raise ValueError(f"{context}: a remote file needs `shapes`, the dtype and shape of each dataset")
     if remote is None and shapes is not None:
         raise ValueError(f"{context}: `shapes` is only for a remote file; the bindings are checked against hdf5_path")
+    local_file: Path | None = None
+    if local_path is not None:
+        from .local_files import is_network_path, require_regular_file
+
+        if is_network_path(str(local_path)):
+            raise ValueError(f"{context}: local_path {str(local_path)!r} is a network path or URL; only paths on this computer are allowed")
+        local_file = Path(os.path.abspath(local_path))
+        require_regular_file(local_file, context)
     dataset = HdfDataset(
         id=id,
         title=title,
         path=path or f"data/{id}.h5",
-        hdf5_source_path=Path(hdf5_path) if hdf5_path is not None else None,
+        hdf5_source_path=Path(hdf5_path) if hdf5_path is not None else local_file,
         y_arrays=[_normalize_hdf_array(entry) for entry in y_arrays],
         index=index or Index.no_index(),
         chunk_size=chunk_size,
@@ -2864,6 +3000,16 @@ def hdf_source(
         return dataset
     assert dataset.hdf5_source_path is not None
     check_hdf_bindings(dataset.hdf5_source_path, bindings, context, status_codes=codes_payload)
+    if local_file is not None:
+        from .local_files import file_sha256
+
+        assert local_path is not None
+        dataset.local_path = local_file
+        dataset.local_path_relative = not Path(local_path).is_absolute()
+        dataset.sha256 = file_sha256(local_file)
+        dataset.size_bytes = local_file.stat().st_size
+        dataset.signatures = _sign_all_digest(bytes.fromhex(dataset.sha256), signers) if signers else []
+        return dataset
     if url is not None:
         dataset.url = url
         dataset.sha256 = _file_sha256(dataset.hdf5_source_path)
@@ -3263,6 +3409,7 @@ class LimelightProject:
         status_codes: Sequence[StatusCode] = (),
         remote: RemoteFile | None = None,
         shapes: Mapping[str, tuple[str, Sequence[int]]] | None = None,
+        local_path: str | Path | None = None,
     ) -> HdfDataset:
         """`hdf_source(...)` (see there), added to this project."""
 
@@ -3270,7 +3417,7 @@ class LimelightProject:
             hdf_source(
                 id=id, hdf5_path=hdf5_path, y_arrays=y_arrays, index=index, chunk_size=chunk_size, title=title,
                 path=path, provenance=provenance, signers=signers, url=url, status_codes=status_codes,
-                remote=remote, shapes=shapes,
+                remote=remote, shapes=shapes, local_path=local_path,
             )
         )
 
@@ -3337,6 +3484,25 @@ class LimelightProject:
         )
         self.figure_specs.append(figure_spec)
         return figure_spec
+
+    def add_figure_package(self, path: str | Path) -> FigureSpec:
+        """Add the figure that a figure package (`.pfig`, `.pfigf` or
+        `.pfigf.local`, written by `CapturingFigure.write_pfig`) holds, with
+        its views and data.
+
+        Only the package's manifest and spec are read now, and its files
+        checked; the data is copied in when the project is written. A local
+        HDF5 file stays local - so the project must then be written as a
+        `.llf.local` folder (or a zip, which copies it in) - and a relative
+        path to it is rewritten relative to where the project is. The
+        package's preview is not carried into the project.
+
+        Its figure, view and dataset ids must not already be in the project.
+        """
+
+        from .figure_package import add_figure_package
+
+        return add_figure_package(self, path)
 
     def add_mpl_figure(
         self,
@@ -3407,6 +3573,13 @@ class LimelightProject:
         if existing is None:
             self.add_csv_dataset(id=dataset_id, arrays=columns, provenance=provenance)
             return
+        if existing.csv_data is not None:
+            # Its columns are the package's, not this capture's, even where
+            # the names (col0, col1, ...) happen to be the same.
+            raise ValueError(
+                f"dataset {dataset_id!r} came from a figure package, so a captured figure cannot draw from it; "
+                "give this figure a dataset_id of its own"
+            )
         missing = {name: values for name, values in columns.items() if name not in existing.arrays}
         if not missing:
             return
@@ -3504,7 +3677,9 @@ class LimelightProject:
             forms=_one_form(controls, form_title, form_caption),
         )
 
-    def render_project_dhall(self) -> str:
+    def render_project_dhall(self, *, package_folder: Path | None = None, bundle_local: bool = False) -> str:
+        """project.dhall. `package_folder` and `bundle_local` are for local
+        sources: see `HdfDataset.render_source`."""
         _, story_figure_views = self.render_story_markdown()
         figure_views = [*self.figure_views, *story_figure_views]
         resolved = self.resolve_story()
@@ -3544,7 +3719,10 @@ class LimelightProject:
                 ),
                 ("sources", _list(
                     [dataset.render_source() for dataset in self.datasets]
-                    + [dataset.render_source() for dataset in self.hdf_datasets],
+                    + [
+                        dataset.render_source(package_folder=package_folder, bundle_local=bundle_local)
+                        for dataset in self.hdf_datasets
+                    ],
                     "Limelight.Source",
                 )),
                 ("figures", _list([figure.render() for figure in self.figure_specs], "Limelight.FigureSpec")),
@@ -3730,15 +3908,31 @@ class LimelightProject:
         *,
         overwrite: bool = False,
         schema_dir: str | Path | None = None,
+        _bundle_local: bool = False,
     ) -> Path:
+        """Write the package as a folder: `name.llf`, or `name.llf.local` if
+        it names local files (`add_hdf_dataset(local_path=...)`), which only
+        a `.llf.local` folder may. (`_bundle_local` is write_archive's: copy
+        local files in instead.)"""
         package_root = Path(path)
+        local_sources = [dataset for dataset in self.hdf_datasets if dataset.local_path is not None]
+        if local_sources and not _bundle_local and not package_root.name.endswith(LOCAL_FOLDER_SUFFIX):
+            named = ", ".join(repr(dataset.id) for dataset in local_sources)
+            raise ValueError(
+                f"{package_root.name}: this project references local files (sources {named}); "
+                f"write it as a *{LOCAL_FOLDER_SUFFIX} folder, or bundle them (write_archive, or LL bundle)"
+            )
+        if package_root.suffix in DEPRECATED_FOLDER_SUFFIXES:
+            warnings.warn(f"{package_root}: {LL_FOLDER_DEPRECATION}", DeprecationWarning, stacklevel=2)
+        for dataset in local_sources:
+            dataset.check_local_file_unchanged()
         if package_root.exists():
             if not overwrite:
                 raise FileExistsError(f"{package_root} already exists")
             if package_root.is_file():
                 package_root.unlink()
             else:
-                if package_root.suffix not in PACKAGE_SUFFIXES:
+                if not package_root.name.endswith(PACKAGE_SUFFIXES):
                     raise ValueError(
                         f"Refusing to recursively overwrite folder {package_root}; "
                         f"a package folder ends in one of {', '.join(PACKAGE_SUFFIXES)}"
@@ -3749,7 +3943,7 @@ class LimelightProject:
         for dataset in self.datasets:
             dataset.write_csv(package_root)
         for hdf_dataset in self.hdf_datasets:
-            hdf_dataset.write_source_file(package_root)
+            hdf_dataset.write_source_file(package_root, bundle_local=_bundle_local)
 
         self._copy_schema(package_root, schema_dir=schema_dir)
         resolved = self.resolve_story()
@@ -3764,7 +3958,10 @@ class LimelightProject:
         story_path = package_root / "story" / "index.md"
         story_path.parent.mkdir(parents=True, exist_ok=True)
         story_path.write_text(resolved.markdown, encoding="utf-8", newline="\n")
-        (package_root / "project.dhall").write_text(self.render_project_dhall(), encoding="utf-8")
+        manifest = self.render_project_dhall(
+            package_folder=Path(os.path.abspath(package_root)).parent, bundle_local=_bundle_local
+        )
+        (package_root / "project.dhall").write_text(manifest, encoding="utf-8")
         return package_root
 
     def write_archive(
@@ -3774,14 +3971,25 @@ class LimelightProject:
         overwrite: bool = False,
         schema_dir: str | Path | None = None,
     ) -> Path:
+        """Write the package as one zip: `name.limelight` or `name.ll`.
+
+        A zip is always self-contained: any local files are checked and
+        copied in, as `LL bundle` would."""
         archive_path = Path(path)
+        if archive_path.name.endswith((LOCAL_FOLDER_SUFFIX, *FOLDER_SUFFIXES)):
+            raise ValueError(
+                f"{archive_path.name}: {', '.join(FOLDER_SUFFIXES)} and {LOCAL_FOLDER_SUFFIX} are folder names; "
+                "a zip is .limelight or .ll (and there is no zip of a .local package)"
+            )
         if archive_path.exists():
             if not overwrite:
                 raise FileExistsError(f"{archive_path} already exists")
             archive_path.unlink()
 
         with TemporaryDirectory() as tmp:
-            folder = self.write_folder(Path(tmp) / "package", overwrite=True, schema_dir=schema_dir)
+            folder = self.write_folder(
+                Path(tmp) / "package", overwrite=True, schema_dir=schema_dir, _bundle_local=True
+            )
             with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                 for item in folder.rglob("*"):
                     if item.is_file():

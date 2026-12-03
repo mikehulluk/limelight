@@ -1,0 +1,42 @@
+"""Parse the raw readings once, for every figure.
+
+The figures read `_build/data/series.h5`, not the CSV: parsing is done here,
+once, and only again when the CSV (or this script) changes. A real report's
+raw data is usually much bigger and slower to parse than this.
+"""
+
+from __future__ import annotations
+
+import csv
+import os
+from pathlib import Path
+
+import h5py
+import numpy as np
+
+from common import RAW, SERIES, run_here
+
+
+def main() -> None:
+    run_here()
+    with open(RAW, newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    temperature = np.array([float(row["temperature_c"]) for row in rows])
+    pressure = np.array([float(row["pressure_kpa"]) for row in rows])
+
+    target = Path(SERIES)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Written beside the target and moved into place, so a failed run never
+    # leaves a half-written file for the next step to trust.
+    partial = target.with_name(target.name + ".part")
+    with h5py.File(partial, "w") as handle:
+        # No timestamps: the same readings give the same bytes, so the
+        # packages that record this file's SHA-256 do not change needlessly.
+        handle.create_dataset("/temperature_c", data=temperature, track_times=False)
+        handle.create_dataset("/pressure_kpa", data=pressure, track_times=False)
+    os.replace(partial, target)
+    print(target)
+
+
+if __name__ == "__main__":
+    main()

@@ -227,8 +227,13 @@ def build_story_typst(
     root: Path,
     *,
     on_figure_progress: Callable[[int, int], bool] | None = None,
+    figure_problems: list[str] | None = None,
 ) -> str:
     """Build the Typst source for ``runtime``'s story, drawing what it needs under ``root``.
+
+    A figure that cannot be drawn does not stop the document: a notice
+    stands in its place, and what went wrong is appended to
+    ``figure_problems`` if one is given.
 
     Figures are drawn to ``root/figures`` and story images copied to
     ``root/images``; the source names both relative to ``root``, which is
@@ -279,7 +284,10 @@ def build_story_typst(
         figure_number += 1
         if on_figure_progress is not None and not on_figure_progress(figure_number, figure_total):
             raise PdfExportError("Export cancelled")
-        parts.append(_figure_typst(runtime, renderers, state, page, root) + text_renderer.label(state.figure_view_id))
+        parts.append(
+            _figure_typst(runtime, renderers, state, page, root, figure_problems)
+            + text_renderer.label(state.figure_view_id)
+        )
 
     preamble = typst_preamble(
         title=runtime.project_title,
@@ -352,9 +360,12 @@ def _figure_typst(
     state: Any,
     page: PrintedPage,
     root: Path,
+    problems: list[str] | None = None,
 ) -> str:
     figure_spec = runtime.figure_specs.get(state.figure_id)
     if figure_spec is None:
+        if problems is not None:
+            problems.append(f"Unknown figure {state.figure_id!r}")
         return _notice_typst(f"Unknown figure {state.figure_id!r}")
 
     caption = typst_caption(
@@ -375,6 +386,8 @@ def _figure_typst(
         body, width = _figure_image_typst(runtime, renderers, state, figure_spec, page, root)
     except Exception as error:
         logger.exception("Could not render figure %s for PDF export", state.figure_id)
+        if problems is not None:
+            problems.append(f"Could not render {heading}: {error}")
         return _notice_typst(f"Could not render {heading}: {error}")
 
     return f"#ll-figure({body}, width: {width}{caption_argument})"
@@ -512,8 +525,12 @@ def write_story_pdf(
     *,
     on_figure_progress: Callable[[int, int], bool] | None = None,
     keep_source: Path | None = None,
-) -> None:
+) -> list[str]:
     """Write ``runtime``'s story to ``destination`` as a PDF.
+
+    Returns what went wrong with each figure that could not be drawn (empty
+    if every one was): the PDF is still written, with a notice in each such
+    figure's place, so the caller decides whether that counts as a failure.
 
     ``keep_source``, when given, is a directory the Typst source and what it
     draws on are left in, for looking at how a document was set.
@@ -524,7 +541,10 @@ def write_story_pdf(
     with TemporaryDirectory(prefix="limelight-pdf-") as staging_directory:
         root = Path(staging_directory) if keep_source is None else Path(keep_source)
         root.mkdir(parents=True, exist_ok=True)
-        source = build_story_typst(runtime, renderers, root, on_figure_progress=on_figure_progress)
+        figure_problems: list[str] = []
+        source = build_story_typst(
+            runtime, renderers, root, on_figure_progress=on_figure_progress, figure_problems=figure_problems
+        )
         source_path = root / STORY_SOURCE
         source_path.write_text(source, encoding="utf-8")
 
@@ -542,10 +562,13 @@ def write_story_pdf(
         for warning in warnings:
             logger.warning("Typst: %s", warning)
         runtime.timing.log("story.pdf.typst", start_time, [("path", str(destination))])
+    return figure_problems
 
 
 def default_pdf_path(package_path: Path) -> Path:
-    return package_path.with_suffix(".pdf")
+    from .reader import package_stem
+
+    return package_path.with_name(f"{package_stem(package_path)}.pdf")
 
 
 __all__ = [

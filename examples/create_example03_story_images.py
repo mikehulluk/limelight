@@ -51,7 +51,7 @@ def main() -> None:
     build_dir = ROOT / "_build" / "examples"
     build_dir.mkdir(parents=True, exist_ok=True)
 
-    output = build_dir / "example03-story-images.limelight"
+    output = build_dir / "example03-story-images.llf"
     build_project().write_folder(output, overwrite=True)
     print(output)
 

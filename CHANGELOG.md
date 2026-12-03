@@ -7,6 +7,74 @@ versions may break things.
 
 ## [Unreleased]
 
+### Added
+
+- **Local data: a `.llf.local` package names its HDF5 files rather than
+  holding them.** `add_hdf_dataset(local_path=...)` records the file's path,
+  SHA-256 and size; only a package written as a `*.llf.local` folder may
+  have one, and the file is read where it is - so a long report can be
+  rebuilt and proofed (`LL pdf`) over and over without copying its data in
+  each time. A relative path is stored relative to the folder holding the
+  package, so a package and its data can move together. A local reference
+  is untrusted when read: network paths (UNC, URLs) are refused before
+  anything is opened, only regular files are read, and the size and SHA-256
+  are always checked. Digests are cached in the cache folder, so an
+  unchanged file is not hashed again.
+- **`LL bundle name.llf.local`** copies a package's local files in, after
+  the same checks, and writes the self-contained `name.llf` (or, with
+  `--out`, a `.limelight`/`.ll` zip). Remote files stay remote.
+  `write_archive` bundles local files the same way.
+- **`.llf`** is the folder form of a package.
+- **`FigureContext`**: the page, typography, preview dpi (150,
+  `DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI`) and draft watermark (on) a figure
+  renders its preview against before there is a project to ask.
+  `FigureContext.default()` is an A4 page with the built-in typography;
+  `FigureContext.from_project(project)` takes a project's own.
+- **Figure packages: one figure, compiled, in a file of its own**, so each
+  figure of a report can be its own build step. `fig.write_pfig(path,
+  views=..., context=...)` writes a captured figure, the views that go with
+  it and its data as a `.pfig` (zip), `.pfigf` (folder) or `.pfigf.local`
+  (folder whose HDF5 data stays where it is), with a `preview.png` drawn for
+  the context's page, typography and dpi and stamped DRAFT.
+  `project.add_figure_package(path)` adds it to a report without the
+  figure's script or matplotlib; a relative local path is rewritten relative
+  to the project. The same figure writes the same bytes. A package is
+  checked as it is read: every file's size and SHA-256, paths that stay
+  inside it, the local-path rules, only Limelight's own data classes in its
+  spec, and no Dhall imports.
+- **`examples/example40_incremental/`**: a report built one figure at a
+  time with Snakemake - the data parsed once, a rule per figure writing a
+  figure package, the report assembled as a `.llf.local`, proofed with
+  `LL pdf` and bundled on request. `create_example40_incremental.py` runs
+  the same steps without Snakemake.
+
+### Changed
+
+- **`.ll` folders are deprecated.** Writing or opening a `.ll` folder still
+  works, with a `DeprecationWarning`; from the next release `.ll` means a
+  zip only, like `.limelight`. Name folders `.llf` (or `.llf.local`).
+- `LL verify` refuses a `.local` package: bundle it first.
+- **`LL pdf` fails when a figure cannot be drawn.** The PDF is still
+  written, with a notice where each such figure should be, but `LL pdf`
+  prints `FAILED` with each figure's error and exits 1, so a build does not
+  take a report with missing figures for a finished one. The app's
+  File → Export to PDF is unchanged.
+- `write_archive` refuses a `.llf` or `.llf.local` name, which are folders.
+- The examples write `.llf` folders rather than `.limelight` ones.
+
+### Fixed
+
+- **A view's x window on stacked, linked panels.** `fig.view().xlim(...)`
+  (which aims at the top panel) was ignored when panels share an x-axis:
+  only the panel labelling the axis - the bottom one - applied its window.
+  Now a window set on any linked panel is the window of them all, in the
+  app and in `LL pdf`.
+- **Large series in a static drawing (`LL pdf`) follow the x window.**
+  Each series' redraw-on-zoom was dropped as soon as its panel was drawn
+  (matplotlib holds the callback weakly), so a series on another linked
+  panel kept the whole range behind a zoomed axis, at the whole range's
+  coarse resolution.
+
 ## [0.0.28] - 2026-11-15
 
 ### Added

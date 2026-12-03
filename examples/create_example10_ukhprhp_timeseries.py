@@ -36,7 +36,7 @@ BANK_RATE_CSV = (
     / "data.csv"
 )
 RPI_CSV = ROOT / "examples" / "example10_ukhprhp_data" / "rpi" / "series-110826.csv"
-OUTPUT = ROOT / "_build" / "examples" / "example10-ukhprhp-timeseries.limelight"
+OUTPUT = ROOT / "_build" / "examples" / "example10-ukhprhp-timeseries.llf"
 
 MONTHS = {
     "Jan": 1,

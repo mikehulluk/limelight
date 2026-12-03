@@ -351,10 +351,10 @@ def write_package(output: Path) -> Path:
     if output.exists():
         if output.is_file():
             output.unlink()
-        elif output.suffix == ".limelight":
+        elif output.suffix in (".llf", ".limelight"):
             shutil.rmtree(output)
         else:
-            raise ValueError(f"Refusing to overwrite non-.limelight folder {output}")
+            raise ValueError(f"Refusing to overwrite a folder that is not a package: {output}")
 
     output.mkdir(parents=True, exist_ok=True)
     write_text(output / "data" / "measurements.csv", MEASUREMENTS_CSV)
@@ -375,7 +375,7 @@ def write_package(output: Path) -> Path:
 
 
 def main() -> None:
-    output = ROOT / "_build" / "examples" / "example00-simple-physicalmeasurements.limelight"
+    output = ROOT / "_build" / "examples" / "example00-simple-physicalmeasurements.llf"
     write_package(output)
     print(output)
 

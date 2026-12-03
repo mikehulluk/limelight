@@ -98,6 +98,13 @@ let HdfArrayBinding =
 -- host they have not said always to allow.
 let RemoteFile = { url : Text, sha256 : Text, sizeBytes : Natural }
 
+-- An HDF5 file on the reader's own computer, read where it is: its `path`
+-- (absolute, or relative to the folder that holds the package), its full
+-- SHA-256 and its size in bytes. Only a package opened as a `.llf.local`
+-- folder may have one, and the file is read only if it is a regular file,
+-- not on the network, and exactly these bytes. `LL bundle` copies it in.
+let LocalFile = { path : Text, sha256 : Text, sizeBytes : Natural }
+
 let IndexedTableFromHdf5 =
       { id : Core.Id
       , title : Optional Core.DisplayText
@@ -112,6 +119,10 @@ let IndexedTableFromHdf5 =
       -- `Some` for a file that is not in the package but at a URL; `path`
       -- is then only the file's name, and nothing is at it in the package.
       , remote : Optional RemoteFile
+      -- `Some` for a file on this computer, in a `.llf.local` package; as
+      -- with `remote`, nothing is at `path` in the package - it is where
+      -- `LL bundle` puts the file. A source has `remote` or `local`, not both.
+      , local : Optional LocalFile
       , provenance : Optional SourceProvenance
       , signatures : List Core.DocumentSignature
       }
@@ -131,6 +142,7 @@ in  { SourceFileFingerprint = SourceFileFingerprint
     , StatusMarker = StatusMarker
     , StatusMeaning = StatusMeaning
     , RemoteFile = RemoteFile
+    , LocalFile = LocalFile
     , SourceProvenance = SourceProvenance
     , IndexedTableFromCsv = IndexedTableFromCsv
     , IndexedTableFromHdf5 = IndexedTableFromHdf5

@@ -252,7 +252,7 @@ The first screen renders three representative figures. Chapter pages render six 
 Run with:
 
 ```text
-limelight --debug-timing _build/examples/example90-performance-test.limelight
+limelight --debug-timing _build/examples/example90-performance-test.llf
 ```
 """.strip(),
     ]
@@ -313,7 +313,7 @@ def build_project() -> LimelightProject:
 
 
 def main() -> None:
-    output = ROOT / "_build" / "examples" / "example90-performance-test.limelight"
+    output = ROOT / "_build" / "examples" / "example90-performance-test.llf"
     build_project().write_folder(output, overwrite=True)
     print(output)
 

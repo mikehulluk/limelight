@@ -1622,6 +1622,13 @@ def _render_figure_view_to_matplotlib_figure(
     hover_sink: list[_HoverPoint] | None = None,
 ) -> None:
     figure.clear()
+    # matplotlib holds an xlim callback by a weak reference, so a large
+    # series' ZoomSync must be kept alive or it stops following the axes - in
+    # particular a window set on a linked panel once every panel is drawn.
+    # The caller keeps them past this call when it wants them (the app, to
+    # pan and zoom); a static drawing keeps them for the drawing.
+    if zoom_syncs is None:
+        zoom_syncs = []
 
     text = runtime.figure_text()
     if figure_id is None:
@@ -1672,9 +1679,27 @@ def _render_figure_view_to_matplotlib_figure(
             hover_sink=hover_sink,
             x_categories=x_categories_by_group[_x_share_group(axes_spec)],
         )
+    _reapply_x_windows(panels, axes_specs, figure_view_actions)
     # Stacked panels' y labels sit at one x whatever width their tick labels
     # take, so the column reads as one. A placed panel is where its frame put it.
     figure.align_ylabels([axes for axes in panels if axes.get_subplotspec() is not None])
+
+
+def _reapply_x_windows(
+    panels: Sequence[Any], axes_specs: Sequence[dict[str, Any]], figure_view_actions: Sequence[dict[str, Any]]
+) -> None:
+    """Sets each panel's x window again, once every panel is drawn.
+
+    A large series opens on the whole range of every series on its shared
+    x-axis, so a panel drawn after the one a window was set on would undo
+    it. Setting it again last makes it the window of the linked panels,
+    and the series redraw for it.
+    """
+    for axes, axes_spec in zip(panels, axes_specs):
+        actions = _combined_axes_actions(axes_spec, _actions_for_axes(figure_view_actions, axes_spec["id"]))
+        x_window, _ = _axes_action_windows(actions, axes_spec["xAxis"], axes_spec["yAxis"])
+        if x_window is not None:
+            axes.set_xlim(*_plot_window(x_window, axes_spec["xAxis"]))
 
 
 def _add_panels(figure: MatplotlibFigure, axes_specs: Sequence[dict[str, Any]]) -> list[Any]:
@@ -2057,7 +2082,10 @@ def _draw_plot_contents(
         axes.set_yticks(range(len(y_categories.categories)), y_categories.categories)
         axes.set_ylim(-0.5, len(y_categories.categories) - 0.5)
 
-    if show_x_axis and x_window is not None:
+    # Set on whichever panel it was given for: panels sharing the x-axis share
+    # its limits, so it is the window of them all, not just of the panel that
+    # labels the axis (fig.view().xlim() aims at the top one by default).
+    if x_window is not None:
         axes.set_xlim(*_plot_window(x_window, x_axis_binding))
     if y_window is not None:
         axes.set_ylim(*y_window)
@@ -3988,7 +4016,9 @@ class LimelightWindow(QMainWindow):
                     [
                         optional_field(source, "title") or source["id"],
                         "hdf source",
-                        source["remote"]["url"] if source.get("remote") else source["path"],
+                        source["remote"]["url"] if source.get("remote")
+                        else source["local"]["path"] if source.get("local")
+                        else source["path"],
                         "",
                     ]
                 )

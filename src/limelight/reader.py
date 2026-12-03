@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import subprocess
+import warnings
 import zipfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -26,10 +27,33 @@ def dhall_tool_path(name: str) -> str:
     return name
 
 
-# The file extensions a package may carry, in either folder or archive form:
-# the long one names the format, the short one is quicker to type. The reader
-# itself goes by content (a folder, or a zip), never by the name.
-PACKAGE_SUFFIXES: tuple[str, ...] = (".limelight", ".ll")
+# The file extensions a package carries. A bare suffix is an archive, always
+# fully bundled: `.limelight`, or `.ll` to type less. `.llf` is the folder
+# form; `.llf.local` is a folder that may name data files on this computer
+# rather than hold them (local_files). The reader itself tells a folder from
+# a zip by content, never by the name; the name matters for what may be
+# written where, and for whether local files may be read.
+ZIP_SUFFIXES: tuple[str, ...] = (".limelight", ".ll")
+FOLDER_SUFFIXES: tuple[str, ...] = (".llf",)
+LOCAL_FOLDER_SUFFIX = ".llf.local"
+# `.ll` meant a folder before `.llf` existed; a `.ll` folder still opens and
+# can still be written for one release, with a DeprecationWarning, and then
+# `.ll` means a zip only.
+DEPRECATED_FOLDER_SUFFIXES: tuple[str, ...] = (".ll",)
+# Every name a package may have, for file dialogs.
+PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES, LOCAL_FOLDER_SUFFIX)
+
+def package_stem(path: Path) -> str:
+    """A package's name without its suffix: `report` for report.llf.local as for report.llf."""
+    if path.name.endswith(LOCAL_FOLDER_SUFFIX):
+        return path.name[: -len(LOCAL_FOLDER_SUFFIX)]
+    return path.stem
+
+
+LL_FOLDER_DEPRECATION = (
+    "a .ll folder is deprecated: .ll will mean a zip only in the next release; "
+    "name the folder .llf (or .llf.local if it names local data files)"
+)
 
 
 def open_limelight(path: str | Path) -> "LimelightPackage":
@@ -43,9 +67,16 @@ class LimelightPackage:
         path: Path,
         root: Path,
         temporary_directory: TemporaryDirectory[str] | None = None,
+        opened_path: Path | None = None,
+        is_archive: bool = False,
     ) -> None:
         self.path = path.resolve()
         self.root = root.resolve()
+        # The name the package was opened under, made absolute but with no
+        # symlink followed: whether it may name local files is decided by
+        # this, so a link called x.llf to a .llf.local folder stays a .llf.
+        self.opened_path = Path(os.path.abspath(opened_path if opened_path is not None else path))
+        self.is_archive = is_archive
         self._temporary_directory = temporary_directory
 
     @classmethod
@@ -54,7 +85,9 @@ class LimelightPackage:
         if package_path.is_dir():
             root = package_path.resolve()
             _require_manifest(root)
-            return cls(path=root, root=root)
+            if package_path.suffix in DEPRECATED_FOLDER_SUFFIXES:
+                warnings.warn(f"{package_path}: {LL_FOLDER_DEPRECATION}", DeprecationWarning, stacklevel=3)
+            return cls(path=root, root=root, opened_path=package_path)
 
         if package_path.is_file():
             if not zipfile.is_zipfile(package_path):
@@ -69,7 +102,13 @@ class LimelightPackage:
                 temporary_directory.cleanup()
                 raise
 
-            return cls(path=package_path.resolve(), root=root, temporary_directory=temporary_directory)
+            return cls(
+                path=package_path.resolve(),
+                root=root,
+                temporary_directory=temporary_directory,
+                opened_path=package_path,
+                is_archive=True,
+            )
 
         raise FileNotFoundError(package_path)
 

@@ -32,7 +32,7 @@ from limelight import (  # noqa: E402
 DATA = ROOT / "examples" / "example11_ai_stock_prices_data"
 PRICES_CSV = DATA / "ai_stock_prices.csv"
 SOURCE_JSON = DATA / "source.json"
-OUTPUT = ROOT / "_build" / "examples" / "example11-ai-stock-prices.limelight"
+OUTPUT = ROOT / "_build" / "examples" / "example11-ai-stock-prices.llf"
 
 CHIPS = ["NVDA", "AMD", "AVGO", "TSM"]
 PLATFORMS = ["MSFT", "GOOGL", "AMZN", "META"]

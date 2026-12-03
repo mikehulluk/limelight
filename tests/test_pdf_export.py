@@ -538,3 +538,33 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
 
     assert warnings == []
     assert destination.read_bytes().startswith(b"%PDF")
+
+
+def test_figures_that_cannot_be_drawn_are_reported(tmp_path):
+    def render_figure_pdf(**kwargs: Any) -> Path:
+        raise ValueError("no data for you")
+
+    renderers = StoryPdfRenderers(
+        figure_view_state_for_block=make_renderers().figure_view_state_for_block,
+        render_figure_pdf=render_figure_pdf,
+    )
+    runtime = FakeRuntime(
+        story_blocks=[{"figureView": "populations"}, {"figureView": "missing"}],
+        figure_specs={"populations": plot_figure_spec("populations")},
+    )
+    problems: list[str] = []
+
+    build_story_typst(runtime, renderers, tmp_path, figure_problems=problems)
+
+    assert len(problems) == 2
+    assert "no data for you" in problems[0]
+    assert problems[1] == "Unknown figure 'missing'"
+
+
+def test_write_story_pdf_returns_no_problems_when_every_figure_draws(tmp_path):
+    pytest.importorskip("typst")
+    runtime = FakeRuntime(
+        story_blocks=[{"figureView": "populations"}],
+        figure_specs={"populations": plot_figure_spec("populations")},
+    )
+    assert write_story_pdf(runtime, make_renderers(), tmp_path / "story.pdf") == []

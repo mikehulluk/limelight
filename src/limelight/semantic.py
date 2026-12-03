@@ -218,10 +218,18 @@ class _SemanticValidator:
     def _collect_dataset_arrays(self) -> None:
         for source in self.manifest["sources"]:
             if _is_hdf_source(source):
+                if source.get("remote") and source.get("local"):
+                    raise LimelightError(
+                        f"Source {source['id']!r} has both a remote and a local file; a source has one or the other"
+                    )
                 if source.get("remote"):
                     from .remote_files import validate_remote
 
                     validate_remote(source["remote"], f"Source {source['id']!r}")
+                if source.get("local"):
+                    from .local_files import validate_local
+
+                    validate_local(source["local"], f"Source {source['id']!r}")
                 from .hdf_sources import check_status_codes
 
                 codes = source.get("statusCodes") or []

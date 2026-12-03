@@ -1812,6 +1812,33 @@ class CapturingFigure:
     def savefig(self, path: Any, **kwargs: Any) -> None:
         self.mpl_figure.savefig(path, **kwargs)
 
+    def write_pfig(
+        self,
+        path: str | Path,
+        *,
+        context: Any | None = None,
+        views: Sequence[Any] = (),
+        overwrite: bool = False,
+    ) -> Path:
+        """Write this figure as a figure package: one figure, compiled, in a
+        file of its own, for `LimelightProject.add_figure_package` to add to a
+        report without this script or matplotlib (see figure_package).
+
+        `path` ends `.pfig` (a zip), `.pfigf` (a folder) or `.pfigf.local` (a
+        folder whose HDF5 data may stay where it is on this computer; a
+        `.pfig` copies such data in). It captures what `add_figure` would,
+        so `configure(id=..., title=...)` first. `views` are this figure's
+        views - `fig.view(id=...)` builders or `FigureView`s - which travel
+        with it. `context` (`FigureContext.default()` when unset) says the
+        page, typography and dpi the package's preview.png is drawn for, and
+        whether it is stamped DRAFT; the figure itself is drawn on a copy and
+        left as it was.
+        """
+
+        from .figure_package import write_figure_package
+
+        return write_figure_package(self, path, context=context, views=views, overwrite=overwrite)
+
     def add_to(
         self,
         project: Any,

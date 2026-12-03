@@ -157,9 +157,9 @@ def test_verify_fails_when_the_real_file_is_not_what_was_declared(
 
 def test_exactly_one_of_hdf5_path_and_remote(tmp_path: Path) -> None:
     h5 = _h5(tmp_path / "rec.h5")
-    with pytest.raises(ValueError, match="exactly one of hdf5_path and remote"):
+    with pytest.raises(ValueError, match="exactly one of hdf5_path, remote and local_path"):
         _project()
-    with pytest.raises(ValueError, match="exactly one of hdf5_path and remote"):
+    with pytest.raises(ValueError, match="exactly one of hdf5_path, remote and local_path"):
         _project(hdf5_path=h5, remote=_remote_of(h5), shapes=SHAPES)
     with pytest.raises(ValueError, match="needs `shapes`"):
         _project(remote=_remote_of(h5))

@@ -364,7 +364,7 @@ as revenue, and shades the region without changing what the axes show.
 
 
 def main() -> None:
-    output = ROOT / "_build" / "examples" / "example31-style-gallery.limelight"
+    output = ROOT / "_build" / "examples" / "example31-style-gallery.llf"
     build_project().write_folder(output, overwrite=True)
     print(output)
 

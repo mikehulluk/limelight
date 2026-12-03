@@ -693,7 +693,7 @@ The prey population time series above can be summarized with a few descriptive s
 
 
 def main() -> None:
-    output = ROOT / "_build" / "examples" / "example01-lotka-volterra.limelight"
+    output = ROOT / "_build" / "examples" / "example01-lotka-volterra.llf"
     build_project().write_folder(output, overwrite=True)
     print(output)
 

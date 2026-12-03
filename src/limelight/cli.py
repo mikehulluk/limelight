@@ -35,7 +35,7 @@ logger = logging.getLogger("limelight.cli")
 
 # The subcommands, in the order they are shown. `LL` uses these to tell a
 # request for the CLI from a package to open in the app.
-COMMANDS = ("json", "summary", "verify", "pdf", "meta", "login", "logout", "desktop-entry")
+COMMANDS = ("json", "summary", "verify", "pdf", "meta", "bundle", "login", "logout", "desktop-entry")
 
 
 _ALLOW_DOWNLOADS_HELP = (
@@ -192,6 +192,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     meta_parser.add_argument("package", help="Path to a .limelight or .ll folder or archive")
 
+    bundle_parser = subparsers.add_parser(
+        "bundle",
+        help="Copy a .llf.local package's local data files into it, making a self-contained .llf (or zip)",
+    )
+    bundle_parser.add_argument("package", help="Path to a .llf.local folder")
+    bundle_parser.add_argument(
+        "--out",
+        help="Where to write: a .llf folder, or a .limelight/.ll zip (default: the package's name without .local)",
+    )
+    bundle_parser.add_argument("--overwrite", action="store_true", help="Replace the output if it exists")
+
     login_parser = subparsers.add_parser(
         "login",
         help="Sign in to a site that holds a package's data, keeping the sign-in in the keychain",
@@ -235,6 +246,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_logout(args.resource)
     if args.command == "mpl-compare":
         return _run_mpl_compare(args.script, args.out, dpi=args.dpi, threshold=args.threshold)
+    if args.command == "bundle":
+        return _run_bundle(args.package, args.out, overwrite=args.overwrite)
     if args.command == "verify":
         return _run_verify(args.packages, allow_download=_download_policy(args.allow_downloads))
     if args.command == "pdf":
@@ -340,9 +353,29 @@ def _summarize(package: LimelightPackage, manifest: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _run_bundle(package: str, out: str | None, *, overwrite: bool) -> int:
+    from .bundle import bundle
+
+    try:
+        target = bundle(package, out, overwrite=overwrite)
+    except (FileExistsError, FileNotFoundError, LimelightError) as error:
+        print(f"bundle: {error}", file=sys.stderr)
+        return 1
+    print(f"Wrote {target}")
+    return 0
+
+
 def _run_verify(paths: Sequence[str], *, allow_download: Callable[[Any], bool] | None = None) -> int:
+    from .local_files import is_local_package_name
+
     failed = False
     for raw_path in paths:
+        if is_local_package_name(raw_path):
+            # Verifying is a promise about a package's exact bytes, and a
+            # .local package's data are not in it to promise anything about.
+            print(f"INVALID {raw_path}: a .local package cannot be verified; bundle it first (LL bundle)")
+            failed = True
+            continue
         try:
             with open_limelight(raw_path) as package:
                 manifest = package.manifest_json()
@@ -390,10 +423,13 @@ def _default_pdf_output_path(input_path: Path) -> Path:
 
 
 def _rolling_build_pdf_output_paths(input_path: Path, version: str, manifest_text: str) -> tuple[Path, Path]:
+    from .reader import package_stem
+
     sha8 = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()[:8]
     parent = input_path.parent
-    versioned_path = parent / f"{input_path.stem}-{version}-{sha8}.pdf"
-    symlink_path = parent / f"{input_path.stem}.pdf"
+    stem = package_stem(input_path)
+    versioned_path = parent / f"{stem}-{version}-{sha8}.pdf"
+    symlink_path = parent / f"{stem}.pdf"
     return versioned_path, symlink_path
 
 
@@ -483,12 +519,21 @@ def _run_pdf(
                     output_path, symlink_path = _rolling_build_pdf_output_paths(
                         input_path, document_version, package.manifest_text()
                     )
-                    write_story_pdf(runtime, renderers, output_path)
+                    problems = write_story_pdf(runtime, renderers, output_path)
                     _create_or_replace_symlink(symlink_path, output_path)
                 else:
                     output_path = _default_pdf_output_path(input_path)
-                    write_story_pdf(runtime, renderers, output_path)
-                print(f"OK {raw_path} -> {output_path}")
+                    problems = write_story_pdf(runtime, renderers, output_path)
+                if problems:
+                    # The PDF is written, with a notice where each figure
+                    # should be, but it is not the document: a build that
+                    # takes it as one would ship a report missing figures.
+                    print(f"FAILED {raw_path} -> {output_path}: {len(problems)} figure(s) could not be drawn")
+                    for problem in problems:
+                        print(f"  {problem}")
+                    failed = True
+                else:
+                    print(f"OK {raw_path} -> {output_path}")
             finally:
                 runtime.close()
         except (LimelightError, PdfExportError, OSError) as error:

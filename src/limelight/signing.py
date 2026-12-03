@@ -153,6 +153,14 @@ def verify_manifest_signatures(package: "LimelightPackage", manifest: dict[str, 
                 _verify_digest_signatures(remote["url"], bytes.fromhex(remote["sha256"]), source.get("signatures") or [])
             )
             continue
+        local = source.get("local")
+        if local:
+            # Not in the package: the signature is over the file's digest,
+            # which reading the file checks it against.
+            checks.extend(
+                _verify_digest_signatures(local["path"], bytes.fromhex(local["sha256"]), source.get("signatures") or [])
+            )
+            continue
         checks.extend(_verify_document_signatures(package, source["path"], source.get("signatures") or []))
 
     story = manifest["story"]

@@ -103,7 +103,7 @@ def main() -> None:
         print(f"Generating {POINT_COUNT:,}-point HDF5 source at {h5_path} ...")
         write_hdf5_source(h5_path)
 
-    output = build_dir / "example30-largedataset.limelight"
+    output = build_dir / "example30-largedataset.llf"
     build_project(h5_path).write_folder(output, overwrite=True)
     print(output)
 

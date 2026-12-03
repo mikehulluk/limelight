@@ -20,6 +20,7 @@ from .signing import (
 from . import mpl_capture
 from .mpl_capture import CapturingAxes, CapturingDataset, CapturingFigure, MplCaptureWarning
 from .mpl_capture import subplots as mpl_subplots
+from .figure_package import FigurePackageError, read_figure_package
 from .typography import SyntaxStyle, TextStyle, Typography
 from .writer import (
     ArraySpec,
@@ -48,6 +49,8 @@ from .writer import (
     MetadataEntry,
     StatusCode,
     PageGeometry,
+    FigureContext,
+    DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI,
     Panel,
     PlotArrow,
     ScatterArtist,
@@ -117,6 +120,10 @@ __all__ = [
     "RemoteFile",
     "StatusCode",
     "PageGeometry",
+    "FigureContext",
+    "FigurePackageError",
+    "read_figure_package",
+    "DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI",
     "Panel",
     "PlotArrow",
     "ScatterArtist",
