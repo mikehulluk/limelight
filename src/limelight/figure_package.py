@@ -38,33 +38,20 @@ metadata.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import hashlib
 import io
-import json
 import os
 import re
-import shutil
-import tempfile
-import zipfile
+import warnings
 from dataclasses import dataclass
-from pathlib import Path, PurePath, PurePosixPath
+from pathlib import Path, PurePath
 from typing import Any, Iterator, Sequence
 
-import numpy as np
-
+from . import package_io as _io
 from . import writer as _writer
-from .local_files import (
-    LocalFile,
-    LocalFileError,
-    checked_local_file,
-    file_sha256,
-    is_network_path,
-    manifest_path,
-    require_regular_file,
-)
-from .reader import LimelightError
-from .signing import DocumentSignature
+from .package_io import MANIFEST, SPEC, Container, PackageError
 from .writer import Dataset, FigureContext, FigureSpec, FigureView, FigureViewBuilder, HdfDataset
 
 FORMAT = "limelight-figure-package"
@@ -73,20 +60,35 @@ ZIP_SUFFIX = ".pfig"
 FOLDER_SUFFIX = ".pfigf"
 LOCAL_FOLDER_SUFFIX = ".pfigf.local"
 SUFFIXES = (LOCAL_FOLDER_SUFFIX, FOLDER_SUFFIX, ZIP_SUFFIX)
-MANIFEST = "manifest.json"
-SPEC = "spec.json"
 PREVIEW = "preview.png"
 _RESERVED = {MANIFEST, SPEC, PREVIEW}
-# A fixed time for every zip entry, so the same figure zips to the same bytes.
-_ZIP_TIME = (1980, 1, 1, 0, 0, 0)
-_CHUNK_BYTES = 1 << 20
 # The share groups mpl_capture names for itself, numbered from a counter for
 # the whole process; a name the script gave is none of these.
 _AUTOMATIC_SHARE_GROUP = re.compile(r"(?:panel-\d+-\d+-\d+|share-[xy]-\d+(?:-(?:col|row)\d+)?)")
 
 
-class FigurePackageError(LimelightError):
+class FigurePackageError(PackageError):
     """A figure package cannot be written, or is not one that can be read."""
+
+
+@contextlib.contextmanager
+def _figure_errors() -> Iterator[None]:
+    """What the shared package code refuses, refused as a FigurePackageError."""
+    try:
+        yield
+    except FigurePackageError:
+        raise
+    except PackageError as error:
+        raise FigurePackageError(str(error)) from None
+
+
+@dataclass(frozen=True)
+class DatasetReference:
+    """A dataset the figure plots from a dataset package, which the project must add."""
+
+    dataset_id: str
+    data_sha256: str
+    columns: tuple[str, ...]
 
 
 @dataclass
@@ -99,99 +101,31 @@ class FigurePackage:
     datasets: list[Dataset]
     hdf_datasets: list[HdfDataset]
     data_sha256_prefix8: str
+    references: list[DatasetReference] = dataclasses.field(default_factory=list)
 
 
 # --- the spec's encoding ----------------------------------------------------
 
 
-def _allowed_classes() -> dict[str, type]:
-    """The classes spec.json may name: the writer's data classes, and signatures."""
-    classes = {
-        name: value
-        for name, value in vars(_writer).items()
-        if isinstance(value, type) and dataclasses.is_dataclass(value) and value.__module__ == _writer.__name__
-    }
-    classes["DocumentSignature"] = DocumentSignature
-    return classes
-
-
 def encode(value: Any) -> Any:
-    """`value` as JSON data, each object tagged with its class's name."""
-    if value is None or isinstance(value, (bool, str)):
-        return value
-    if isinstance(value, np.generic):
-        return encode(value.item())
-    if isinstance(value, (int, float)):
-        return value
-    if isinstance(value, tuple):
-        return {"tuple": [encode(item) for item in value]}
-    if isinstance(value, list):
-        return [encode(item) for item in value]
-    if isinstance(value, dict):
-        if not all(isinstance(key, str) for key in value):
-            raise FigurePackageError(f"cannot encode a dict with keys that are not text: {sorted(map(repr, value))}")
-        return {"dict": {key: encode(item) for key, item in value.items()}}
-    cls = type(value)
-    if dataclasses.is_dataclass(value) and _allowed_classes().get(cls.__name__) is cls:
-        return {
-            "type": cls.__name__,
-            "fields": {item.name: encode(getattr(value, item.name)) for item in dataclasses.fields(value) if item.init},
-        }
-    raise FigurePackageError(f"cannot write a {cls.__name__} into a figure package")
+    """`value` as JSON data, each object tagged with its class's name (package_io.encode)."""
+    with _figure_errors():
+        return _io.encode(value)
 
 
 def decode(data: Any, classes: dict[str, type] | None = None) -> Any:
-    """The value `encode` wrote. Only the allowed classes are made, and only from their own fields."""
-    classes = classes if classes is not None else _allowed_classes()
-    if data is None or isinstance(data, (bool, str, int, float)):
-        return data
-    if isinstance(data, list):
-        return [decode(item, classes) for item in data]
-    if not isinstance(data, dict):
-        raise FigurePackageError(f"spec.json holds a value of an unknown kind: {type(data).__name__}")
-    if set(data) == {"tuple"} and isinstance(data["tuple"], list):
-        return tuple(decode(item, classes) for item in data["tuple"])
-    if set(data) == {"dict"} and isinstance(data["dict"], dict):
-        return {str(key): decode(item, classes) for key, item in data["dict"].items()}
-    if set(data) == {"type", "fields"} and isinstance(data["fields"], dict):
-        cls = classes.get(data["type"]) if isinstance(data["type"], str) else None
-        if cls is None:
-            raise FigurePackageError(f"spec.json names a class it may not: {data['type']!r}")
-        known = {item.name for item in dataclasses.fields(cls) if item.init}
-        unknown = set(data["fields"]) - known
-        if unknown:
-            raise FigurePackageError(f"spec.json gives {cls.__name__} fields it does not have: {sorted(unknown)}")
-        try:
-            return cls(**{name: decode(item, classes) for name, item in data["fields"].items()})
-        except (TypeError, ValueError) as error:
-            raise FigurePackageError(f"spec.json holds a {cls.__name__} that cannot be made: {error}") from None
-    raise FigurePackageError(f"spec.json holds an object of an unknown shape: keys {sorted(data)}")
+    """The value `encode` wrote (package_io.decode)."""
+    with _figure_errors():
+        return _io.decode(data, classes)
 
 
-def _json_bytes(value: Any) -> bytes:
-    return (json.dumps(value, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode("utf-8")
-
-
-def _data_digest(files: Sequence[dict[str, Any]], local_files: Sequence[dict[str, Any]]) -> str:
-    """The first eight hex digits of one digest over every data file, held or named."""
+def _data_digest(
+    files: Sequence[dict[str, Any]], local_files: Sequence[dict[str, Any]], references: Sequence[dict[str, Any]] = ()
+) -> str:
+    """The first eight hex digits of one digest over every data file, held, named or referred to."""
     parts = sorted(f"{entry['path']}\0{entry['sha256']}\0{entry['sizeBytes']}" for entry in [*files, *local_files])
+    parts += sorted(f"dataset:{entry['datasetId']}\0{entry['dataSha256']}" for entry in references)
     return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:8]
-
-
-def _check_member_name(name: Any, what: str) -> str:
-    """A path inside a package: relative, forward slashes, nothing that climbs out."""
-    if not isinstance(name, str) or not name:
-        raise FigurePackageError(f"{what}: a path inside the package must be text")
-    pure = PurePosixPath(name)
-    if (
-        "\\" in name
-        or ":" in name
-        or pure.is_absolute()
-        or any(part in ("", ".", "..") for part in name.split("/"))
-        or name in _RESERVED
-    ):
-        raise FigurePackageError(f"{what}: {name!r} is not a path inside the package")
-    return name
 
 
 # --- writing ----------------------------------------------------------------
@@ -264,7 +198,16 @@ def write_figure_package(
     # Captured as add_figure captures it, into a project of its own that is
     # never written: what it registers is what the package holds.
     scratch = _writer.LimelightProject(title="figure package", authors=["figure package"])
+    # The dataset packages the figure plots from are referred to, not held:
+    # added to the scratch project so the figure can be, then left out.
+    from .dataset_package import AddedDatasetPackage
+
+    packages = dict(figure.dataset.packages)
+    for package in packages.values():
+        scratch.add_source(package.dataset)
+        scratch.dataset_packages[package.id] = AddedDatasetPackage(package.path, package.content_sha256, package.data_sha256)
     figure_spec = _stable_share_groups(figure.add_to(scratch))
+    references = _references(figure_spec, packages)
     package_views = [_as_view(view, figure_spec.id) for view in views]
     seen_view_ids = set()
     for view in package_views:
@@ -272,60 +215,23 @@ def write_figure_package(
             raise ValueError(f"two views are both called {view.id!r}")
         seen_view_ids.add(view.id)
 
-    local_sources = [source for source in scratch.hdf_datasets if source.local_path is not None]
+    local_sources = [s for s in scratch.hdf_datasets if s.local_path is not None and s.id not in packages]
     if local_sources and kind == "folder":
         raise ValueError(
             f"{target.name}: the figure's data references local files ({', '.join(s.id for s in local_sources)}), "
             f"so write it as a *{LOCAL_FOLDER_SUFFIX} folder, or as a *{ZIP_SUFFIX} zip to copy them in"
         )
-    keep_local = kind == "local"
-    package_folder = Path(os.path.abspath(target.parent))
-
-    members: dict[str, Path | bytes] = {}
-    files: list[dict[str, Any]] = []
-    local_files: list[dict[str, Any]] = []
-
-    def hold(name: str, data: Path | bytes, what: str) -> None:
-        _check_member_name(name, what)
-        if name in members:
-            raise FigurePackageError(f"{what}: two data files are both at {name!r}")
-        members[name] = data
-        if isinstance(data, bytes):
-            digest, size = hashlib.sha256(data).hexdigest(), len(data)
-        else:
-            digest, size = file_sha256(data), data.stat().st_size
-        files.append({"path": name, "sha256": digest, "sizeBytes": size})
-
-    spec_datasets = []
-    for dataset in scratch.datasets:
-        hold(dataset.path, dataset.csv_bytes(), f"dataset {dataset.id!r}")
-        schema_only = {name: dataclasses.replace(spec, values=[]) for name, spec in dataset.arrays.items()}
-        spec_datasets.append(dataclasses.replace(dataset, arrays=schema_only, csv_data=None))
-
-    spec_hdf = []
-    for source in scratch.hdf_datasets:
-        stripped = dataclasses.replace(source, hdf5_source_path=None, local_path=None, local_path_relative=False)
-        if source.local_path is not None:
-            source.check_local_file_unchanged()
-            if keep_local:
-                local_files.append(
-                    {
-                        "source": source.id,
-                        "path": manifest_path(
-                            source.local_path, given_relative=source.local_path_relative, package_folder=package_folder
-                        ),
-                        "sha256": source.sha256,
-                        "sizeBytes": source.size_bytes,
-                    }
-                )
-            else:
-                # Copied in, it is held like any bundled file.
-                hold(source.path, source.local_path, f"hdf dataset {source.id!r}")
-                stripped = dataclasses.replace(stripped, sha256=None, size_bytes=None)
-        elif source.url is None:
-            assert source.hdf5_source_path is not None
-            hold(source.path, Path(source.hdf5_source_path), f"hdf dataset {source.id!r}")
-        spec_hdf.append(stripped)
+    with _figure_errors():
+        packed = _io.pack_data(
+            [dataset for dataset in scratch.datasets if dataset.id not in packages],
+            [source for source in scratch.hdf_datasets if source.id not in packages],
+            keep_local=kind == "local",
+            package_folder=Path(os.path.abspath(target.parent)),
+            reserved=_RESERVED,
+        )
+    members = packed.members
+    files, local_files = packed.files, packed.local_files
+    spec_datasets, spec_hdf = packed.datasets, packed.hdf_datasets
 
     spec = {
         "figure": encode(figure_spec),
@@ -337,62 +243,43 @@ def write_figure_package(
         "format": FORMAT,
         "formatVersion": FORMAT_VERSION,
         "figureId": figure_spec.id,
-        "dataSha256Prefix8": _data_digest(files, local_files),
-        "files": sorted(files, key=lambda entry: entry["path"]),
-        "localFiles": sorted(local_files, key=lambda entry: entry["source"]),
+        "dataSha256Prefix8": _data_digest(files, local_files, references),
+        "datasetReferences": references,
+        "files": files,
+        "localFiles": local_files,
         "preview": PREVIEW,
     }
-    members[MANIFEST] = _json_bytes(manifest)
-    members[SPEC] = _json_bytes(spec)
+    members[MANIFEST] = _io.json_bytes(manifest)
+    members[SPEC] = _io.json_bytes(spec)
     members[PREVIEW] = render_preview(figure.mpl_figure, figure_spec, context)
 
-    _replace_with(target, members, as_zip=kind == "zip", overwrite=overwrite)
+    _io.replace_with(target, members, as_zip=kind == "zip", overwrite=overwrite)
     return target
 
 
-def _replace_with(target: Path, members: dict[str, Path | bytes], *, as_zip: bool, overwrite: bool) -> None:
-    """Write `members` to a sibling of `target`, then put it in `target`'s place."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
-    try:
-        if as_zip:
-            staged = staging / target.name
-            _write_zip(staged, members)
-        else:
-            staged = staging / "package"
-            for name, data in members.items():
-                destination = staged / name
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                if isinstance(data, bytes):
-                    destination.write_bytes(data)
-                else:
-                    shutil.copyfile(data, destination)
-        if target.exists() or target.is_symlink():
-            if not overwrite:
-                raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-            if target.is_dir() and not target.is_symlink():
-                shutil.rmtree(target)
-            else:
-                target.unlink()
-        os.replace(staged, target)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-
-
-def _write_zip(path: Path, members: dict[str, Path | bytes]) -> None:
-    with zipfile.ZipFile(path, "w") as archive:
-        for name in sorted(members):
-            data = members[name]
-            info = zipfile.ZipInfo(name, date_time=_ZIP_TIME)
-            info.external_attr = 0o644 << 16
-            # HDF5 is dense already: compressing it again costs time and saves nothing.
-            info.compress_type = zipfile.ZIP_STORED if name.endswith((".h5", ".hdf5")) else zipfile.ZIP_DEFLATED
-            if isinstance(data, bytes):
-                archive.writestr(info, data)
-            else:
-                info.file_size = data.stat().st_size
-                with open(data, "rb") as source, archive.open(info, "w", force_zip64=True) as sink:
-                    shutil.copyfileobj(source, sink, _CHUNK_BYTES)
+def _references(figure_spec: FigureSpec, packages: dict[str, Any]) -> list[dict[str, Any]]:
+    """Each dataset package the figure's artists plot from, with the columns they use."""
+    used: dict[str, set[str]] = {}
+    for panel in figure_spec.panels:
+        for artist in [*panel.lines, *panel.scatters, *panel.stems]:
+            data = artist.data or panel.data
+            if data in packages:
+                columns = used.setdefault(data, set())
+                columns.add(artist.array)
+                if artist.x is not None and (artist.x_data or data) == data:
+                    columns.add(artist.x)
+                for extra in (getattr(artist, "color_by", None), getattr(artist, "size_by", None)):
+                    if extra is not None:
+                        columns.add(extra)
+            if artist.x_data in packages and artist.x is not None:
+                used.setdefault(artist.x_data, set()).add(artist.x)
+        for series in panel.time_series:
+            if series.data in packages:
+                used.setdefault(series.data, set()).add(series.array)
+    return [
+        {"datasetId": dataset_id, "dataSha256": packages[dataset_id].data_sha256, "columns": sorted(columns)}
+        for dataset_id, columns in sorted(used.items())
+    ]
 
 
 # --- the preview ------------------------------------------------------------
@@ -482,7 +369,11 @@ def render_preview(mpl_figure: Any, figure_spec: FigureSpec, context: FigureCont
         FigureCanvasAgg(drawn)
         output = io.BytesIO()
         # No Software entry: the same figure is the same bytes, whichever matplotlib drew it.
-        drawn.savefig(output, format="png", dpi=context.preview_dpi, metadata={"Software": None})
+        with warnings.catch_warnings():
+            # A colour bar's axes do not take part in the tight layout the
+            # copy was given; for a draft preview, matplotlib's best is enough.
+            warnings.filterwarnings("ignore", message=".*not compatible with tight_layout.*", category=UserWarning)
+            drawn.savefig(output, format="png", dpi=context.preview_dpi, metadata={"Software": None})
         return output.getvalue()
     finally:
         if copy is not None:
@@ -497,144 +388,19 @@ def render_preview(mpl_figure: Any, figure_spec: FigureSpec, context: FigureCont
 # --- reading ----------------------------------------------------------------
 
 
-class _Container:
-    """The members of a figure package, folder or zip, each checked as it is taken."""
-
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        if path.is_dir():
-            self.root: Path | None = Path(os.path.realpath(path))
-            self.archive: zipfile.ZipFile | None = None
-        elif zipfile.is_zipfile(path):
-            self.root = None
-            self.archive = zipfile.ZipFile(path)
-        else:
-            raise FigurePackageError(f"{path}: not a figure package (neither a folder nor a zip)")
-
-    def close(self) -> None:
-        if self.archive is not None:
-            self.archive.close()
-
-    def _folder_member(self, name: str) -> Path:
-        assert self.root is not None
-        candidate = Path(os.path.realpath(self.root / name))
-        if os.path.commonpath([candidate, self.root]) != str(self.root):
-            raise FigurePackageError(f"{self.path}: {name!r} leads out of the package")
-        require_regular_file(candidate, f"{self.path}: {name}")
-        return candidate
-
-    def read(self, name: str) -> bytes:
-        try:
-            if self.archive is not None:
-                return self.archive.read(name)
-            return self._folder_member(name).read_bytes()
-        except (KeyError, LocalFileError):
-            raise FigurePackageError(f"{self.path}: there is no {name} in the package") from None
-
-    def verified_bytes(self, entry: dict[str, Any]) -> bytes:
-        data = self.read(entry["path"])
-        if len(data) != entry["sizeBytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
-            raise FigurePackageError(f"{self.path}: {entry['path']} is not the file the manifest gives")
-        return data
-
-    def verified_file(self, entry: dict[str, Any]) -> Path:
-        """A held file as a path on disk: the folder's own file, or one taken out of the zip."""
-        name = entry["path"]
-        if self.archive is None:
-            try:
-                path = self._folder_member(name)
-            except LocalFileError:
-                raise FigurePackageError(f"{self.path}: there is no {name} in the package") from None
-            if path.stat().st_size != entry["sizeBytes"] or file_sha256(path) != entry["sha256"]:
-                raise FigurePackageError(f"{self.path}: {name} is not the file the manifest gives")
-            return path
-        return _extracted(self.archive, self.path, entry)
-
-
-def _extracted(archive: zipfile.ZipFile, package_path: Path, entry: dict[str, Any]) -> Path:
-    """A zip member in the cache, named by its digest, so it is taken out (and checked) once."""
-    from .cachedir import resolve_cache_dir
-
-    folder = resolve_cache_dir() / "figure-package-data"
-    target = folder / f"{entry['sha256']}{PurePosixPath(entry['path']).suffix}"
-    if target.is_file() and target.stat().st_size == entry["sizeBytes"]:
-        return target
-    folder.mkdir(parents=True, exist_ok=True)
-    handle, name = tempfile.mkstemp(dir=folder, prefix=".", suffix=".part")
-    digest = hashlib.sha256()
-    try:
-        with os.fdopen(handle, "wb") as sink, archive.open(entry["path"]) as source:
-            for chunk in iter(lambda: source.read(_CHUNK_BYTES), b""):
-                digest.update(chunk)
-                sink.write(chunk)
-        if digest.hexdigest() != entry["sha256"] or os.path.getsize(name) != entry["sizeBytes"]:
-            raise FigurePackageError(f"{package_path}: {entry['path']} is not the file the manifest gives")
-        os.replace(name, target)
-    except KeyError:
-        raise FigurePackageError(f"{package_path}: there is no {entry['path']} in the package") from None
-    finally:
-        if os.path.exists(name):
-            os.unlink(name)
-    return target
-
-
-def _load_json(container: _Container, name: str) -> Any:
-    try:
-        return json.loads(container.read(name).decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise FigurePackageError(f"{container.path}: {name} is not JSON: {error}") from None
-
-
-def _file_entries(manifest: dict[str, Any], key: str, path: Path) -> list[dict[str, Any]]:
-    entries = manifest.get(key, [])
-    if not isinstance(entries, list):
-        raise FigurePackageError(f"{path}: manifest {key} is not a list")
-    checked = []
-    for entry in entries:
-        if not isinstance(entry, dict):
-            raise FigurePackageError(f"{path}: manifest {key} holds something other than a file entry")
-        sha256, size = entry.get("sha256"), entry.get("sizeBytes")
-        if not (isinstance(sha256, str) and len(sha256) == 64 and all(c in "0123456789abcdef" for c in sha256)):
-            raise FigurePackageError(f"{path}: manifest {key} gives a sha256 that is not one")
-        if not isinstance(size, int) or isinstance(size, bool) or size < 0:
-            raise FigurePackageError(f"{path}: manifest {key} gives a size that is not one")
-        if not isinstance(entry.get("path"), str) or not entry["path"]:
-            raise FigurePackageError(f"{path}: manifest {key} gives an entry with no path")
-        checked.append(entry)
-    return checked
-
-
-def _check_no_imports(text: str, what: str) -> None:
-    """Refuse Dhall that imports anything: a figure package's fragments are spliced into a project."""
-    from .dhall_subset import DhallError, _Tokenizer
-
-    try:
-        tokens = _Tokenizer(text, what).tokens()
-    except DhallError as error:
-        raise FigurePackageError(f"{what} is not Dhall Limelight writes: {error}") from None
-    imports = [token.text for token in tokens if token.kind == "import"]
-    if imports:
-        raise FigurePackageError(f"{what} imports {imports[0]!r}; a figure package may not import anything")
-
-
-def _expect(value: Any, cls: type, what: str) -> Any:
-    if not isinstance(value, cls):
-        raise FigurePackageError(f"spec.json: {what} is not a {cls.__name__}")
-    return value
-
-
 def read_figure_package(path: str | os.PathLike[str]) -> FigurePackage:
     """The figure, views and datasets of the figure package at `path`, every file checked."""
     package_path = Path(path)
-    container = _Container(package_path)
-    try:
-        return _read(package_path, container)
-    finally:
-        container.close()
+    with _figure_errors():
+        container = Container(package_path, "figure package")
+        try:
+            return _read(package_path, container)
+        finally:
+            container.close()
 
 
-def _read(package_path: Path, container: _Container) -> FigurePackage:
-    manifest = _load_json(container, MANIFEST)
+def _read(package_path: Path, container: Container) -> FigurePackage:
+    manifest = _io.load_json(container, MANIFEST)
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
         raise FigurePackageError(f"{package_path}: {MANIFEST} is not a figure package's")
     if manifest.get("formatVersion") != FORMAT_VERSION:
@@ -642,110 +408,46 @@ def _read(package_path: Path, container: _Container) -> FigurePackage:
             f"{package_path}: figure package format version {manifest.get('formatVersion')!r}; "
             f"this Limelight reads version {FORMAT_VERSION}"
         )
-    files = _file_entries(manifest, "files", package_path)
-    local_entries = _file_entries(manifest, "localFiles", package_path)
-    if manifest.get("dataSha256Prefix8") != _data_digest(files, local_entries):
+    files = _io.file_entries(manifest, "files", package_path)
+    local_entries = _io.file_entries(manifest, "localFiles", package_path)
+    references = _reference_entries(manifest, package_path)
+    if manifest.get("dataSha256Prefix8") != _data_digest(files, local_entries, references):
         raise FigurePackageError(f"{package_path}: dataSha256Prefix8 does not match the files the manifest lists")
-    files_by_path = {}
-    for entry in files:
-        _check_member_name(entry["path"], str(package_path))
-        if entry["path"] in files_by_path:
-            raise FigurePackageError(f"{package_path}: the manifest lists {entry['path']!r} twice")
-        files_by_path[entry["path"]] = entry
+    files_by_path = _io.held_entries(files, package_path, _RESERVED)
 
-    spec = _load_json(container, SPEC)
+    spec = _io.load_json(container, SPEC)
     if not isinstance(spec, dict):
         raise FigurePackageError(f"{package_path}: {SPEC} is not an object")
-    classes = _allowed_classes()
-    figure = _expect(decode(spec.get("figure"), classes), FigureSpec, "figure")
-    views = [_expect(view, FigureView, "a view") for view in _expect(decode(spec.get("views", []), classes), list, "views")]
+    classes = _io.allowed_classes()
+    expect = _io.expect
+    figure = expect(_io.decode(spec.get("figure"), classes), FigureSpec, "figure")
+    views = [expect(view, FigureView, "a view") for view in expect(_io.decode(spec.get("views", []), classes), list, "views")]
     datasets = [
-        _expect(item, Dataset, "a dataset") for item in _expect(decode(spec.get("datasets", []), classes), list, "datasets")
+        expect(item, Dataset, "a dataset") for item in expect(_io.decode(spec.get("datasets", []), classes), list, "datasets")
     ]
     hdf_datasets = [
-        _expect(item, HdfDataset, "an hdf dataset")
-        for item in _expect(decode(spec.get("hdfDatasets", []), classes), list, "hdfDatasets")
+        expect(item, HdfDataset, "an hdf dataset")
+        for item in expect(_io.decode(spec.get("hdfDatasets", []), classes), list, "hdfDatasets")
     ]
     if manifest.get("figureId") != figure.id:
         raise FigurePackageError(f"{package_path}: the manifest and the spec name different figures")
     for view in views:
         if view.ref != figure.id or not isinstance(view.id, str):
             raise FigurePackageError(f"{package_path}: view {view.id!r} is not a named view of figure {figure.id!r}")
-    ids = [item.id for item in [*datasets, *hdf_datasets]]
-    if len(ids) != len(set(ids)):
-        raise FigurePackageError(f"{package_path}: two datasets share an id")
 
-    used: set[str] = set()
-
-    def held(dataset_path: str, what: str) -> dict[str, Any]:
-        _check_member_name(dataset_path, what)
-        entry = files_by_path.get(dataset_path)
-        if entry is None:
-            raise FigurePackageError(f"{package_path}: {what}'s file {dataset_path!r} is not in the manifest")
-        if dataset_path in used:
-            raise FigurePackageError(f"{package_path}: two datasets are both at {dataset_path!r}")
-        used.add(dataset_path)
-        return entry
-
-    loaded_datasets = []
-    for dataset in datasets:
-        if not isinstance(dataset.path, str) or dataset.csv_data is not None:
-            raise FigurePackageError(f"{package_path}: dataset {dataset.id!r} is not one a figure package holds")
-        entry = held(dataset.path, f"dataset {dataset.id!r}")
-        loaded_datasets.append(dataclasses.replace(dataset, csv_data=container.verified_bytes(entry)))
-
-    may_name_local = container.archive is None and package_path.name.endswith(LOCAL_FOLDER_SUFFIX)
-    local_by_source = {}
-    for entry in local_entries:
-        if not may_name_local:
-            raise FigurePackageError(
-                f"{package_path} names a file on this computer ({entry['path']}), but it is not a "
-                f"*{LOCAL_FOLDER_SUFFIX} folder; only a .local package may refer to local files, so it is corrupt"
-            )
-        local_by_source[entry.get("source")] = entry
-    package_folder = Path(os.path.abspath(package_path)).parent
-
-    loaded_hdf = []
-    for source in hdf_datasets:
-        what = f"hdf dataset {source.id!r}"
-        if source.hdf5_source_path is not None or source.local_path is not None or source.local_path_relative:
-            raise FigurePackageError(f"{package_path}: {what} names a file by a path of its own")
-        local = local_by_source.pop(source.id, None)
-        if local is not None:
-            if source.url is not None:
-                raise FigurePackageError(f"{package_path}: {what} is both remote and local")
-            if is_network_path(local["path"]):
-                raise LocalFileError(f"{what}: local path {local['path']!r} is a network path or URL; it was not opened")
-            found = checked_local_file(
-                LocalFile(path=local["path"], sha256=local["sha256"], size_bytes=local["sizeBytes"]),
-                package_folder,
-                f"{package_path}: {what}",
-            )
-            absolute = Path(os.path.abspath(found))
-            loaded_hdf.append(
-                dataclasses.replace(
-                    source,
-                    hdf5_source_path=absolute,
-                    local_path=absolute,
-                    local_path_relative=not Path(local["path"]).is_absolute(),
-                    sha256=local["sha256"],
-                    size_bytes=local["sizeBytes"],
-                )
-            )
-        elif source.url is not None:
-            if source.sha256 is None or source.size_bytes is None:
-                raise FigurePackageError(f"{package_path}: remote {what} has no sha256 or size")
-            loaded_hdf.append(source)
-        else:
-            entry = held(source.path, what)
-            loaded_hdf.append(
-                dataclasses.replace(source, hdf5_source_path=container.verified_file(entry), sha256=None, size_bytes=None)
-            )
-    if local_by_source:
-        raise FigurePackageError(f"{package_path}: local files are named for sources it does not have")
+    loaded_datasets, loaded_hdf = _io.unpack_data(
+        container,
+        package_path,
+        datasets=datasets,
+        hdf_datasets=hdf_datasets,
+        files_by_path=files_by_path,
+        local_entries=local_entries,
+        local_suffix=LOCAL_FOLDER_SUFFIX,
+        reserved=_RESERVED,
+    )
 
     for text, what in _dhall_fragments(figure, views, loaded_datasets, loaded_hdf):
-        _check_no_imports(text, f"{package_path}: {what}")
+        _io.check_no_imports(text, f"{package_path}: {what}")
 
     return FigurePackage(
         path=package_path,
@@ -754,7 +456,30 @@ def _read(package_path: Path, container: _Container) -> FigurePackage:
         datasets=loaded_datasets,
         hdf_datasets=loaded_hdf,
         data_sha256_prefix8=manifest["dataSha256Prefix8"],
+        references=[
+            DatasetReference(entry["datasetId"], entry["dataSha256"], tuple(entry["columns"])) for entry in references
+        ],
     )
+
+
+def _reference_entries(manifest: dict[str, Any], package_path: Path) -> list[dict[str, Any]]:
+    entries = manifest.get("datasetReferences", [])
+    if not isinstance(entries, list):
+        raise FigurePackageError(f"{package_path}: manifest datasetReferences is not a list")
+    seen = set()
+    for entry in entries:
+        if (
+            not isinstance(entry, dict)
+            or not isinstance(entry.get("datasetId"), str)
+            or not _io.is_sha256(entry.get("dataSha256"))
+            or not isinstance(entry.get("columns"), list)
+            or not all(isinstance(column, str) for column in entry["columns"])
+        ):
+            raise FigurePackageError(f"{package_path}: manifest datasetReferences holds an entry that is not one")
+        if entry["datasetId"] in seen:
+            raise FigurePackageError(f"{package_path}: manifest refers to dataset {entry['datasetId']!r} twice")
+        seen.add(entry["datasetId"])
+    return entries
 
 
 def _dhall_fragments(
@@ -765,16 +490,8 @@ def _dhall_fragments(
         yield figure.render(), f"figure {figure.id!r}"
         for view in views:
             yield view.render(), f"view {view.id!r}"
-        for dataset in datasets:
-            yield dataset.render_source(), f"dataset {dataset.id!r}"
-        for source in hdf_datasets:
-            # Its index is the one fragment not quoted; the rest is rendered from checked values.
-            yield source.index.expr, f"hdf dataset {source.id!r}'s index"
-            for spec in source.y_arrays:
-                yield spec.render(), f"hdf dataset {source.id!r}'s array {spec.name!r}"
-            for code in source.status_codes:
-                yield code.render(), f"hdf dataset {source.id!r}'s status code {code.code!r}"
-    except FigurePackageError:
+        yield from _io.dataset_fragments(datasets, hdf_datasets)
+    except PackageError:
         raise
     except Exception as error:  # noqa: BLE001 - a value the writer refuses to render is a bad package
         raise FigurePackageError(f"{figure.id!r}: the figure package holds a value Limelight cannot write: {error}") from None
@@ -790,12 +507,14 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
         if view.id in view_ids:
             raise ValueError(f"{path}: this project already has a figure view {view.id!r}")
     taken = {dataset.id for dataset in [*project.datasets, *project.hdf_datasets]}
+    for reference in package.references:
+        _check_reference(project, path, reference)
     for dataset in [*package.datasets, *package.hdf_datasets]:
         if dataset.id in taken:
             raise ValueError(
-                f"{path}: this project already has a dataset {dataset.id!r}. Two figure packages cannot "
-                "share a dataset yet (doc/design/figure-package-dataset-dedupe.md): give each figure a "
-                "dataset_id of its own"
+                f"{path}: this project already has a dataset {dataset.id!r}. Data two figures share is a "
+                "dataset package each figure plots from (doc/design/dataset-packages.md); otherwise give "
+                "each figure a dataset_id of its own"
             )
     taken_paths = {dataset.path for dataset in [*project.datasets, *project.hdf_datasets]}
     for dataset in [*package.datasets, *package.hdf_datasets]:
@@ -809,7 +528,33 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
     return package.figure
 
 
+def _check_reference(project: Any, path: str | os.PathLike[str], reference: DatasetReference) -> None:
+    """The project must have the dataset package the figure was drawn from: same id, same data, every column."""
+    added = project.dataset_packages.get(reference.dataset_id)
+    if added is None:
+        if any(item.id == reference.dataset_id for item in [*project.datasets, *project.hdf_datasets]):
+            raise ValueError(
+                f"{path}: the figure plots dataset {reference.dataset_id!r} from a dataset package, but this "
+                "project declares a dataset of that id itself; add the dataset package instead"
+            )
+        raise ValueError(
+            f"{path}: the figure plots dataset {reference.dataset_id!r}: add its dataset package first, "
+            "with project.add_dataset_package(...)"
+        )
+    if added.data_sha256 != reference.data_sha256:
+        raise ValueError(
+            f"{path}: the figure was drawn from other data than this project's dataset {reference.dataset_id!r} "
+            f"({added.path}); one of the two is stale"
+        )
+    dataset = next(item for item in [*project.datasets, *project.hdf_datasets] if item.id == reference.dataset_id)
+    names = [spec.name for spec in dataset.y_arrays] if isinstance(dataset, HdfDataset) else list(dataset.arrays)
+    missing = sorted(set(reference.columns) - set(names))
+    if missing:
+        raise ValueError(f"{path}: dataset {reference.dataset_id!r} has no column {', '.join(map(repr, missing))}")
+
+
 __all__ = [
+    "DatasetReference",
     "FOLDER_SUFFIX",
     "FORMAT_VERSION",
     "FigurePackage",

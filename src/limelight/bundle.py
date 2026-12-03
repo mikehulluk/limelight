@@ -33,8 +33,12 @@ def default_output(package_path: Path) -> Path:
 
 
 def bundle(package_path: str | Path, output: str | Path | None = None, *, overwrite: bool = False) -> Path:
-    """Bundle the `.llf.local` folder at `package_path`; return where the result is."""
+    """Bundle the `.llf.local` (or `.lldsf.local`) folder at `package_path`; return where the result is."""
     source_path = Path(package_path)
+    if source_path.name.endswith(".lldsf.local"):
+        from .dataset_package import bundle_dataset_package
+
+        return bundle_dataset_package(source_path, output, overwrite=overwrite)
     if not is_local_package_name(source_path) or not source_path.is_dir():
         raise LimelightError(f"{source_path}: only a *{LOCAL_FOLDER_SUFFIX} folder can be bundled")
     target = Path(output) if output is not None else default_output(source_path)

@@ -42,6 +42,20 @@ versions may break things.
   checked as it is read: every file's size and SHA-256, paths that stay
   inside it, the local-path rules, only Limelight's own data classes in its
   spec, and no Dhall imports.
+- **Dataset packages: data several figures share, written once.**
+  `write_dataset_package(source, path)` writes one dataset - a
+  `csv_source(...)` (new: a CSV dataset made without a project) or an
+  `hdf_source(...)` - as a `.llds` (zip), `.lldsf` (folder) or
+  `.lldsf.local` (folder naming a local HDF5 file).
+  `read_dataset_package(path)` hands out its columns as read-only numpy
+  arrays; a figure that plots them (`plot`, `scatter`, `stem`, or
+  `ax.series(package.source, column)`) refers to the package rather than
+  copying the data, and its figure package records the reference.
+  `project.add_dataset_package(path)` adds the dataset; figures that plot it
+  are added after it, and are refused if they were drawn from other data. A
+  retitled dataset does not make its figures stale: they check a digest of
+  its id, index, columns and data only. `LL bundle` bundles a
+  `.lldsf.local`. See `doc/design/dataset-packages.md`.
 - **`examples/example40_incremental/`**: a report built one figure at a
   time with Snakemake - the data parsed once, a rule per figure writing a
   figure package, the report assembled as a `.llf.local`, proofed with
@@ -55,6 +69,8 @@ versions may break things.
   digits; each is now the shortest text that reads back to the same value
   (`0.1`, `1.0`, `1234567890.1234567`). Every CSV's bytes, and so its
   fingerprint, change once. A non-finite double is still refused: use `None`.
+- `add_csv_dataset` refuses an id the project already has a dataset under,
+  as `add_source` does; before, it wrote a project with two.
 - **`.ll` folders are deprecated.** Writing or opening a `.ll` folder still
   works, with a `DeprecationWarning`; from the next release `.ll` means a
   zip only, like `.limelight`. Name folders `.llf` (or `.llf.local`).

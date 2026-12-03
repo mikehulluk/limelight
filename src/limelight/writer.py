@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence, TypeVar
 from urllib.parse import urlsplit
 
 from lightspeed import DEFAULT_CHUNK_SIZE
@@ -2889,6 +2889,40 @@ class MetadataEntry:
         )
 
 
+_SourceT = TypeVar("_SourceT", "Dataset", "HdfDataset")
+
+
+def csv_source(
+    *,
+    id: str,
+    arrays: Mapping[str, ArraySpec | Sequence[Any]],
+    title: str | None = None,
+    index: Index | None = None,
+    path: str | None = None,
+    provenance: SourceProvenance | None = None,
+    signers: Sequence[tuple[str, bytes]] = (),
+) -> Dataset:
+    """A CSV dataset, checked now but not yet part of any project:
+    `project.add_source(...)` adds it, `project.add_csv_dataset(...)` is both
+    at once, and `write_dataset_package(...)` writes it as a package of its
+    own."""
+
+    normalized: dict[str, ArraySpec] = {}
+    for name, spec in arrays.items():
+        normalized[name] = spec.normalized() if isinstance(spec, ArraySpec) else array(spec).normalized()
+    dataset = Dataset(
+        id=id,
+        title=title,
+        path=path or f"data/{id}.csv",
+        arrays=normalized,
+        index=index or Index.no_index(),
+        provenance=provenance,
+    )
+    dataset.sample_count()
+    dataset.signatures = _sign_all(dataset.csv_bytes(), signers) if signers else []
+    return dataset
+
+
 def hdf_source(
     *,
     id: str,
@@ -3061,6 +3095,8 @@ class LimelightProject:
         self.metadata: list[MetadataEntry] = []
         self.datasets: list[Dataset] = []
         self.hdf_datasets: list[HdfDataset] = []
+        # Dataset packages added, by dataset id (dataset_package.AddedDatasetPackage).
+        self.dataset_packages: dict[str, Any] = {}
         self.figure_specs: list[FigureSpec] = []
         self.figures: list[FigureSpec] = self.figure_specs
         self.figure_views: list[FigureView] = []
@@ -3380,22 +3416,13 @@ class LimelightProject:
         provenance: SourceProvenance | None = None,
         signers: Sequence[tuple[str, bytes]] = (),
     ) -> Dataset:
-        normalized: dict[str, ArraySpec] = {}
-        for name, spec in arrays.items():
-            normalized[name] = spec.normalized() if isinstance(spec, ArraySpec) else array(spec).normalized()
+        """A CSV dataset made with `csv_source(...)` and added at once."""
 
-        dataset = Dataset(
-            id=id,
-            title=title,
-            path=path or f"data/{id}.csv",
-            arrays=normalized,
-            index=index or Index.no_index(),
-            provenance=provenance,
+        source = csv_source(
+            id=id, arrays=arrays, title=title, index=index, path=path, provenance=provenance, signers=signers
         )
-        dataset.sample_count()
-        dataset.signatures = _sign_all(dataset.csv_bytes(), signers) if signers else []
-        self.datasets.append(dataset)
-        return dataset
+        self.add_source(source)
+        return source
 
     def add_hdf_dataset(
         self,
@@ -3425,9 +3452,10 @@ class LimelightProject:
             )
         )
 
-    def add_source(self, source: HdfDataset) -> HdfDataset:
-        """Adds an hdf source made with `hdf_source`. Adding the same source
-        again is a no-op; another source under an id already taken is an error."""
+    def add_source(self, source: _SourceT) -> _SourceT:
+        """Adds a source made with `csv_source` or `hdf_source`. Adding the
+        same source again is a no-op; another source under an id already
+        taken is an error."""
 
         for existing in (*self.datasets, *self.hdf_datasets):
             if existing.id != source.id:
@@ -3435,7 +3463,10 @@ class LimelightProject:
             if existing is source:
                 return source
             raise ValueError(f"this project already has a dataset {source.id!r}; give the new source another id")
-        self.hdf_datasets.append(source)
+        if isinstance(source, HdfDataset):
+            self.hdf_datasets.append(source)
+        else:
+            self.datasets.append(source)
         return source
 
     def add_figure(
@@ -3488,6 +3519,20 @@ class LimelightProject:
         )
         self.figure_specs.append(figure_spec)
         return figure_spec
+
+    def add_dataset_package(self, path: str | Path) -> "Dataset | HdfDataset":
+        """Add the dataset a dataset package (`.llds`, `.lldsf` or
+        `.lldsf.local`, written by `write_dataset_package`) holds.
+
+        Add it before the figure packages that plot it: they refer to it by
+        id and digest. Adding the same package again is a no-op; another
+        dataset under the same id is an error. A local HDF5 file stays local,
+        as a figure package's does.
+        """
+
+        from .dataset_package import add_dataset_package
+
+        return add_dataset_package(self, path)
 
     def add_figure_package(self, path: str | Path) -> FigureSpec:
         """Add the figure that a figure package (`.pfig`, `.pfigf` or
@@ -3550,6 +3595,9 @@ class LimelightProject:
                 "build them with one subplots() call, or pass the same dataset= to each"
             )
         captured = next(iter(datasets.values()), None)
+        packages = captured.packages if captured is not None else {}
+        for package in packages.values():
+            self._check_dataset_package_added(package, f"figure {id!r}")
         groups = captured.partition(dataset_id) if captured is not None else {}
         for group_id, columns in groups.items():
             self._add_or_extend_csv_dataset(group_id, columns, provenance=provenance)
@@ -3557,14 +3605,36 @@ class LimelightProject:
         # script or written by the capture, each added once.
         for source in captured.hdf_sources(dataset_id) if captured is not None else ():
             self.add_source(source)
+        # A figure that captured no columns of its own - everything it plots
+        # is a dataset package's - has no `<id>-data` to stand in for its panels.
+        panel_data = dataset_id if groups or not packages else next(iter(packages))
         return self.add_figure(
             id=id,
             title=title,
             caption=caption,
             size=size,
-            panels=[panel.to_panel(data=dataset_id) for panel in panels],
+            panels=[panel.to_panel(data=panel_data) for panel in panels],
             forms=forms,
         )
+
+    def _check_dataset_package_added(self, package: Any, what: str) -> None:
+        """A dataset package a figure plots from must be in this project, the same data."""
+        added = self.dataset_packages.get(package.id)
+        if added is None:
+            if any(item.id == package.id for item in [*self.datasets, *self.hdf_datasets]):
+                raise ValueError(
+                    f"{what} plots dataset {package.id!r} from a dataset package ({package.path}), but this "
+                    "project declares a dataset of that id itself; add the package instead"
+                )
+            raise ValueError(
+                f"{what} plots dataset {package.id!r}: add its dataset package first, "
+                f"project.add_dataset_package({str(package.path)!r})"
+            )
+        if added.data_sha256 != package.data_sha256:
+            raise ValueError(
+                f"{what} was drawn from other data than this project's dataset {package.id!r} "
+                f"({package.path} against {added.path}); one of the two is stale"
+            )
 
     def _add_or_extend_csv_dataset(
         self, dataset_id: str, columns: Mapping[str, Any], *, provenance: "SourceProvenance | None"

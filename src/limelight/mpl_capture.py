@@ -81,6 +81,7 @@ from lightspeed.mpl import plot_series as _plot_series
 
 from . import panel_render, refs
 from .cachedir import resolve_cache_dir
+from .dataset_package import column_of, package_of_source
 from .largeseries_bridge import hdf_source_spec_at, missing_styles_of
 from .semantic import _VALID_LINESTYLES, _VALID_MARKERS
 from .writer import (
@@ -466,12 +467,51 @@ class CapturingDataset:
         # Dates captured as date numbers, by the identity of the array the
         # script passed; the original is kept so its id stays its own.
         self._as_date_numbers: dict[int, tuple[Any, np.ndarray]] = {}
+        # Dataset packages whose columns artists are bound to, by dataset id,
+        # with the columns used: none of their data is captured here.
+        self.packages: dict[str, Any] = {}
+        self.package_columns: dict[str, set[str]] = {}
+        self._bound_artist_ids: set[str] = set()
+
+    def package_column(self, values: Any) -> tuple[Any, str] | None:
+        """The dataset package and column `values` is, if a package handed it out."""
+        if values is None:
+            return None
+        found = column_of(values)
+        if found is None:
+            return None
+        package, _ = found
+        known = self.packages.get(package.id)
+        if known is not None and known is not package and known.data_sha256 != package.data_sha256:
+            raise ValueError(
+                f"this figure plots from two different dataset packages both called {package.id!r} "
+                f"({known.path} and {package.path})"
+            )
+        return found
+
+    def use_package_column(self, package: Any, column: str) -> None:
+        self.packages.setdefault(package.id, package)
+        self.package_columns.setdefault(package.id, set()).add(column)
+
+    def bound_artist_id(self, package_id: str, column: str, suffix: str) -> str | None:
+        """An id for an artist bound to a package's column: None (the default,
+        `<column>-<suffix>`) unless that is taken in this figure already."""
+        default = f"{column}-{suffix}"
+        if default not in self._bound_artist_ids and column not in self.columns:
+            self._bound_artist_ids.add(default)
+            return None
+        candidate, counter = f"{package_id}-{column}-{suffix}", itertools.count(2)
+        while candidate in self._bound_artist_ids:
+            candidate = f"{package_id}-{column}-{suffix}-{next(counter)}"
+        self._bound_artist_ids.add(candidate)
+        return candidate
 
     def register(self, values: Sequence[Any], *, name: str | None = None) -> str:
         key = id(values)
         cached = self._by_identity.get(key)
         if cached is not None:
             return cached
+        self._warn_if_package_data(values, name)
         self._warn_if_similar_to_existing(values, name)
         column = name or f"col{next(self._counter)}"
         while column in self.columns:
@@ -568,6 +608,32 @@ class CapturingDataset:
         first_length = len(next(iter(self.columns.values())))
         return dataset_id if length == first_length else f"{dataset_id}-n{length}"
 
+    def _warn_if_package_data(self, values: Any, name: str | None) -> None:
+        found = column_of(values)
+        if found is not None:
+            package, column = found
+            if isinstance(package.dataset, HdfDataset):
+                _warn(
+                    f"column {column!r} of HDF5 dataset package {package.id!r} is copied into this figure: "
+                    "an HDF5 dataset is referred to only as a large series, ax.series(package.source, column)"
+                )
+                return
+            _warn(
+                f"column {column!r} of dataset package {package.id!r} is copied into this figure: an artist "
+                "refers to a dataset package only when all its columns come from that one package (a line "
+                "may take its x from a second), and only from plot, scatter and stem"
+            )
+            return
+        base = getattr(values, "base", None)
+        found = column_of(base) if base is not None else None
+        if found is not None:
+            package, column = found
+            _warn(
+                f"column {name or '<auto>'!r} is a slice of column {column!r} of dataset package {package.id!r}, "
+                "so it is copied into this figure; to show part of a column, plot all of it and narrow the "
+                "view with set_xlim or fig.view().xlim(...)"
+            )
+
     def _warn_if_similar_to_existing(self, values: Sequence[Any], name: str | None) -> None:
         for existing_name, existing_values in self.columns.items():
             if existing_values is values:
@@ -579,6 +645,26 @@ class CapturingDataset:
                     f"the same data, pass the same array object so it dedupes instead of being copied."
                 )
                 return
+
+
+@dataclasses.dataclass
+class _Binding:
+    """An artist's columns in dataset packages (CapturingAxes._bind)."""
+
+    data: str
+    y: str
+    x: str | None
+    x_data: str | None
+    extras: list[str | None]
+    artist_id: str | None
+
+
+class _PreviewIndex(np.ndarray):
+    """0, 1, 2, ...: the x a regular-index package column is drawn against in
+    the preview; the artist itself plots against its dataset's index."""
+
+    def __new__(cls, values: np.ndarray) -> "_PreviewIndex":
+        return np.asarray(values).view(cls)
 
 
 @dataclasses.dataclass
@@ -655,6 +741,86 @@ class CapturingAxes:
 
     def _register(self, values: Sequence[Any], *, name: str | None) -> str:
         return self.dataset.register(values, name=name)
+
+    def _bind(
+        self, kind: str, y: Any, x: Any, extras: Sequence[Any], *, name: str | None, x_name: str | None
+    ) -> "_Binding | None":
+        """How an artist refers to dataset packages' columns, or None to capture its data as usual.
+
+        It refers to one package when all its columns (y, x, and a scatter's
+        colour and size) are that package's; a line may take its x from a
+        second. Anything else mixed is captured - copied - instead.
+        """
+        y_found = self.dataset.package_column(y)
+        x_found = self.dataset.package_column(x)
+        extra_found = [self.dataset.package_column(value) if value is not None else None for value in extras]
+        if y_found is None and x_found is None and not any(extra_found):
+            return None
+        if name is not None or x_name is not None:
+            raise ValueError(
+                f"{kind}: name=/x_name= name columns this figure captures; a dataset package's column "
+                "already has its name"
+            )
+        if y_found is None:
+            return None
+        package, y_column = y_found
+        if isinstance(package.dataset, HdfDataset):
+            # An HDF5 dataset is referred to only as a large series. A scatter
+            # or stem of its columns copies them (with a warning); a line,
+            # which would copy a whole large series into a CSV, is refused.
+            if kind == "line":
+                raise ValueError(
+                    f"{kind}: dataset {package.id!r} is HDF5, drawn as a large series: "
+                    f"ax.series(package.source, {y_column!r})"
+                )
+            return None
+        if any(
+            value is not None and (found is None or found[0] is not package)
+            for value, found in zip(extras, extra_found)
+        ):
+            return None
+        x_data = None
+        x_column = None
+        if x_found is not None:
+            x_package, x_column = x_found
+            if x_package is not package:
+                if kind != "line":
+                    return None
+                x_data = x_package.id
+        elif x is not None:
+            return None
+        self.dataset.use_package_column(package, y_column)
+        if x_found is not None:
+            self.dataset.use_package_column(x_found[0], x_found[1])
+        extra_columns = [found[1] if found is not None else None for found in extra_found]
+        for column in extra_columns:
+            if column is not None:
+                self.dataset.use_package_column(package, column)
+        if x_found is not None and x_found[0].dtype(x_found[1]) in ("date", "datetime"):
+            self.x_time = True
+        suffix = {"line": "line", "scatter": "points", "stem": "stem"}[kind]
+        return _Binding(
+            data=package.id,
+            y=y_column,
+            x=x_column,
+            x_data=x_data,
+            extras=extra_columns,
+            artist_id=self.dataset.bound_artist_id(package.id, y_column, suffix),
+        )
+
+    def _package_x(self, y: Any) -> Any:
+        """The x a package's column is drawn against when the script gives
+        none: its dataset's coordinate column, or (a regular index, which a
+        package hands out no column for) 0, 1, 2, ... for the preview only."""
+        found = self.dataset.package_column(y)
+        if found is None:
+            return None
+        package, _ = found
+        manifest = getattr(package.dataset.index, "manifest", None)
+        coordinate = manifest.get("irregularArrayCoordArray") if isinstance(manifest, dict) else None
+        if isinstance(coordinate, str) and coordinate in package:
+            return package[coordinate]
+        return _PreviewIndex(np.arange(len(y), dtype=float))
 
     def _note_categories(self, x: Any, y: Any) -> None:
         for axis, values in (("x", x), ("y", y)):
@@ -753,13 +919,18 @@ class CapturingAxes:
         fill_baseline: float,
         large: bool | None = None,
     ) -> Any:
-        if large or (large is None and len(y) >= LARGE_SERIES_POINTS):
+        # A dataset package's column is drawn from the package's own data,
+        # never written out again as a large series.
+        from_package = self.dataset.package_column(y) is not None
+        if not from_package and (large or (large is None and len(y) >= LARGE_SERIES_POINTS)):
             line = self._plot_large(
                 x, y, fmt, kwargs, name=name, explicit=bool(large), fill=fill_color is not None or fill_alpha is not None
             )
             if line is not None:
                 return line
         uncaptured = _Uncaptured("plot")
+        if x is None and from_package:
+            x = self._package_x(y)
         if x is None:
             x = self.dataset.index_for(len(y))
         x = _as_sized(x)
@@ -827,11 +998,20 @@ class CapturingAxes:
         if kwargs:
             line.set(**kwargs)
 
-        x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
-        y_col = self._register(y, name=name)
+        binding = self._bind("line", y, None if isinstance(x, _PreviewIndex) else x, (), name=name, x_name=x_name)
+        if binding is not None:
+            y_col, x_col = binding.y, binding.x
+        else:
+            if isinstance(x, _PreviewIndex):
+                x = self.dataset.index_for(len(y))
+            x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
+            y_col = self._register(y, name=name)
         artist = LineArtist(
             array=y_col,
             x=x_col,
+            data=binding.data if binding is not None else None,
+            x_data=binding.x_data if binding is not None else None,
+            id=binding.artist_id if binding is not None else None,
             label=None if label is None else str(label),
             color=captured_color,
             linestyle=captured_linestyle,
@@ -878,7 +1058,15 @@ class CapturingAxes:
         if self._added_as is not None:
             _warn(f"series: figure {self._added_as!r} was already added to a project, so this draws in the preview only")
             return zoom
-        self.dataset.add_declared_source(source)
+        package = package_of_source(source)
+        if package is not None:
+            # A dataset package's source: referred to, as its columns are.
+            known = self.dataset.packages.get(package.id)
+            if known is not None and known is not package and known.data_sha256 != package.data_sha256:
+                raise ValueError(f"this figure plots from two different dataset packages both called {package.id!r}")
+            self.dataset.use_package_column(package, column)
+        else:
+            self.dataset.add_declared_source(source)
         self._record_series(("declared", source.id), column, missing_marker=missing_marker, time=source.index.absolute_time, **style)
         return zoom
 
@@ -1086,7 +1274,8 @@ class CapturingAxes:
         kwargs.pop("data", None)
         if len(args) == 1:
             y = _as_sized(args[0])
-            x = self.dataset.index_for(len(y))
+            x = self._package_x(y)
+            x = x if x is not None else self.dataset.index_for(len(y))
         else:
             x, y = _as_sized(args[0]), _as_sized(args[1])
             if len(args) == 3:
@@ -1104,12 +1293,20 @@ class CapturingAxes:
         markerline, stemlines = panel_render.draw_stem(
             self.mpl_axes, x, y, label=label, color=line_color, baseline=float(bottom)
         )
-        x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
-        y_col = self._register(y, name=name)
+        binding = self._bind("stem", y, None if isinstance(x, _PreviewIndex) else x, (), name=name, x_name=x_name)
+        if binding is not None:
+            y_col, x_col = binding.y, binding.x
+        else:
+            if isinstance(x, _PreviewIndex):
+                x = self.dataset.index_for(len(y))
+            x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
+            y_col = self._register(y, name=name)
         self.stems.append(
             StemArtist(
                 array=y_col,
                 x=x_col,
+                data=binding.data if binding is not None else None,
+                id=binding.artist_id if binding is not None else None,
                 label=None if label is None else str(label),
                 baseline=float(bottom) if bottom else None,
                 color=captured_color,
@@ -1350,14 +1547,21 @@ class CapturingAxes:
         if vmin is not None or vmax is not None:
             collection.set_clim(vmin, vmax)
 
-        x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
-        y_col = self._register(y, name=name)
-        color_by = self._register(color_values, name=f"{name}_color" if name else None) if color_values is not None else None
-        size_by = self._register(size_values, name=f"{name}_size" if name else None) if size_values is not None else None
+        binding = self._bind("scatter", y, x, (color_values, size_values), name=name, x_name=x_name)
+        if binding is not None:
+            y_col, x_col = binding.y, binding.x
+            color_by, size_by = binding.extras
+        else:
+            x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
+            y_col = self._register(y, name=name)
+            color_by = self._register(color_values, name=f"{name}_color" if name else None) if color_values is not None else None
+            size_by = self._register(size_values, name=f"{name}_size" if name else None) if size_values is not None else None
         self.scatters.append(
             ScatterArtist(
                 array=y_col,
                 x=x_col,
+                data=binding.data if binding is not None else None,
+                id=binding.artist_id if binding is not None else None,
                 label=None if label is None else str(label),
                 color=captured_color,
                 color_by=color_by,
@@ -1598,6 +1802,8 @@ class CapturingAxes:
             )
 
         def bound(artist: Any) -> Any:
+            if artist.data is not None:
+                return artist  # a dataset package's column
             artist_data = self.dataset.dataset_of(artist.array, data)
             return artist if artist_data == data else dataclasses.replace(artist, data=artist_data)
 

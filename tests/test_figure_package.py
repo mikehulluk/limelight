@@ -242,7 +242,7 @@ def test_ids_already_in_the_project_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="already has a figure 'sine'"):
         project.add_figure_package(package)
     other = _small_figure("other").configure(dataset_id="sine-data").write_pfig(tmp_path / "b.pfigf")
-    with pytest.raises(ValueError, match="figure-package-dataset-dedupe"):
+    with pytest.raises(ValueError, match="dataset-packages.md"):
         project.add_figure_package(other)
 
 
@@ -442,3 +442,16 @@ def test_the_encoding_keeps_tuples_dicts_and_classes() -> None:
 def test_the_encoding_refuses_what_it_cannot_write() -> None:
     with pytest.raises(FigurePackageError, match="cannot write a PosixPath|cannot write a WindowsPath"):
         encode(Path(os.getcwd()))
+
+
+def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
+    fig, ax = mpl_capture.subplots()
+    x = np.linspace(0.0, 1.0, 5)
+    ax.plot(x, x * 3.0, name="zeta", x_name="time")
+    ax.plot(x, x * 2.0, name="alpha", x_name="time")
+    fig.configure(id="ordered", title="Ordered")
+    direct = LimelightProject(title="report", authors=["Test"])
+    direct.add_figure(fig)
+    project = _project(fig.write_pfig(tmp_path / "ordered.pfigf"))
+    assert [list(dataset.arrays) for dataset in project.datasets] == [list(d.arrays) for d in direct.datasets]
+    assert list(project.datasets[0].arrays) == ["time", "zeta", "alpha"]

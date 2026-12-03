@@ -21,6 +21,7 @@ from . import mpl_capture
 from .mpl_capture import CapturingAxes, CapturingDataset, CapturingFigure, MplCaptureWarning
 from .mpl_capture import subplots as mpl_subplots
 from .figure_package import FigurePackageError, read_figure_package
+from .dataset_package import DatasetPackage, DatasetPackageError, read_dataset_package, write_dataset_package
 from .typography import SyntaxStyle, TextStyle, Typography
 from .writer import (
     ArraySpec,
@@ -78,6 +79,7 @@ from .writer import (
     figure_view_builder,
     panel_axes_id,
     hdf_array,
+    csv_source,
     hdf_source,
     map_action_add_geojson_layer,
     map_action_add_dataset_scatter,
@@ -158,6 +160,11 @@ __all__ = [
     "panel_axes_id",
     "generate_ed25519_keypair",
     "hdf_array",
+    "csv_source",
+    "write_dataset_package",
+    "read_dataset_package",
+    "DatasetPackageError",
+    "DatasetPackage",
     "hdf_source",
     "map_action_add_geojson_layer",
     "map_action_add_dataset_scatter",

@@ -93,18 +93,12 @@ need to end up pointing at one dataset, not two. The rule:
 
 **With one rule per figure, this handshake no longer applies:** it relies
 on object identity, which only works within one project-building process.
-Every figure - both of these included - still gets its own Snakemake rule;
-sharing moves from object identity to content identity instead. The shared
-arrays come from one upstream file that both figures reference (naturally
-a large series' HDF5, carried as a local reference in each `.pfigf.local`),
-and `add_figure_package` dedupes sources that carry the same content hash,
-so the two end up pointing at one dataset without being built together.
-Until `add_figure_package` does that deduping, split figures that share
-data each carry their own copy - correct output, just duplicated data.
-Matching by hash only works reliably when both figures reference the same
-file (a shared HDF5): small CSV-backed figures plotting different column
-subsets produce different `data.csv` files and won't dedupe. The deduping
-itself is a TODO: see `doc/design/figure-package-dataset-dedupe.md`.
+Instead, shared data becomes a **dataset package** (`.lldsf`, see
+`dataset-packages.md`): the data rule writes it once, each figure script
+reads it and plots its columns, and the figure package records a reference
+to it rather than a copy. The report adds the dataset package, then the
+figure packages. `examples/example01_lotka_volterra/` is the pattern: one
+data rule writes each simulation once, and eight figure rules plot them.
 
 ## Dev-preview images are a convenience, never a requirement
 

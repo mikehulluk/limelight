@@ -194,12 +194,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     bundle_parser = subparsers.add_parser(
         "bundle",
-        help="Copy a .llf.local package's local data files into it, making a self-contained .llf (or zip)",
+        help="Copy a .llf.local (or .lldsf.local) package's local data files into it, making it self-contained",
     )
-    bundle_parser.add_argument("package", help="Path to a .llf.local folder")
+    bundle_parser.add_argument("package", help="Path to a .llf.local or .lldsf.local folder")
     bundle_parser.add_argument(
         "--out",
-        help="Where to write: a .llf folder, or a .limelight/.ll zip (default: the package's name without .local)",
+        help="Where to write: a .llf (.lldsf) folder, or a .limelight/.ll (.llds) zip (default: the name without .local)",
     )
     bundle_parser.add_argument("--overwrite", action="store_true", help="Replace the output if it exists")
 
