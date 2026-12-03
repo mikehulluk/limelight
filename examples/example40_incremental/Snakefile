@@ -13,7 +13,8 @@ PYTHON = sys.executable
 
 RAW = "raw/readings.csv"
 SERIES = "_build/data/series.h5"
-TRACE = "_build/figures/trace.pfigf.local"
+READINGS = "_build/data/readings.lldsf.local"
+TRACE = "_build/figures/trace.pfigf"
 SCATTER = "_build/figures/scatter.pfigf"
 REPORT = "_build/report.llf.local"
 
@@ -22,18 +23,18 @@ rule all:
     input: "_build/report.pdf"
 
 
-# Parse the raw readings once, for every figure.
+# Parse the raw readings once, for every figure, and write their dataset
+# package: one description of them that the figures and the report share.
 rule data:
     input: "build_data.py", "common.py", RAW
-    output: SERIES
+    output: SERIES, directory(READINGS)
     shell: '"{PYTHON}" build_data.py'
 
 
-# Figure packages are folders, hence directory(...) on their outputs. The
-# trace's package names SERIES rather than holding it, so it is rebuilt when
-# SERIES is: its recorded SHA-256 would no longer match.
+# Figure and dataset packages are folders, hence directory(...). The trace
+# refers to the readings' dataset package, so it is rebuilt when that is.
 rule figure_trace:
-    input: "build_figure_trace.py", "common.py", SERIES
+    input: "build_figure_trace.py", "common.py", READINGS
     output: directory(TRACE)
     shell: '"{PYTHON}" build_figure_trace.py'
 
@@ -45,7 +46,7 @@ rule figure_scatter:
 
 
 rule report:
-    input: "build_report.py", "common.py", "story.md", TRACE, SCATTER
+    input: "build_report.py", "common.py", "story.md", READINGS, TRACE, SCATTER
     output: directory(REPORT)
     shell: '"{PYTHON}" build_report.py'
 

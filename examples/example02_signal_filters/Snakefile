@@ -1,0 +1,50 @@
+# The signal-filtering walkthrough, built incrementally: the data once, each
+# captured figure a rule of its own, then the report.
+#
+#     uv run --with snakemake snakemake -c1            # the report and its proof PDF
+#
+# signals.py defines the filters, which the data and the report both use.
+
+import sys
+
+PYTHON = sys.executable
+
+DATASETS = ["composite-signal", "filter-bode", "input-signal-bode"]
+DATASET_PACKAGES = [f"_build/data/{name}.lldsf" for name in DATASETS]
+FIGURES = {
+    "signal-components": "build_figure_signal_components.py",
+    "input-bode": "build_figure_input_bode.py",
+}
+FIGURE_PACKAGES = [f"_build/figures/{name}.pfigf" for name in FIGURES]
+REPORT = "_build/report.llf"
+
+
+rule all:
+    input: "_build/report.pdf"
+
+
+rule data:
+    input: "build_data.py", "signals.py", "common.py"
+    output: [directory(package) for package in DATASET_PACKAGES]
+    shell: '"{PYTHON}" build_data.py'
+
+
+rule figure:
+    input:
+        script=lambda wildcards: FIGURES[wildcards.figure],
+        shared=["signals.py", "common.py"],
+        data=DATASET_PACKAGES,
+    output: directory("_build/figures/{figure}.pfigf")
+    shell: '"{PYTHON}" {input.script}'
+
+
+rule report:
+    input: "build_report.py", "signals.py", "common.py", DATASET_PACKAGES, FIGURE_PACKAGES
+    output: directory(REPORT)
+    shell: '"{PYTHON}" build_report.py'
+
+
+rule pdf:
+    input: REPORT
+    output: "_build/report.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'

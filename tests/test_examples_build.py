@@ -25,7 +25,7 @@ EXAMPLES_DIR = REPO_ROOT / "examples"
 # example30 needs a 400 MB HDF5 source it generates on first run. Building it
 # inside a test would be antisocial, so it runs only where that file already
 # exists.
-LARGE_SOURCE = REPO_ROOT / "_build" / "examples" / "example30-largedataset-source.h5"
+LARGE_SOURCE = EXAMPLES_DIR / "example30_largedataset" / "_build" / "data" / "bigseries.h5"
 NEEDS_LARGE_SOURCE = {"create_example30_largedataset.py"}
 
 

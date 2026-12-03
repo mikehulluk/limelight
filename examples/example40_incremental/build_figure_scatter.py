@@ -1,7 +1,9 @@
 """Figure: pressure against temperature.
 
-A small figure: its two columns are captured into the package itself, as
-CSV, so it is a plain `.pfigf` that needs nothing else.
+A small figure whose points are its own: its two columns are captured into
+the package itself, as CSV, so it is a plain `.pfigf` that needs nothing
+else. (The readings' dataset package is HDF5, which a figure refers to only
+as a large series, so the scatter reads the file directly.)
 """
 
 from __future__ import annotations

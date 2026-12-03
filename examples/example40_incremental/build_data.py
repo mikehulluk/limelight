@@ -1,8 +1,13 @@
-"""Parse the raw readings once, for every figure.
+"""Parse the raw readings once, for every figure, and describe them once.
 
 The figures read `_build/data/series.h5`, not the CSV: parsing is done here,
 once, and only again when the CSV (or this script) changes. A real report's
 raw data is usually much bigger and slower to parse than this.
+
+The readings' one description - their columns, labels, units and time
+index - is the dataset package `_build/data/readings.lldsf.local`, which
+names the HDF5 file rather than copying it. Each figure that plots the
+readings refers to that package, and the report adds it once.
 """
 
 from __future__ import annotations
@@ -14,7 +19,9 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from common import RAW, SERIES, run_here
+from common import RAW, READINGS_PACKAGE, SERIES, run_here
+
+from limelight import Index, hdf_array, hdf_source, write_dataset_package
 
 
 def main() -> None:
@@ -36,6 +43,17 @@ def main() -> None:
         handle.create_dataset("/pressure_kpa", data=pressure, track_times=False)
     os.replace(partial, target)
     print(target)
+
+    readings = hdf_source(
+        id="readings",
+        local_path=SERIES,
+        y_arrays=[
+            hdf_array("temperature", "/temperature_c", label="Temperature", unit="°C"),
+            hdf_array("pressure", "/pressure_kpa", label="Pressure", unit="kPa"),
+        ],
+        index=Index.regular_time(step_nom=60, step_denom=1, step_unit="s"),
+    )
+    print(write_dataset_package(readings, READINGS_PACKAGE, overwrite=True))
 
 
 if __name__ == "__main__":

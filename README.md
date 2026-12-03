@@ -56,7 +56,10 @@ takes it away again.
 
 The scripts in `examples/` build sample packages into `_build/examples/`;
 `examples/example40_incremental/` builds a report one figure at a time with
-Snakemake, each figure a figure package of its own.
+Snakemake, each figure a figure package of its own; examples 01, 02, 30 and
+31 are built the same way, with shared data written once as dataset
+packages. `examples/Snakefile` builds every example
+(`uv run --with snakemake snakemake -c1 -s examples/Snakefile`).
 `src/limelight/language-reference/` holds the Dhall types a manifest is
 written against; the writer copies them into every package it builds.
 

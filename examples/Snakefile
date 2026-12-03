@@ -1,0 +1,91 @@
+# Every example, a rule each. Run from the repository's root:
+#
+#     uv run --with snakemake snakemake -c1 -s examples/Snakefile           # every example's package
+#     uv run --with snakemake snakemake -c1 -s examples/Snakefile pdfs      # ... and a proof PDF of each
+#     uv run --with snakemake snakemake -c1 -s examples/Snakefile example01-lotka-volterra
+#
+# The packages are written to _build/examples/, as the create_example*.py
+# scripts write them. An example in a folder of its own with a Snakefile
+# (01, 02, 30, 31, 40) is built by that Snakefile, so within it only what
+# changed is rebuilt; it is rerun whenever any of its files change. Every
+# other example is one script, rerun when it or its data changes.
+
+import sys
+from pathlib import Path
+
+PYTHON = sys.executable
+EXAMPLES = Path(workflow.basedir)
+OUT = "_build/examples"
+
+# Examples that are one script, and the data folder (if any) they read.
+SCRIPTS = {
+    "example00-simple-physicalmeasurements": ("create_example00_simple_physicalmeasurements.py", None),
+    "example03-story-images": ("create_example03_story_images.py", "example03_story_images"),
+    "example10-ukhprhp-timeseries": ("create_example10_ukhprhp_timeseries.py", "example10_ukhprhp_data"),
+    "example11-ai-stock-prices": ("create_example11_ai_stock_prices.py", "example11_ai_stock_prices_data"),
+    "example20-wiki": ("create_example20_wiki.py", "example20_wiki"),
+    "example90-performance-test": ("create_example90_performance_test.py", None),
+}
+# Examples built incrementally by a Snakefile of their own: the folder, and
+# the report it builds there (a .local report is bundled on the way out).
+BUILT = {
+    "example01-lotka-volterra": ("example01_lotka_volterra", "_build/report.llf"),
+    "example02-signal-filters": ("example02_signal_filters", "_build/report.llf"),
+    "example30-largedataset": ("example30_largedataset", "_build/report.llf.local"),
+    "example31-style-gallery": ("example31_style_gallery", "_build/report.llf"),
+    "example40-incremental": ("example40_incremental", "_build/report.llf.local"),
+}
+NAMES = [*SCRIPTS, *BUILT]
+
+
+def sources(folder):
+    """Every file of an example's folder that is not something it built."""
+    skipped = {"_build", ".snakemake", "__pycache__"}
+    root = EXAMPLES / folder
+    return sorted(
+        str(path.relative_to(Path.cwd()) if path.is_relative_to(Path.cwd()) else path)
+        for path in root.rglob("*")
+        if path.is_file() and not skipped.intersection(path.relative_to(root).parts)
+    )
+
+
+rule all:
+    input: [f"{OUT}/{name}.llf" for name in NAMES]
+
+
+rule pdfs:
+    input: [f"{OUT}/{name}.pdf" for name in NAMES]
+
+
+for _name, (_script, _data) in SCRIPTS.items():
+    rule:
+        name: _name.replace("-", "_")
+        input: [str(EXAMPLES / _script), *(sources(_data) if _data else [])]
+        output: directory(f"{OUT}/{_name}.llf")
+        params: script=str(EXAMPLES / _script)
+        shell: '"{PYTHON}" {params.script}'
+
+
+for _name, (_folder, _report) in BUILT.items():
+    rule:
+        name: _name.replace("-", "_")
+        input: sources(_folder)
+        output: directory(f"{OUT}/{_name}.llf")
+        params:
+            folder=str(EXAMPLES / _folder),
+            target=_report,
+            report=str(EXAMPLES / _folder / _report),
+            bundle=_report.endswith(".local"),
+        run:
+            # The target is the inner Snakefile's own, relative to its folder.
+            shell('"{PYTHON}" -m snakemake -c1 -q -d {params.folder} -s {params.folder}/Snakefile {params.target}')
+            if params.bundle:
+                shell('"{PYTHON}" -m limelight.cli bundle {params.report} --out {output} --overwrite')
+            else:
+                shell("rm -rf {output} && cp -r {params.report} {output}")
+
+
+rule pdf:
+    input: f"{OUT}/{{name}}.llf"
+    output: f"{OUT}/{{name}}.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'

@@ -1,0 +1,52 @@
+# A 50,000,000-point series, its figure and the report, each a rule of its own.
+#
+#     uv run --with snakemake snakemake -c1            # the report and its proof PDF
+#     uv run --with snakemake snakemake -c1 bundle     # the self-contained report.llf
+#
+# The 400 MB series is generated once; changing the figure's script rebuilds
+# only the figure, the report and the PDF.
+
+import sys
+
+PYTHON = sys.executable
+
+SERIES = "_build/data/bigseries.h5"
+SERIES_PACKAGE = "_build/data/bigseries.lldsf.local"
+FIGURE = "_build/figures/largedataset.pfigf"
+REPORT = "_build/report.llf.local"
+
+
+rule all:
+    input: "_build/report.pdf"
+
+
+rule data:
+    input: "build_data.py", "common.py"
+    output: SERIES, directory(SERIES_PACKAGE)
+    shell: '"{PYTHON}" build_data.py'
+
+
+rule figure_largedataset:
+    input: "build_figure_largedataset.py", "common.py", SERIES_PACKAGE
+    output: directory(FIGURE)
+    shell: '"{PYTHON}" build_figure_largedataset.py'
+
+
+rule report:
+    input: "build_report.py", "common.py", "story.md", SERIES_PACKAGE, FIGURE
+    output: directory(REPORT)
+    shell: '"{PYTHON}" build_report.py'
+
+
+rule pdf:
+    input: REPORT
+    output: "_build/report.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'
+
+
+# Only when the report is to leave this computer: not part of `all`. It copies
+# the 400 MB series into the report.
+rule bundle:
+    input: REPORT
+    output: directory("_build/report.llf")
+    shell: '"{PYTHON}" -m limelight.cli bundle {input} --overwrite'
