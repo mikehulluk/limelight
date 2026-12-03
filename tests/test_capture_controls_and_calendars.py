@@ -11,6 +11,7 @@ import pytest
 
 matplotlib.use("Agg")
 
+from limelight import Figure
 from limelight import (
     ControlParameter,
     DropdownCtrlSpec,
@@ -139,31 +140,29 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
 def test_a_builder_figure_added_to_a_report_brings_its_parameters():
     project = _project()
     project.add_csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")})
-    project.add_line_figure(
+    project.add_figure(Figure.line(
         id="built",
         title="Built",
         data="d",
         x="x",
         y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
         forms=[FormSpec(controls=[ControlParameter.float(id="gain", label="Gain").slider()])],
-    )
+    ))
     assert [parameter.id for parameter in project.control_parameters] == ["scenario", "gain"]
 
 
 def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
     pytest.importorskip("PySide6")
-    project = _project()
-    project.add_control_parameter(ControlParameter.float(id="unused", label="Unused", default=0.5))
-    project.add_csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")})
-    project.add_line_figure(
+    source = csv_source(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array((T * 2).tolist(), dtype="double")})
+    fig = Figure.line(
         id="built",
         title="Built",
-        data="d",
+        data=source,
         x="x",
         y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
         forms=[FORM],
     )
-    package = project.write_figure_package("built", tmp_path / "built.pfig")
+    package = fig.write_pfig(tmp_path / "built.pfig")
     assert read_figure_package(package).control_parameters == [SCENARIO]
 
 

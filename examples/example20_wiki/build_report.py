@@ -10,6 +10,7 @@ from __future__ import annotations
 from common import COUNTRIES, dataset_package, report_output, run_here
 
 from limelight import (
+    Figure,
     LimelightProject,
     MapSpec,
     PageGeometry,
@@ -29,9 +30,7 @@ def main() -> None:
         page=PageGeometry.paged(margin_lr_mm=5.0),
         document_version="0.1",
     )
-    project.add_dataset_package(dataset_package("wiki-places"))
-
-    project.add_map_figure(
+    wiki_map = Figure(
         id="wiki-place-points",
         title="Wiki place coordinates",
         caption="Map of wiki place coordinates, colored by country.",
@@ -67,9 +66,10 @@ def main() -> None:
                 ],
             )
         ],
+        datasets=[dataset_package("wiki-places")],
     )
-
-    project.add_figure_view(id="wiki-place-points", ref="wiki-place-points")
+    project.add_figure(wiki_map)
+    project.add_figure_view(wiki_map.view(id=wiki_map.id))
     project.set_story_markdown_file("story.md")
     print(project.write(report_output(), overwrite=True))
 

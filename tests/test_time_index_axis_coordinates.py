@@ -12,6 +12,7 @@ import h5py
 import numpy as np
 import pytest
 
+from limelight import Figure
 from limelight import refs
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -75,8 +76,8 @@ def test_hdf_source_spec_puts_an_absolute_index_in_days(tmp_path: Path) -> None:
         id="irr", hdf5_path=h5, y_arrays=[hdf_array("y", "/y"), hdf_array("t", "/t", dtype="integer")],
         index=Index.irregular_index_time("t", origin=EpochOffset.from_unix_s(_T0_S), unit="us"),
     )
-    project.add_line_figure(id="f1", title="f", data="reg", x="", y=[], time_series=[TimeSeriesArtist(data="reg", array="y")])
-    project.add_line_figure(id="f2", title="f", data="irr", x="", y=[], time_series=[TimeSeriesArtist(data="irr", array="y")])
+    project.add_figure(Figure.line(id="f1", title="f", data="reg", x="", y=[], time_series=[TimeSeriesArtist(data="reg", array="y")]))
+    project.add_figure(Figure.line(id="f2", title="f", data="irr", x="", y=[], time_series=[TimeSeriesArtist(data="irr", array="y")]))
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
@@ -97,10 +98,10 @@ def test_hdf_source_spec_puts_an_absolute_index_in_days(tmp_path: Path) -> None:
 
 def test_a_relative_index_on_a_time_axis_is_refused(tmp_path: Path) -> None:
     project = _regular(None)
-    project.add_line_figure(
+    project.add_figure(Figure.line(
         id="f", title="f", data="src", x="", y=["y"],
         x_axis=AxisDataType.time_series(label="Time"),
-    )
+    ))
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         with pytest.raises(LimelightError, match="relative time index"):
@@ -110,7 +111,7 @@ def test_a_relative_index_on_a_time_axis_is_refused(tmp_path: Path) -> None:
 def test_an_absolute_index_infers_a_time_axis_and_a_relative_one_a_number_line(tmp_path: Path) -> None:
     for origin, expected in ((EpochOffset.from_unix_s(_T0_S), {"calendar": ""}), (None, {"unit": "", "scale": "Linear"})):
         project = _regular(origin)
-        project.add_line_figure(id="f", title="f", data="src", x="", y=["y"])
+        project.add_figure(Figure.line(id="f", title="f", data="src", x="", y=["y"]))
         out = tmp_path / ("abs" if origin else "rel")
         project.write(out)
         with open_limelight(out) as package:

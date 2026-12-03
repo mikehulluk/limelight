@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight import Figure
 from limelight import LimelightProject, array
 from limelight import cli
 from limelight.story_markdown import story_figure_view_ids, unknown_story_figure_views
@@ -29,7 +30,7 @@ def test_naming_a_figure_instead_of_a_view_says_so() -> None:
 def _project(story: str, tmp_path: Path) -> LimelightProject:
     project = LimelightProject(title="t", authors=["tests"])
     project.add_csv_dataset(id="d", arrays={"x": array([0.0, 1.0], dtype="double"), "y": array([0.0, 1.0], dtype="double")})
-    project.add_line_figure(id="f", title="F", data="d", x="x", y=["y"])
+    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"]))
     project.add_figure_view(id="f-view", ref="f")
     project.set_story_markdown(story, base_dir=tmp_path)
     return project

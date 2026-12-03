@@ -107,8 +107,18 @@ versions may break things.
   `axes_action_set_y_limits` (replacing the four `_float_`/`_utc_time_`
   setters) and the window decorators, which absorb
   `axes_action_add_utc_time_window_decorator`.
-- **A captured figure is added with `project.add_figure(fig)`** only;
-  `fig.add_to(project)` and `add_mpl_figure` are internal.
+- **A figure written with the builders is a `Figure`**, made without a
+  project: `Figure(id=..., title=..., panels=/table_views=/map_specs=...,
+  datasets=[...])`, or `Figure.line(...)` for one panel, naming the dataset
+  packages (or sources) it draws from. `fig.write_pfig(path)` writes it as a
+  figure package, as for a captured figure, and `fig.view(id)` builds its
+  views. A figure step no longer makes a throwaway `LimelightProject`.
+- **`project.add_figure(fig)` is the one way to add a figure** in a
+  report, built or captured; it adds a built figure's datasets too, and
+  refuses an id the report already has. It replaces `add_figure`'s keyword
+  form, `add_line_figure`, `add_map_figure`, `fig.add_to(project)` and
+  `add_mpl_figure`, and `fig.write_pfig` replaces
+  `project.write_figure_package`.
 - **A figure package written without views holds one with the figure's
   id**, so a story places it as `@figure(figure-id)` with no `views=`.
   `project.add_figure_view` also takes a built view (`fig.view(...)`,

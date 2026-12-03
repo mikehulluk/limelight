@@ -75,7 +75,7 @@ def test_a_declared_source_is_plotted_as_a_series_and_added_with_the_figure(tmp_
     assert _envelope_points(top.mpl_axes) < N
 
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     assert [dataset.id for dataset in project.hdf_datasets] == ["rec"]
     figure, manifest = _render(project, tmp_path, "fig")
     series = manifest["figures"][0]["axesSpecs"][0]["actions"]
@@ -89,7 +89,7 @@ def test_two_figures_plotting_one_source_add_it_once(tmp_path: Path) -> None:
     for figure_id in ("a", "b"):
         fig, ax = mpl_subplots()
         ax.series(source, "v")
-        project.add_figure(fig, id=figure_id, title=figure_id)
+        project.add_figure(fig.configure(id=figure_id, title=figure_id))
     assert [dataset.id for dataset in project.hdf_datasets] == ["rec"]
 
 
@@ -100,7 +100,7 @@ def test_a_big_plot_becomes_a_series_on_a_float_index(tmp_path: Path) -> None:
     assert len(line.get_xdata()) < N  # an envelope, not N points
 
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert source.id == "fig-data-wave"
     assert source.index.manifest["floatOrigin"] == 0.0
@@ -115,7 +115,7 @@ def test_a_big_plot_with_irregular_x_keeps_its_x(tmp_path: Path) -> None:
     fig, ax = mpl_subplots()
     ax.plot(x, np.cos(x))
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert source.index.manifest == {"irregularArrayCoordArray": "x", "irregularArrayUnit": None}
     with h5py.File(source.hdf5_source_path) as handle:
@@ -127,7 +127,7 @@ def test_a_big_plot_over_dates_is_a_series_on_a_time_axis(tmp_path: Path) -> Non
     fig, ax = mpl_subplots()
     ax.plot(days, np.sin(np.arange(N) / 100))
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert source.index.absolute_time
     assert source.index.manifest["timeStepNom"] == 60_000_000_000  # one minute, in ns
@@ -142,7 +142,7 @@ def test_a_big_plot_over_irregular_dates_keeps_each_instant(tmp_path: Path) -> N
     fig, ax = mpl_subplots()
     ax.plot(instants, np.arange(float(N)))
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert source.index.manifest["irregularTimeUnit"] == "us"
     figure, _ = _render(project, tmp_path, "fig")
@@ -172,7 +172,7 @@ def test_plot_series_in_an_unmodified_lightspeed_script_is_captured(tmp_path: Pa
     assert isinstance(sync, ZoomSync)
 
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(figures[0], id="fig", title="Fig")
+    project.add_figure(figures[0].configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert source.index.manifest["floatOrigin"] == 5.0 and source.index.manifest["floatStep"] == 0.25
     figure, _ = _render(project, tmp_path, "fig")
@@ -188,7 +188,7 @@ def test_plot_series_over_a_time_coordinate_becomes_a_time_index(tmp_path: Path)
     fig, ax = mpl_subplots()
     plot_series(ax, spec)
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert source.index.manifest["irregularTimeUnit"] == "us"
     origin = source.index.manifest["irregularTimeOrigin"]
@@ -214,7 +214,7 @@ def test_plot_series_keeps_status_codes_and_their_styles(tmp_path: Path) -> None
     fig, ax = mpl_subplots()
     plot_series(ax, spec, missing_styles={2: MissingStyle(label="dropout", marker="circle", color="#ff0000")})
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     [source] = project.hdf_datasets
     assert [(code.code, code.meaning, code.label, code.marker) for code in source.status_codes] == [
         (0, "valid", "status 0", None),
@@ -235,7 +235,7 @@ def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [0.0, 1.0])
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_figure(fig, id="fig", title="Fig")
+    project.add_figure(fig.configure(id="fig", title="Fig"))
     with pytest.warns(MplCaptureWarning, match="already added"):
         ax.series(source, "v")
     assert project.hdf_datasets == []

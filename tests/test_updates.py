@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight import Figure
 from limelight import updates
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -230,7 +231,7 @@ def test_window_has_the_help_action_and_reports_up_to_date(qt_app, tmp_path: Pat
 
     project = LimelightProject(title="Up to date", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [1.0], "y": [2.0]})
-    project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
+    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
     folder = tmp_path / "pkg.limelight"
     project.write(folder)
 

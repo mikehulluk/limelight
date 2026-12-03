@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight import Figure
 from limelight import LimelightProject, MapSpec, map_action_add_geojson_layer
 from limelight.reader import open_limelight
 
@@ -15,7 +16,7 @@ SHAPES = {"type": "FeatureCollection", "features": []}
 
 def _project(*files: Path) -> LimelightProject:
     project = LimelightProject(title="t", authors=["tests"])
-    project.add_map_figure(
+    project.add_figure(Figure(
         id="map",
         title="Map",
         map_specs=[
@@ -24,7 +25,7 @@ def _project(*files: Path) -> LimelightProject:
                 actions=[map_action_add_geojson_layer(id=f"layer{index}", file=file) for index, file in enumerate(files)],
             )
         ],
-    )
+    ))
     return project
 
 
@@ -58,6 +59,10 @@ def test_a_missing_file_is_refused_when_written(tmp_path: Path) -> None:
 
 def test_a_figure_package_refuses_a_geojson_layer(tmp_path: Path) -> None:
     pytest.importorskip("PySide6")
-    project = _project(_geojson(tmp_path / "shapes.geojson"))
+    fig = Figure(
+        id="map",
+        title="Map",
+        map_specs=[MapSpec(id="m", actions=[map_action_add_geojson_layer(id="l", file=_geojson(tmp_path / "s.geojson"))])],
+    )
     with pytest.raises(ValueError, match="cannot carry yet"):
-        project.write_figure_package("map", tmp_path / "map.pfig")
+        fig.write_pfig(tmp_path / "map.pfig")

@@ -15,6 +15,7 @@ from matplotlib.collections import PathCollection
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 
+from limelight import Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -33,7 +34,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
 
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]})
-    project.add_figure(id="fig", title="Fig", panels=[Panel(lines=lines, scatters=scatters, actions=actions, data="src", x="x")])
+    project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(lines=lines, scatters=scatters, actions=actions, data="src", x="x")]))
     folder = tmp_path / "pkg"
     project.write(folder)
     with open_limelight(folder) as package:
@@ -48,7 +49,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
 def _manifest(tmp_path: Path, **panel: object) -> dict:
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]})
-    project.add_figure(id="fig", title="Fig", panels=[Panel(data="src", x="x", **panel)])
+    project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(data="src", x="x", **panel)]))
     folder = tmp_path / "pkg"
     project.write(folder)
     with open_limelight(folder) as package:

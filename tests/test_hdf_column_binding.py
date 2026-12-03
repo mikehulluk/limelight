@@ -12,6 +12,7 @@ import numpy as np
 import lightspeed
 import pytest
 
+from limelight import Figure
 from limelight import largeseries_bridge
 from limelight.hdf_sources import verify_hdf_sources
 from limelight.reader import LimelightError, open_limelight
@@ -64,7 +65,7 @@ def test_columns_of_one_dataset_get_separate_caches(tmp_path: Path) -> None:
 def test_manifest_binding_round_trips_through_the_bridge(tmp_path: Path) -> None:
     h5 = _wide_file(tmp_path / "w.h5")
     project = _project(h5, [hdf_array("a", "/values", column=0), hdf_array("c", "/values", column=2)])
-    project.add_line_figure(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="c")])
+    project.add_figure(Figure.line(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="c")]))
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()

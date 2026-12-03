@@ -15,6 +15,7 @@ import h5py
 import numpy as np
 import pytest
 
+from limelight import Figure
 from limelight import remote_files, settings
 from limelight.app import LimelightRuntime
 from limelight.hdf_sources import verify_hdf_sources
@@ -48,7 +49,7 @@ def _package(tmp_path: Path, *, signers=()) -> tuple[Path, Path]:
     project.add_hdf_dataset(
         id="rec", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), url=URL, signers=signers
     )
-    project.add_line_figure(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="v")])
+    project.add_figure(Figure.line(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="v")]))
     project.write(tmp_path / "pkg")
     return tmp_path / "pkg", h5
 

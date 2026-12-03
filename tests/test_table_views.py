@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight import Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -29,7 +30,7 @@ def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     )
     spec = {"id": "income-table", "data": "income"}
     spec.update(table_view)
-    project.add_figure(id="table", title="Income", table_views=[TableViewSpec(**spec)])
+    project.add_figure(Figure(id="table", title="Income", table_views=[TableViewSpec(**spec)]))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder

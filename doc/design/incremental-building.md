@@ -348,11 +348,13 @@ columns) but writing the result to a standalone package instead of
 registering it into a project's in-memory lists.
 
 A figure written with the builders - a table, a figure that has no
-matplotlib equivalent - is packaged from the figure script's own project
-instead:
-`project.write_figure_package(figure_id, path, *, views=(), context=None)`.
-It holds the figure, the views given and the datasets the figure draws
-from, except those from dataset packages, which it refers to. Its preview
+matplotlib equivalent - is a `Figure`, made without a project as a captured
+figure is, and naming the datasets it draws from: `Figure(id=...,
+title=..., table_views=[...], datasets=[dataset_package_path])`, or
+`Figure.line(...)` for one panel. `fig.write_pfig(path, *, views=(),
+context=None)` writes it; a report adds it with `project.add_figure(fig)`
+instead. The package holds the figure, the views given and the data of its
+own sources; a dataset package it draws from is referred to. Its preview
 is drawn as `LL pdf` draws the figure (a table as a matplotlib table), so it
 needs the `gui` extra. Examples 01 and 11 package their tables this way,
 and example 31 its categorical colorBy and calendar-month figures. Either
@@ -374,8 +376,7 @@ carried forward as another local reference) rather than re-encoded through
 Python.
 
 The package's views come with it, and the story places them by id,
-`@figure(view-id)`. A package written without views (`write_pfig(path)`,
-`write_figure_package(figure_id, path)`) holds one plain view with the
+`@figure(view-id)`. A package written without views (`fig.write_pfig(path)`) holds one plain view with the
 figure's own id, so the story says `@figure(figure-id)`. A view the report
 adds itself - over a builder figure written in the report, say - is
 `project.add_figure_view(view)`. Writing, and `LL verify`, refuse a story

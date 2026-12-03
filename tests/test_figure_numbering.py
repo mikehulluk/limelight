@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from limelight import Figure
 from limelight.app import LimelightRuntime, figure_view_caption_markup
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject, TableViewSpec
@@ -20,7 +21,7 @@ def _project() -> LimelightProject:
     project = LimelightProject(title="Numbering", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]})
     for spec_id in ("prey", "predator"):
-        project.add_line_figure(id=spec_id, title=spec_id, data="src", x="x", y=["y"])
+        project.add_figure(Figure.line(id=spec_id, title=spec_id, data="src", x="x", y=["y"]))
     return project
 
 
@@ -94,7 +95,7 @@ def test_the_manifest_stores_no_number(tmp_path: Path) -> None:
 def _story_with_figures_and_tables(tmp_path: Path) -> LimelightProject:
     project = _project()
     for spec_id in ("table-a", "table-b"):
-        project.add_figure(id=spec_id, title=spec_id, table_views=[TableViewSpec(id=f"{spec_id}-view", data="src")])
+        project.add_figure(Figure(id=spec_id, title=spec_id, table_views=[TableViewSpec(id=f"{spec_id}-view", data="src")]))
     placed = [("view-plot-a", "prey"), ("view-table-a", "table-a"), ("view-plot-b", "predator"), ("view-table-b", "table-b")]
     for view_id, ref in placed:
         project.add_figure_view(id=view_id, ref=ref)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from limelight import Figure
 from limelight.app import LimelightRuntime, figure_controls
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -22,7 +23,7 @@ def _project() -> LimelightProject:
 
 def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure(
+    project.add_figure(Figure(
         id="fig",
         title="Fig",
         panels=[Panel(lines=["a"], data="src", x="t")],
@@ -35,7 +36,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
                 id="display-form",
             ),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -58,7 +59,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
 
 def test_a_form_can_be_placed_by_a_frame(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure(
+    project.add_figure(Figure(
         id="fig",
         title="Fig",
         panels=[Panel(lines=["a"], data="src", x="t")],
@@ -68,7 +69,7 @@ def test_a_form_can_be_placed_by_a_frame(tmp_path: Path) -> None:
                 frame=(0.7, 0.1, 0.25, 0.2),
             )
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -83,15 +84,15 @@ def test_a_form_can_be_placed_by_a_frame(tmp_path: Path) -> None:
 
 def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Path) -> None:
     project = _project()
-    project.add_line_figure(
+    project.add_figure(Figure.line(
         id="with",
         title="With",
         data="src",
         x="t",
         y=["a"],
         forms=[FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Controls")],
-    )
-    project.add_line_figure(id="without", title="Without", data="src", x="t", y=["a"])
+    ))
+    project.add_figure(Figure.line(id="without", title="Without", data="src", x="t", y=["a"]))
     folder = tmp_path / "pkg"
     project.write(folder)
 

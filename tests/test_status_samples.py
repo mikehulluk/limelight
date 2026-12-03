@@ -19,6 +19,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
+from limelight import Figure
 from limelight import largeseries_bridge  # noqa: E402
 from limelight.app import LimelightRuntime  # noqa: E402
 from limelight.hdf_sources import verify_hdf_sources  # noqa: E402
@@ -263,7 +264,7 @@ def test_verify_fails_on_a_code_the_source_does_not_declare(tmp_path: Path) -> N
 def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache-home"))
     project = _project(_recording(tmp_path / "rec.h5"))
-    project.add_figure(
+    project.add_figure(Figure(
         id="both",
         title="Two channels",
         panels=[Panel(
@@ -272,7 +273,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             x_axis=AxisDataType.continuous(label="Sample"),
             y_axis=AxisDataType.continuous(label="Value"),
         )],
-    )
+    ))
     project.write(tmp_path / "pkg")
     package = open_limelight(tmp_path / "pkg")
     runtime = LimelightRuntime(package, package.manifest_json())

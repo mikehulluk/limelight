@@ -14,6 +14,7 @@ import h5py
 import numpy as np
 import pytest
 
+from limelight import Figure
 from limelight import cli, remote_files
 from limelight.reader import LimelightError, open_limelight
 from limelight.remote_files import RemoteFile
@@ -85,10 +86,10 @@ def _project(*, columns: int = R, signers=(), **source) -> LimelightProject:
         signers=signers,
         **source,
     )
-    project.add_line_figure(
+    project.add_figure(Figure.line(
         id="f", title="f", data="rec", x="", y=[],
         time_series=[TimeSeriesArtist(data="rec", array=f"s{c}") for c in range(columns)],
-    )
+    ))
     return project
 
 

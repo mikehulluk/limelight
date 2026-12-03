@@ -237,28 +237,29 @@ def write_figure_package(
 
 
 def write_builder_figure_package(
-    project: Any,
-    figure_id: str,
+    figure: Any,
     path: str | os.PathLike[str],
     *,
     context: FigureContext | None = None,
     views: Sequence[FigureView | FigureViewBuilder] = (),
     overwrite: bool = False,
 ) -> Path:
-    """See `LimelightProject.write_figure_package`."""
+    """See `Figure.write_pfig`."""
 
     target = Path(path)
     kind = package_kind(target)
     if target.exists() and not overwrite:
         raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-    figure_spec = next((spec for spec in project.figure_specs if spec.id == figure_id), None)
-    if figure_spec is None:
-        raise ValueError(f"this project has no figure {figure_id!r}")
-    if any(getattr(action, "files", ()) for map_spec in figure_spec.map_specs for action in map_spec.actions):
+    figure_id = figure.id
+    if any(getattr(action, "files", ()) for map_spec in figure.spec.map_specs for action in map_spec.actions):
         raise ValueError(
             f"figure {figure_id!r} draws a GeoJSON layer, which a figure package cannot carry yet; "
             "add the figure in the report"
         )
+    # Added as a report adds it, into a project of its own that is never
+    # written: what it registers is what the package holds.
+    project = _writer.LimelightProject(title=figure.title, authors=["figure package"])
+    figure_spec = project.add_figure(figure)
     package_views = _checked_views(views, figure_id)
     used = _used_dataset_ids(figure_spec, [*project.datasets, *project.hdf_datasets])
     return _write_package(

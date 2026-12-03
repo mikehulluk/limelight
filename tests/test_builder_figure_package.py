@@ -1,4 +1,4 @@
-"""A figure written with the builders, packaged from a figure script's own project."""
+"""A figure written with the builders, packaged as a figure package."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ matplotlib.use("Agg")
 
 pytest.importorskip("PySide6")
 
+from limelight import Figure
 from limelight.dataset_package import write_dataset_package
 from limelight.figure_package import _used_dataset_ids, read_figure_package
 from limelight.reader import open_limelight
@@ -47,15 +48,15 @@ def _waves(tmp_path: Path, *, scale: float = 1.0) -> Path:
     return write_dataset_package(source, tmp_path / ("waves.lldsf" if scale == 1.0 else "waves-other.lldsf"))
 
 
-def _figure_script(tmp_path: Path, waves: Path) -> LimelightProject:
-    project = LimelightProject(title="figure script", authors=["tests"])
-    project.add_dataset_package(waves)
-    project.add_csv_dataset(
-        id="marks",
-        arrays={"time": array([1.0, 5.0], dtype="double"), "y": array([0.5, -0.5], dtype="double")},
-        index=Index.irregular_index_array(coordinate_array="time"),
-    )
-    project.add_figure(
+MARKS = csv_source(
+    id="marks",
+    arrays={"time": array([1.0, 5.0], dtype="double"), "y": array([0.5, -0.5], dtype="double")},
+    index=Index.irregular_index_array(coordinate_array="time"),
+)
+
+
+def _figure(waves: Path, *extra: object) -> Figure:
+    return Figure(
         id="waves-figure",
         title="Waves",
         panels=[
@@ -66,8 +67,8 @@ def _figure_script(tmp_path: Path, waves: Path) -> LimelightProject:
                 x="time",
             )
         ],
+        datasets=[waves, MARKS, *extra],
     )
-    return project
 
 
 def _report(tmp_path: Path, waves: Path, figure: Path) -> LimelightProject:
@@ -80,11 +81,8 @@ def _report(tmp_path: Path, waves: Path, figure: Path) -> LimelightProject:
 
 def test_a_builder_figure_refers_to_its_dataset_package_and_carries_its_own_data(tmp_path: Path) -> None:
     waves = _waves(tmp_path)
-    figure = _figure_script(tmp_path, waves).write_figure_package(
-        "waves-figure",
-        tmp_path / "waves.pfigf",
-        views=[figure_view_builder("waves-figure", id="waves-zoom").xlim(2.0, 4.0)],
-    )
+    fig = _figure(waves)
+    figure = fig.write_pfig(tmp_path / "waves.pfigf", views=[fig.view(id="waves-zoom").xlim(2.0, 4.0)])
     manifest = json.loads((figure / "manifest.json").read_text())
     # The panel's x is a column the figure uses, though no artist names it.
     assert [(item["datasetId"], item["columns"]) for item in manifest["datasetReferences"]] == [
@@ -103,14 +101,14 @@ def test_a_builder_figure_refers_to_its_dataset_package_and_carries_its_own_data
 
 def test_the_same_figure_writes_the_same_bytes(tmp_path: Path) -> None:
     waves = _waves(tmp_path)
-    first = _figure_script(tmp_path, waves).write_figure_package("waves-figure", tmp_path / "a.pfig")
-    second = _figure_script(tmp_path, waves).write_figure_package("waves-figure", tmp_path / "b.pfig")
+    first = _figure(waves).write_pfig(tmp_path / "a.pfig")
+    second = _figure(waves).write_pfig(tmp_path / "b.pfig")
     assert first.read_bytes() == second.read_bytes()
 
 
 def test_a_report_without_the_dataset_package_or_with_other_data_is_refused(tmp_path: Path) -> None:
     waves = _waves(tmp_path)
-    figure = _figure_script(tmp_path, waves).write_figure_package("waves-figure", tmp_path / "waves.pfigf")
+    figure = _figure(waves).write_pfig(tmp_path / "waves.pfigf")
 
     bare = LimelightProject(title="report", authors=["tests"])
     with pytest.raises(ValueError, match="add its dataset package first"):
@@ -122,22 +120,17 @@ def test_a_report_without_the_dataset_package_or_with_other_data_is_refused(tmp_
         stale.add_figure_package(figure)
 
 
-def test_only_a_figure_of_the_project_and_its_own_views(tmp_path: Path) -> None:
-    project = _figure_script(tmp_path, _waves(tmp_path))
-    with pytest.raises(ValueError, match="no figure 'missing'"):
-        project.write_figure_package("missing", tmp_path / "missing.pfigf")
+def test_only_the_figures_own_views(tmp_path: Path) -> None:
+    fig = _figure(_waves(tmp_path))
     with pytest.raises(ValueError, match="is of figure 'other'"):
-        project.write_figure_package(
-            "waves-figure", tmp_path / "waves.pfigf", views=[figure_view_builder("other", id="other-view")]
-        )
+        fig.write_pfig(tmp_path / "waves.pfigf", views=[figure_view_builder("other", id="other-view")])
     with pytest.raises(ValueError, match="needs an id"):
-        project.write_figure_package("waves-figure", tmp_path / "waves.pfigf", views=[figure_view_builder("waves-figure")])
+        fig.write_pfig(tmp_path / "waves.pfigf", views=[fig.view()])
 
 
 def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> None:
-    project = _figure_script(tmp_path, _waves(tmp_path))
-    project.add_csv_dataset(id="elsewhere", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
-    figure = project.write_figure_package("waves-figure", tmp_path / "waves.pfigf")
+    elsewhere = csv_source(id="elsewhere", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
+    figure = _figure(_waves(tmp_path), elsewhere).write_pfig(tmp_path / "waves.pfigf")
     manifest = json.loads((figure / "manifest.json").read_text())
     assert [entry["path"] for entry in manifest["files"]] == ["data/marks.csv"]
 
@@ -151,7 +144,7 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
     )
     # Its name ends another's, which the map does not use.
     project.add_csv_dataset(id="aces", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
-    spec = project.add_map_figure(
+    spec = project.add_figure(Figure(
         id="places-map",
         title="Places",
         map_specs=[
@@ -160,5 +153,24 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
                 actions=[map_action_add_dataset_scatter(id="points", data="places", longitude="lon", latitude="lat")],
             )
         ],
-    )
+    ))
     assert _used_dataset_ids(spec, [*project.datasets]) == {"places"}
+
+
+def test_a_figure_added_to_a_report_brings_its_datasets(tmp_path: Path) -> None:
+    waves = _waves(tmp_path)
+    report = LimelightProject(title="report", authors=["tests"])
+    report.add_figure(_figure(waves))
+    assert sorted(dataset.id for dataset in report.datasets) == ["marks", "waves"]
+    assert "waves" in report.dataset_packages
+    with pytest.raises(ValueError, match="already has a figure 'waves-figure'"):
+        report.add_figure(_figure(waves))
+
+
+def test_a_line_figure_takes_its_x_axis_from_the_datasets_index(tmp_path: Path) -> None:
+    from limelight import read_dataset_package
+
+    package = read_dataset_package(_waves(tmp_path))
+    report = LimelightProject(title="report", authors=["tests"])
+    spec = report.add_figure(Figure.line(id="line", title="Line", data=package, x="time", y=["y"]))
+    assert spec.panels[0].x_axis.kind == "continuous" and spec.panels[0].data == "waves"

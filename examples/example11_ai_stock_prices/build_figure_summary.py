@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from common import dataset_package, figure_package, run_here
 
-from limelight import ColumnFormat, LimelightProject, TableViewSpec
+from limelight import ColumnFormat, Figure, TableViewSpec
 
 
 def main() -> None:
     run_here()
-    project = LimelightProject(title="figure", authors=["Limelight examples"])
-    project.add_dataset_package(dataset_package("summary"))
     money = ",.2f"
-    project.add_figure(
+    fig = Figure(
         id="summary",
         title="Five-year summary",
         caption="Ordered by the change over the five years.",
@@ -30,8 +28,9 @@ def main() -> None:
                 ],
             )
         ],
+        datasets=[dataset_package("summary")],
     )
-    print(project.write_figure_package("summary", figure_package("summary"), overwrite=True))
+    print(fig.write_pfig(figure_package("summary"), overwrite=True))
 
 
 if __name__ == "__main__":

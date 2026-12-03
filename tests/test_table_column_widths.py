@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight import Figure
 from limelight.app import LimelightRuntime, table_view_column_formats, table_view_column_width, table_view_row_limit
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -37,11 +38,11 @@ def _package(tmp_path: Path, *column_formats: ColumnFormat) -> Path:
             "changes": array(["cash: +1.00 → 1.00\ndebt: -2.00 → 8.00", "cash: +1.00 → 2.00"], dtype="text"),
         },
     )
-    project.add_figure(
+    project.add_figure(Figure(
         id="table",
         title="Events",
         table_views=[TableViewSpec(id="events-table", data="events", columns=["date", "event", "changes"], column_formats=list(column_formats))],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder

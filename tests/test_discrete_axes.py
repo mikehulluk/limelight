@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from matplotlib.figure import Figure
 
+from limelight import Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import axis_categories, axis_data_type_kind, validate_manifest_semantics
@@ -28,7 +29,7 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
     project = LimelightProject(title="Events", authors=["Test"])
     for dataset_id, value in values.items():
         project.add_csv_dataset(id=dataset_id, arrays={"t": [0.0, 1.0, 2.0], "event": [value] * 3})
-    project.add_line_figure(
+    project.add_figure(BuiltFigure.line(
         id="fig",
         title="Fig",
         data="a",
@@ -36,7 +37,7 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
         y=[LineArtist("event", data=dataset_id, label=dataset_id) for dataset_id in values],
         x_axis=AxisDataType.continuous(label="t"),
         y_axis=AxisDataType.discrete(label="Event", categories=categories),
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder
@@ -136,14 +137,14 @@ def test_a_value_outside_the_declared_categories_leaves_the_panel_saying_so(tmp_
 def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[Panel(
             stems=[StemArtist("event")], data="src", x="t",
             x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
         )],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -154,11 +155,11 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]})
-    project.add_line_figure(
+    project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="t",
         y=[LineArtist("event", linestyle="none", marker="x")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
     validate_manifest_semantics(_manifest(folder))
@@ -173,14 +174,14 @@ def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDa
     project = LimelightProject(title="Stack", authors=["Test"])
     project.add_csv_dataset(id="top", arrays={"k": ["a", "b"], "v": [1.0, 2.0]})
     project.add_csv_dataset(id="bottom", arrays={"k": ["b", "c"], "v": [3.0, 4.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
             Panel(lines=[LineArtist("v", x="k", data=data)], data=data, x="k", x_axis=x_axis, y_axis=AxisDataType.continuous())
             for data, x_axis in (("top", top_axis), ("bottom", bottom_axis))
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder
@@ -241,14 +242,14 @@ def test_a_category_axis_keeps_an_x_window_set_on_a_linked_panel(tmp_path: Path)
 def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, None, 2.0], "event": ["pay", "audit", "pay"]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[Panel(
             scatters=[ScatterArtist("event", x="t")], data="src", x="t",
             x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
         )],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -258,11 +259,11 @@ def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
 def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]})
-    project.add_line_figure(
+    project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="t",
         y=[LineArtist("event", linestyle="none")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 

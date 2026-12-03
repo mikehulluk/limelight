@@ -2034,8 +2034,8 @@ class FigureSpec:
     The manifest's FigureSpec, field for field. `panels` is its `axesSpecs`
     and `forms` its `formSpecs`, each in order, and each entry is the whole
     record the manifest carries: a figure that is one plot is a figure with
-    one Panel. `add_figure` builds one of these, and `add_line_figure`
-    builds the single-panel case.
+    one Panel. A `Figure` holds one of these, and `Figure.line` builds the
+    single-panel case.
     """
 
     id: str
@@ -3061,6 +3061,143 @@ def hdf_source(
     return dataset
 
 
+class Figure:
+    """A figure written with the builders - panels, tables, maps, forms - made
+    without a project, as a captured figure is.
+
+    `datasets` are what it draws from that it does not name by a dataset
+    package's id alone: dataset packages (a path, or one read with
+    `read_dataset_package`) and sources (`csv_source`, `hdf_source`). A
+    figure step writes it as a figure package, `fig.write_pfig(path)`; a
+    report adds it with `project.add_figure(fig)`, which adds its datasets too.
+
+        summary = read_dataset_package("_build/data/summary.llds")
+        fig = Figure(id="summary", title="Summary", table_views=[TableViewSpec(id="t", data=summary.id)],
+                     datasets=[summary])
+        fig.write_pfig("_build/figures/summary.pfig")
+
+    `Figure.line(...)` is the figure of one panel, said on the call.
+    """
+
+    def __init__(
+        self,
+        *,
+        id: str,
+        title: str,
+        panels: Sequence[Panel] = (),
+        caption: str | None = None,
+        size: FigureSize | None = None,
+        map_specs: Sequence["MapSpec"] = (),
+        table_views: Sequence["TableViewSpec"] = (),
+        forms: Sequence[FormSpec] = (),
+        datasets: Sequence[Any] = (),
+    ) -> None:
+        self.spec = FigureSpec(
+            id=id,
+            title=title,
+            panels=list(panels),
+            caption=caption,
+            size=size,
+            map_specs=list(map_specs),
+            table_views=list(table_views),
+            forms=list(forms),
+        )
+        self.datasets = list(datasets)
+        # A line figure given no x axis takes its kind from the dataset's
+        # index, which is known once the figure is added to a project.
+        self._infer_x_axis = False
+
+    @property
+    def id(self) -> str:
+        return self.spec.id
+
+    @property
+    def title(self) -> str:
+        return self.spec.title
+
+    @classmethod
+    def line(
+        cls,
+        *,
+        id: str,
+        title: str,
+        data: Any,
+        x: str,
+        y: Sequence["str | tuple[str, str] | LineArtist"] = (),
+        caption: str | None = None,
+        x_axis: AxisDataType | None = None,
+        y_axis: AxisDataType | None = None,
+        scatter: Sequence["ScatterArtist"] = (),
+        stem: Sequence["StemArtist"] = (),
+        time_series: Sequence["TimeSeriesArtist"] = (),
+        actions: Sequence["AxesAction"] = (),
+        forms: Sequence[FormSpec] = (),
+        map_specs: Sequence["MapSpec"] = (),
+        table_views: Sequence["TableViewSpec"] = (),
+        size: FigureSize | None = None,
+        datasets: Sequence[Any] = (),
+    ) -> "Figure":
+        """A figure of one panel, drawn from one dataset: `data` is its id, or
+        the dataset package or source itself, which the figure then draws from.
+
+        With no `x_axis`, the dataset's index says what kind it is: an absolute
+        time index is calendar time and gets a timeSeries axis; anything else
+        (a relative time index included) is a number line.
+        """
+        given = [] if isinstance(data, str) else [data]
+        panel = Panel(
+            lines=list(y),
+            scatters=list(scatter),
+            stems=list(stem),
+            time_series=list(time_series),
+            actions=list(actions),
+            x_axis=x_axis,
+            y_axis=y_axis or AxisDataType.continuous(label="Value"),
+            data=data if isinstance(data, str) else data.id,
+            x=x,
+        )
+        figure = cls(
+            id=id,
+            title=title,
+            panels=[panel],
+            caption=caption,
+            size=size,
+            map_specs=map_specs,
+            table_views=table_views,
+            forms=forms,
+            datasets=[*given, *datasets],
+        )
+        figure._infer_x_axis = x_axis is None
+        return figure
+
+    def view(self, id: str | None = None) -> "FigureViewBuilder":
+        """A view of this figure - `.xlim()`, `.vspan()`, `.shade()`, ... chained -
+        for `write_pfig(views=...)` or `project.add_figure_view(...)`."""
+        return FigureViewBuilder(self.id, id=id)
+
+    def write_pfig(
+        self,
+        path: str | Path,
+        *,
+        views: Sequence["FigureView | FigureViewBuilder"] = (),
+        context: "FigureContext | None" = None,
+        overwrite: bool = False,
+    ) -> Path:
+        """Write this figure as a figure package (`.pfig`, `.pfigf` or
+        `.pfigf.local`); return `path`.
+
+        The package holds the figure, its views (with none given, one plain
+        view with the figure's id), the data of its own sources, and a
+        reference to each dataset package it draws from, which the report
+        must add; and the control parameters the figure brings. Its preview is
+        drawn as `LL pdf` draws the figure, in `context`, so it needs the
+        `gui` extra.
+        """
+        from .figure_package import write_builder_figure_package
+
+        return write_builder_figure_package(self, path, context=context, views=views, overwrite=overwrite)
+
+
 def carried_control_parameters(value: Any) -> list[ControlParameter]:
     """The control parameters `value` (a figure, or any part of one) carries, in
     the order met: those of its `parameter.when(...)` matches and of its
@@ -3456,53 +3593,40 @@ class LimelightProject:
             self.datasets.append(source)
         return source
 
-    def add_figure(
-        self,
-        source: Any | None = None,
-        *,
-        id: str | None = None,
-        title: str | None = None,
-        panels: Sequence[Panel] = (),
-        caption: str | None = None,
-        size: FigureSize | None = None,
-        map_specs: Sequence[MapSpec] = (),
-        table_views: Sequence[TableViewSpec] = (),
-        forms: Sequence[FormSpec] = (),
-        dataset_id: str | None = None,
-        provenance: "SourceProvenance | None" = None,
-    ) -> FigureSpec:
-        """A figure of however many panels and forms, each said in full.
+    def add_figure(self, figure: Any) -> FigureSpec:
+        """Add a figure: one written with the builders (`Figure`, `Figure.line`),
+        with the datasets it draws from, or one captured with matplotlib
+        (`mpl_subplots`), once `fig.configure(id=..., title=...)` has named it.
+        A figure package is added with `add_figure_package`."""
 
-        Every panel is a Panel and every form a FormSpec; `add_line_figure`
-        is the case of one of each, named on the call.
+        if isinstance(figure, Figure):
+            return self._add_built_figure(figure)
+        if hasattr(figure, "_add_to"):
+            return figure._add_to(self)
+        raise TypeError(f"add_figure takes a Figure or a captured figure, not {type(figure).__name__}")
 
-        `source`, given instead, is an `mpl_capture.CapturingFigure`:
-        `project.add_figure(cap_fig)` alone is enough once
-        `cap_fig.configure(id=..., title=...)` has set what it needs; any
-        `id`/`title`/`caption`/`size`/`dataset_id`/`provenance` given here
-        too overrides what `configure()` set. `panels`/`map_specs`/
-        `table_views`/`forms` do not apply with `source` - a captured
-        figure's panels are its own `CapturingAxes`, not `Panel`s.
-        """
-
-        if source is not None:
-            return source._add_to(
-                self, id=id, title=title, caption=caption, size=size, dataset_id=dataset_id, provenance=provenance
+    def _add_built_figure(self, figure: Figure) -> FigureSpec:
+        for dataset in figure.datasets:
+            if isinstance(dataset, (Dataset, HdfDataset)):
+                self.add_source(dataset)
+            elif isinstance(dataset, (str, Path)):
+                self.add_dataset_package(dataset)
+            else:  # a DatasetPackage, as read_dataset_package returns it
+                self.add_dataset_package(dataset.path)
+        spec = figure.spec
+        if figure._infer_x_axis:
+            [panel] = spec.panels
+            x_axis = (
+                AxisDataType.time_series(label=panel.x)
+                if self._index_is_absolute_time(panel.data)
+                else AxisDataType.continuous(label=panel.x)
             )
+            spec = replace(spec, panels=[replace(panel, x_axis=x_axis)])
+        return self._add_figure_spec(spec)
 
-        if id is None or title is None:
-            raise TypeError("add_figure needs id and title, either directly or via a CapturingFigure's configure()")
-
-        figure_spec = FigureSpec(
-            id=id,
-            title=title,
-            panels=list(panels),
-            caption=caption,
-            size=size,
-            map_specs=list(map_specs),
-            table_views=list(table_views),
-            forms=list(forms),
-        )
+    def _add_figure_spec(self, figure_spec: FigureSpec) -> FigureSpec:
+        if any(existing.id == figure_spec.id for existing in self.figure_specs):
+            raise ValueError(f"this project already has a figure {figure_spec.id!r}")
         for parameter in carried_control_parameters(figure_spec):
             self.add_control_parameter(parameter)
         self.figure_specs.append(figure_spec)
@@ -3540,36 +3664,6 @@ class LimelightProject:
         from .figure_package import add_figure_package
 
         return add_figure_package(self, path)
-
-    def write_figure_package(
-        self,
-        figure_id: str,
-        path: str | Path,
-        *,
-        context: "FigureContext | None" = None,
-        views: Sequence["FigureView | FigureViewBuilder"] = (),
-        overwrite: bool = False,
-    ) -> Path:
-        """Write the figure `figure_id`, written with the builders, as a figure
-        package (`.pfig`, `.pfigf` or `.pfigf.local`); return `path`.
-
-        This project is the figure script's own: the report adds the package
-        with `add_figure_package`, as it adds a captured figure's. The
-        package holds the figure, the `views` given (`figure_view_builder(
-        figure_id, id=...)`; with none, one plain view with the figure's id),
-        and the datasets the figure draws from - except
-        those from dataset packages, which it refers to, so the report must
-        add those dataset packages, and the control parameters the figure
-        uses, which the report adds with it. The preview is drawn as `LL pdf` draws the
-        figure, in `context` (by default this project's page and typography),
-        so it needs the `gui` extra.
-        """
-
-        from .figure_package import write_builder_figure_package
-
-        return write_builder_figure_package(
-            self, figure_id, path, context=context, views=views, overwrite=overwrite
-        )
 
     def _add_mpl_figure(
         self,
@@ -3626,13 +3720,15 @@ class LimelightProject:
         # A figure that captured no columns of its own - everything it plots
         # is a dataset package's - has no `<id>-data` to stand in for its panels.
         panel_data = dataset_id if groups or not packages else next(iter(packages))
-        return self.add_figure(
-            id=id,
-            title=title,
-            caption=caption,
-            size=size,
-            panels=[panel.to_panel(data=panel_data) for panel in panels],
-            forms=forms,
+        return self._add_figure_spec(
+            FigureSpec(
+                id=id,
+                title=title,
+                caption=caption,
+                size=size,
+                panels=[panel.to_panel(data=panel_data) for panel in panels],
+                forms=list(forms),
+            )
         )
 
     def _check_dataset_package_added(self, package: Any, what: str) -> None:
@@ -3684,86 +3780,11 @@ class LimelightProject:
             existing.arrays[name] = array(values).normalized()
         existing.sample_count()
 
-    def add_line_figure(
-        self,
-        *,
-        id: str,
-        title: str,
-        data: str,
-        x: str,
-        y: Sequence[str | tuple[str, str] | LineArtist] = (),
-        caption: str | None = None,
-        x_axis: AxisDataType | None = None,
-        y_axis: AxisDataType | None = None,
-        scatter: Sequence[ScatterArtist] = (),
-        stem: Sequence[StemArtist] = (),
-        time_series: Sequence[TimeSeriesArtist] = (),
-        actions: Sequence[AxesAction] = (),
-        forms: Sequence[FormSpec] = (),
-        map_specs: Sequence[MapSpec] = (),
-        table_views: Sequence[TableViewSpec] = (),
-        size: FigureSize | None = None,
-    ) -> FigureSpec:
-        """A figure of one panel, drawn from one dataset.
-
-        For more than one panel, build them as Panels and pass them to
-        `add_figure`; this is that call with the single panel spelled out.
-        """
-
-        # With no x axis given, the source's index says what kind it is: an
-        # absolute time index is calendar time and gets a timeSeries axis;
-        # anything else (a relative time index included) is a number line.
-        inferred_x_axis = (
-            AxisDataType.time_series(label=x)
-            if self._index_is_absolute_time(data)
-            else AxisDataType.continuous(label=x)
-        )
-        panel = Panel(
-            lines=list(y),
-            scatters=list(scatter),
-            stems=list(stem),
-            time_series=list(time_series),
-            actions=list(actions),
-            x_axis=x_axis or inferred_x_axis,
-            y_axis=y_axis or AxisDataType.continuous(label="Value"),
-            data=data,
-            x=x,
-        )
-        return self.add_figure(
-            id=id,
-            title=title,
-            panels=[panel],
-            caption=caption,
-            size=size,
-            map_specs=map_specs,
-            table_views=table_views,
-            forms=list(forms),
-        )
-
     def _index_is_absolute_time(self, dataset_id: str) -> bool:
         for dataset in [*self.datasets, *self.hdf_datasets]:
             if dataset.id == dataset_id:
                 return dataset.index.absolute_time
         return False
-
-    def add_map_figure(
-        self,
-        *,
-        id: str,
-        title: str,
-        map_specs: Sequence[MapSpec],
-        caption: str | None = None,
-        forms: Sequence[FormSpec] = (),
-        table_views: Sequence[TableViewSpec] = (),
-    ) -> FigureSpec:
-        return self.add_figure(
-            id=id,
-            title=title,
-            caption=caption,
-            map_specs=map_specs,
-            table_views=table_views,
-            forms=list(forms),
-        )
 
     def render_project_dhall(self, *, package_folder: Path | None = None, bundle_local: bool = False) -> str:
         """project.dhall. `package_folder` and `bundle_local` are for local

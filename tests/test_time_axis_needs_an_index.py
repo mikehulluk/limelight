@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight import Figure
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import AxisDataType, Index, LimelightProject
@@ -17,10 +18,10 @@ from limelight.writer import AxisDataType, Index, LimelightProject
 def _package(tmp_path: Path, *, index: Index | None, x: str = "") -> dict:
     project = LimelightProject(title="Time axis", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 3.0]}, index=index)
-    project.add_line_figure(
+    project.add_figure(Figure.line(
         id="fig", title="Fig", data="src", x=x, y=["y"],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
-    )
+    ))
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         return package.manifest_json()

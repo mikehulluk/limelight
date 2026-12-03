@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from matplotlib.figure import Figure
 
+from limelight import Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -25,14 +26,14 @@ def _two_panel_package(tmp_path: Path) -> Path:
         id="src",
         arrays={"f": [1.0, 10.0, 100.0], "mag": [0.0, -3.0, -20.0], "phase": [0.0, -45.0, -90.0]},
     )
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="bode",
         title="Bode",
         panels=[
             Panel(lines=["mag"], data="src", x="f"),
             Panel(lines=["phase"], data="src", x="f"),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder
@@ -78,11 +79,11 @@ def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
         id="src",
         arrays={"f": [1.0, 2.0, 3.0], "wide": [-123456.0, 0.0, 123456.0], "narrow": [0.0, 1.0, 2.0]},
     )
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[Panel(lines=["wide"], data="src", x="f"), Panel(lines=["narrow"], data="src", x="f")],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -102,7 +103,7 @@ def _three_panel_package(tmp_path: Path) -> Path:
         id="src",
         arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     )
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="stack",
         title="Stack",
         panels=[
@@ -110,7 +111,7 @@ def _three_panel_package(tmp_path: Path) -> Path:
             Panel(lines=[("b", "B")], data="src", x="t", y_axis=AxisDataType.continuous(label="B value")),
             Panel(lines=[("c", "C")], data="src", x="t", id="custom-third"),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder
@@ -147,11 +148,11 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Mixed", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="mixed",
         title="Mixed",
         panels=[Panel(lines=[name], data="src", x="t") for name in ("a", "b", "c")],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -197,7 +198,7 @@ def _sized_package(tmp_path: Path, *, panels=None, **figure_kwargs: object) -> P
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]})
     if panels is None:
         panels = [Panel(lines=["a"], data="src", x="t")]
-    project.add_figure(id="fig", title="Fig", panels=panels, **figure_kwargs)
+    project.add_figure(BuiltFigure(id="fig", title="Fig", panels=panels, **figure_kwargs))
     folder = tmp_path / "pkg"
     project.write(folder)
     return folder
@@ -307,7 +308,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
         id="src",
         arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     )
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
@@ -315,7 +316,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
             Panel(scatters=[ScatterArtist(array="b", label="B")], data="src", x="t"),
             Panel(stems=[StemArtist(array="c", label="C")], data="src", x="t"),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -336,14 +337,14 @@ def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -
 
     project = LimelightProject(title="Titled", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
             Panel(lines=["a"], data="src", x="t"),
             Panel(lines=["b"], data="src", x="t", title="Below"),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -361,14 +362,14 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
     project = LimelightProject(title="Two sources", authors=["Test"])
     project.add_csv_dataset(id="one", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]})
     project.add_csv_dataset(id="two", arrays={"u": [0.0, 1.0], "b": [5.0, 6.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
             Panel(lines=["a"], data="one", x="t"),
             Panel(lines=["b"], data="two", x="u"),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -386,7 +387,7 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Marked", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
@@ -403,7 +404,7 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
                 ],
             )
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -424,7 +425,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
 
     project = LimelightProject(title="Own x", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "u": [5.0, 6.0], "b": [2.0, 1.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
@@ -436,7 +437,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
                 x_axis=AxisDataType.continuous(label="Its own x", share_group="apart"),
             ),
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -458,7 +459,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
 def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
     project = LimelightProject(title="One", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]})
-    project.add_line_figure(id="fig", title="Fig", data="src", x="t", y=["a"])
+    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="t", y=["a"]))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -484,7 +485,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Aim", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]})
-    figure = project.add_figure(
+    figure = project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
@@ -492,7 +493,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
             Panel(lines=["b"], data="src", x="t"),
             Panel(lines=["c"], data="src", x="t", id="named"),
         ],
-    )
+    ))
     assert figure.panel_ids() == ["fig-plot", "fig-plot2", "named"]
     assert panel_axes_id("fig") == "fig-plot" and panel_axes_id("fig", 3) == "fig-plot3"
 
@@ -528,7 +529,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Named axes", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]})
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
@@ -540,7 +541,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
                 y_axis=AxisDataType.continuous(label="A", id="value-axis"),
             )
         ],
-    )
+    ))
     folder = tmp_path / "pkg"
     project.write(folder)
 
@@ -601,14 +602,14 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     project.add_hdf_dataset(
         id="big", hdf5_path=h5, y_arrays=[hdf_array("a", "/a"), hdf_array("b", "/b")], index=Index.regular_int(0, 1)
     )
-    project.add_figure(
+    project.add_figure(BuiltFigure(
         id="stack",
         title="Stack",
         panels=[
             Panel(time_series=[TimeSeriesArtist(data="big", array="a")], data="big", x="unused"),
             Panel(time_series=[TimeSeriesArtist(data="big", array="b")], data="big", x="unused"),
         ],
-    )
+    ))
     package_dir = project.write(tmp_path / "pkg.llf")
 
     with open_limelight(package_dir) as package:

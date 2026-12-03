@@ -20,6 +20,7 @@ import h5py
 import numpy as np
 import pytest
 
+from limelight import Figure
 from limelight import cli, local_files, remote_files
 from limelight.bundle import bundle
 from limelight.hdf_sources import hdf_file_path, verify_hdf_sources
@@ -442,9 +443,9 @@ def _figure_package(tmp_path: Path) -> Path:
 
     _h5(tmp_path / "data" / "rec.h5")
     project = _project(local_path="data/rec.h5")
-    project.add_line_figure(
+    project.add_figure(Figure.line(
         id="fig", title="Rec", data="rec", x="unused", y=[], time_series=[TimeSeriesArtist(data="rec", array="v")]
-    )
+    ))
     project.add_figure_view(id="view", ref="fig")
     project.set_story_markdown("# Report\n\n@figure(view)\n", base_dir=tmp_path)
     return project.write(tmp_path / "build" / "report.llf.local")
