@@ -17,13 +17,17 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 RAW = "raw/readings.csv"
 SERIES = "_build/data/series.h5"
 READINGS_PACKAGE = "_build/data/readings.lldsf.local"
-TRACE_PACKAGE = "_build/figures/trace.pfigf"
-SCATTER_PACKAGE = "_build/figures/scatter.pfigf"
+TRACE_PACKAGE = "_build/figures/trace.pfig"
+SCATTER_PACKAGE = "_build/figures/scatter.pfig"
 FIGURE_PACKAGES = [TRACE_PACKAGE, SCATTER_PACKAGE]
-REPORT = "_build/report.llf.local"
+REPORT = "_build/report.limelight"
 
 
 def run_here() -> None:
     """Work from this folder, wherever the step was started from."""
     os.chdir(HERE)
 
+
+def report_output() -> str:
+    """Where the report step writes its bundle: the path the build gives it, else REPORT."""
+    return sys.argv[1] if len(sys.argv) > 1 else REPORT

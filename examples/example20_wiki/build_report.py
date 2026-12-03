@@ -3,14 +3,14 @@
 The map is written here with the builders. A GeoJSON layer names a file in
 the package that no manifest lists, and a figure package cannot carry one
 yet, so the map is not a figure package of its own; the data step writes the
-GeoJSON, and this copies it into the report.
+GeoJSON, and this copies it into the report before zipping it.
 """
 
 from __future__ import annotations
 
 import shutil
 
-from common import COUNTRIES, HERE, REPORT, dataset_package, run_here
+from common import COUNTRIES, FOLDER, HERE, dataset_package, report_output, run_here
 
 from limelight import (
     LimelightProject,
@@ -20,6 +20,7 @@ from limelight import (
     map_action_add_geojson_layer,
     map_action_set_limits,
 )
+from limelight.bundle import bundle
 
 
 def main() -> None:
@@ -86,9 +87,10 @@ The current figure includes a map spec backed by the wiki places latitude/longit
 """,
         base_dir=HERE,
     )
-    output = project.write_folder(REPORT, overwrite=True)
-    shutil.copyfile(COUNTRIES, output / "data" / "countries.geojson")
-    print(output)
+    # The GeoJSON goes in beside the data before the folder is zipped.
+    folder = project.write_folder(FOLDER, overwrite=True)
+    shutil.copyfile(COUNTRIES, folder / "data" / "countries.geojson")
+    print(bundle(folder, report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

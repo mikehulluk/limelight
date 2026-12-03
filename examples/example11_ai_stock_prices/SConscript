@@ -1,0 +1,18 @@
+# The AI share prices: the datasets once, each figure a step of its own, then
+# the report. The prices are fetched by hand (fetch_prices.py), never by a build.
+Import("env")
+
+RAW = ["raw/ai_stock_prices.csv", "raw/source.json"]
+DATASETS = ["share-prices", "indexed-prices", "summary"]
+FIGURES = {
+    "share-prices": "build_figure_share_prices.py",
+    "indexed-prices": "build_figure_indexed_prices.py",
+    "summary": "build_figure_summary.py",
+}
+
+data = env.Step("build_data.py", [f"_build/data/{name}.llds" for name in DATASETS], ["prices.py", "common.py", RAW])
+figures = [
+    env.Step(script, f"_build/figures/{name}.pfig", ["prices.py", "common.py", data])
+    for name, script in FIGURES.items()
+]
+env.Report("example11-ai-stock-prices", ["prices.py", "common.py", RAW, data, figures])

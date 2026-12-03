@@ -1,0 +1,4 @@
+# The smallest package, its manifest written by hand: one step.
+Import("env")
+
+env.Report("example00-simple-physicalmeasurements")

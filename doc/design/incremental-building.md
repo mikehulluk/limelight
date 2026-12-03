@@ -20,7 +20,7 @@ grows:
 
 - **No per-figure intermediate file.** `CapturingFigure`s are built and
   added to a `LimelightProject` in one process; there is nothing to write
-  to disk per figure, so a build tool (Snakemake, in this repo) can't give a
+  to disk per figure, so a build tool (SCons, in this repo) can't give a
   figure its own rule and skip it when nothing about it changed. The whole
   report rebuilds as one unit.
 - **Rebuilding always re-copies data.** Even where there is a per-figure
@@ -83,7 +83,7 @@ the suffix; what changes is which suffix `write_folder` accepts.
 
 **Migration note:** a build that writes a folder named `<name>.ll` should
 move to `.llf` or `.llf.local` during that release - a one-line change to its
-output name (and, under Snakemake, the matching rule's output), not a design
+output name (and the matching build step's output), not a design
 question. This repo's examples already write `.llf`.
 
 ## Residency, concretely
@@ -222,7 +222,7 @@ that currently holds local sources.
 
 ## The figure package: `.pfig` / `.pfigf`
 
-A figure package is the unit that lets one figure become one Snakemake rule.
+A figure package is the unit that lets one figure become one build step.
 It contains everything `project.add_figure(...)` needs, already compiled,
 without needing the original `CapturingFigure`/matplotlib objects alive:
 
@@ -329,7 +329,7 @@ wanted for some other purpose.
 
 One honest limitation: `from_project(project)` only helps when a figure
 script has a live project object in hand, which the fully decoupled "each
-figure is its own Snakemake rule" setup usually won't - that's the point of
+figure is its own build step" setup usually won't - that's the point of
 the split. In practice, independent figure scripts render previews against
 `FigureContext.default()`; if a report's actual project ends up using a
 non-default page/typography, the preview is a close approximation, not a
@@ -438,74 +438,39 @@ preview has no notion of. "Fast preview" and "render" stay two completely
 separate code paths, with two different reliability guarantees, on
 purpose - one never calls into the other.
 
-## A Snakefile with one rule per figure
+## A build step per figure
 
-Without figure packages, a report's data-driven figures build in one rule,
-because there's nowhere to hang a per-figure rule: every figure is captured
+Without figure packages, a report's data-driven figures build in one step,
+because there's nowhere to hang a step per figure: every figure is captured
 and added to the project in the one process that writes it. Once figures
-compile to `.pfigf`, each gets its own rule. `examples/example40_incremental/`
-is a working example; the shape, for a report with figures b to f:
+compile to figure packages, each gets its own step. The examples are built
+with SCons: the `SConstruct` at the repository's root gives each example's
+`SConscript` two helpers, `env.Step(script, targets, sources)` and
+`env.Report(name, sources)`, the report step writing the example's bundle,
+`_build/examples/<name>.limelight`, and a proof PDF beside it.
+`examples/example40_incremental/SConscript` is the shape:
 
 ```python
-FIGURE_PACKAGES = [f"_build/figures/figure-{letter}.pfigf.local" for letter in "bcdef"]
-
-# The raw files build_data.py reads. They're inputs too: the data must be
-# rebuilt when the raw data changes, not only when the code does.
-SOURCE_DATA = [...]
+# The raw readings parsed once, for every figure - see
+# capturing-figure-best-practices.md, "Load expensive data once" - into an
+# HDF5 file its dataset package refers to in place. A .lldsf.local is a
+# folder, so it is named by its manifest, which records the file's SHA-256.
 SERIES = "_build/data/series.h5"
+READINGS = "_build/data/readings.lldsf.local/manifest.json"
 
-# Parse the raw sources once, for every figure - see
-# capturing-figure-best-practices.md, "Load expensive data once".
-rule data:
-    input: "build_data.py", SOURCE_DATA
-    output: SERIES
-    shell: '"{PYTHON}" build_data.py'
-
-# Every package below is a folder, hence directory(...) on each output.
-rule figure_b:
-    input: "build_figure_b.py", "build_data.py", SERIES
-    output: directory("_build/figures/figure-b.pfigf.local")
-    shell: '"{PYTHON}" build_figure_b.py'
-
-# ... one rule per figure, b through f ...
-
-rule preview:
-    # Pre-assembly only - see "Fast preview, not a render": this never
-    # touches a project, just the figure packages themselves.
-    input: FIGURE_PACKAGES
-    output: "_build/report-preview.html"
-    shell: '"{PYTHON}" -m limelight.cli preview-figures {input} --out {output}'
-
-rule build_report:
-    input:
-        script="build_report.py",
-        story="story.md",  # the report's story markdown, whatever it's named
-        figures=FIGURE_PACKAGES,
-    output: directory("_build/report.llf.local")
-    shell: '"{PYTHON}" build_report.py'
-
-rule pdf:
-    # Allowed directly against .llf.local - a fast proof while drafting,
-    # per "Enforcement": rendering on your own machine never requires
-    # bundling first.
-    input: "_build/report.llf.local"
-    output: "_build/report.pdf"
-    shell: '"{PYTHON}" -m limelight.cli pdf "_build/report.llf.local"'
-
-rule bundle:
-    # Only run deliberately, right before something needs to leave the
-    # machine - never part of rule all's default target.
-    input: "_build/report.llf.local"
-    output: directory("_build/report.llf")
-    shell: '"{PYTHON}" -m limelight.cli bundle "_build/report.llf.local"'
+data = env.Step("build_data.py", [SERIES, READINGS], ["common.py", "raw/readings.csv"])
+trace = env.Step("build_figure_trace.py", "_build/figures/trace.pfig", ["common.py", READINGS])
+scatter = env.Step("build_figure_scatter.py", "_build/figures/scatter.pfig", ["common.py", SERIES])
+env.Report("example40-incremental", ["common.py", "story.md", READINGS, trace, scatter])
 ```
 
-`build_report`, `preview`, and `pdf` each only rerun when a figure's *own*
-`.pfigf.local` actually changed, or the story markdown did - not whenever
-anything anywhere in the report changed. `preview` and `pdf` both work
-straight off `.llf.local`/the figure packages directly without bundling;
-`bundle` is deliberately not wired into `rule all`'s default target, so it
-only ever runs when asked for.
+SCons compares contents, so the report and its PDF rerun only when a figure
+package's *bytes* changed, or the story did: a figure script edited without
+changing what it draws reruns that step alone. Every step also depends on
+the library's own source, so a change to Limelight rebuilds the examples.
+Packages are written as zips (`.pfig`, `.llds`) wherever they can be, since
+a build tool tracks files, not folders; only a `.local` package, which names
+a file on this computer, has to be a folder.
 
 ## Decided: where local paths resolve from
 
@@ -529,8 +494,9 @@ package that needs to go to someone else gets bundled first.
 
 These aren't new - just worth stating as the reasoning behind the design
 above, since they're what any incremental build has to get right regardless
-of which tool runs it (this repo uses Snakemake; see the comparison notes in
-the design discussion that produced this doc for why SCons wasn't chosen):
+of which tool runs it (this repo's examples use SCons, after starting with
+Snakemake; see dataset-packages.md, "Writing one", for the difference that
+decided it):
 
 1. **One rule, one declared output.** No side-effect files a rule writes but
    doesn't declare.

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from common import REPORT, dataset_package, figure_package, run_here
+from common import dataset_package, figure_package, report_output, run_here
 import perf
 from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, add_parameters, dataset_id
 
@@ -114,7 +114,7 @@ def main() -> None:
         project.add_figure_package(figure_package(perf.figure_id(figure_number)))
         figure_ids.append(perf.figure_id(figure_number))
     add_story(project, figure_ids)
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

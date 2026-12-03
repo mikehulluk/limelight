@@ -15,13 +15,20 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 DATA = "_build/data"
 COUNTRIES = f"{DATA}/countries.geojson"
-REPORT = "_build/report.llf"
+# The report is written as a folder, the GeoJSON added, then zipped.
+FOLDER = "_build/report.llf"
+REPORT = "_build/report.limelight"
 
 
 def dataset_package(dataset_id: str) -> str:
-    return f"{DATA}/{dataset_id}.lldsf"
+    return f"{DATA}/{dataset_id}.llds"
 
 
 def run_here() -> None:
     """Work from this folder, wherever the step was started from."""
     os.chdir(HERE)
+
+
+def report_output() -> str:
+    """Where the report step writes its bundle: the path the build gives it, else REPORT."""
+    return sys.argv[1] if len(sys.argv) > 1 else REPORT

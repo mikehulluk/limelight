@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import warnings
-import zipfile
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
@@ -4089,14 +4088,19 @@ class LimelightProject:
                 raise FileExistsError(f"{archive_path} already exists")
             archive_path.unlink()
 
+        from .package_io import write_zip
+
+        archive_path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory() as tmp:
             folder = self.write_folder(
                 Path(tmp) / "package", overwrite=True, schema_dir=schema_dir, _bundle_local=True
             )
-            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                for item in folder.rglob("*"):
-                    if item.is_file():
-                        archive.write(item, item.relative_to(folder))
+            # Sorted, with fixed times: the same project is the same bytes, so
+            # a build tool that compares contents sees nothing changed.
+            write_zip(
+                archive_path,
+                {item.relative_to(folder).as_posix(): item for item in folder.rglob("*") if item.is_file()},
+            )
         return archive_path
 
     @staticmethod

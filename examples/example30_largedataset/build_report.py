@@ -1,12 +1,12 @@
 """Assemble the report from the series' dataset package, the figure package and the story.
 
-The report is a `.llf.local`, since the series is still a local file;
-`LL bundle` makes the self-contained `.llf`.
+The report is written as a bundle, a `.limelight` zip, with the series
+copied in from where its dataset package names it.
 """
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGE, REPORT, SERIES_PACKAGE, run_here
+from common import FIGURE_PACKAGE, SERIES_PACKAGE, report_output, run_here
 
 from limelight import LimelightProject, PageGeometry
 
@@ -28,7 +28,7 @@ def main() -> None:
     project.add_dataset_package(SERIES_PACKAGE)
     project.add_figure_package(FIGURE_PACKAGE)
     project.set_story_markdown_file("story.md")
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

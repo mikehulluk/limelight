@@ -2,8 +2,8 @@
 
 This is guidance for structuring a report's figure-building scripts
 (`build_figure_*.py`-style modules, as in `examples/example40_incremental/`)
-so that they build quickly and incrementally - today, under
-Snakemake's one-rule-per-output model, and more fully once figure packages
+so that they build quickly and incrementally - under a build tool's
+one-step-per-output model (SCons, in this repo), and more fully once figure packages
 (`.pfig`/`.pfigf`, see `incremental-building.md`) exist. Most of this applies
 today, independent of `.pfig`; the last section is what changes once it
 ships.
@@ -28,7 +28,7 @@ script that also calls `fig.write_pfig(...)` - decides if and when to add
 the figure to a project. This isn't just tidiness: it's the precondition
 for a figure ever being buildable, testable, or packageable on its own. A
 function that reaches into a project to register itself can't become a
-Snakemake rule with one clean output, and can't be swapped for a `.pfig`
+build step with one clean output, and can't be swapped for a `.pfig`
 reader later without changing its signature.
 
 ## Load expensive data once; share it as plain values
@@ -50,7 +50,7 @@ def build_figure_scatter(temperature, pressure) -> CapturingFigure: ...
 
 Without figure packages, the caller (`build_report.py`) loads once and passes the same
 in-memory values into every figure builder, so the CSV parse is a single
-step. Once each figure is its own Snakemake rule, each figure is also its
+step. Once each figure is its own build step, each figure is also its
 own process, and loading in each one would mean parsing the raw CSVs once
 per figure. So the parse becomes its own rule: `build_data.py` reads the raw
 sources once and writes an intermediate file (an HDF5 under `_build/data/`),
@@ -148,7 +148,7 @@ Same inputs, byte-identical spec and data, every time. Concretely:
   do the same.
 
 This matters more here than it would for a one-off script: any caching -
-Snakemake's mtime tracking today, a `.pfig`'s content hash once it exists -
+SCons's content hashes, a `.pfig`'s own content hash -
 is only as good as the assumption that identical inputs really do produce
 identical output. A nondeterministic builder quietly breaks that and causes
 either spurious rebuilds or, worse, stale caches that look fine.

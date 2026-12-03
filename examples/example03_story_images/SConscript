@@ -1,0 +1,4 @@
+# The story with its images, kept as an author keeps them: one step.
+Import("env")
+
+env.Report("example03-story-images", Glob("story/*") + Glob("story/*/*"))

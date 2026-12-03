@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from common import DATASETS, REPORT, dataset_package, figure_package, run_here
+from common import DATASETS, dataset_package, figure_package, report_output, run_here
 
 from limelight import (
     AxisDataType,
@@ -173,7 +173,7 @@ as revenue, and shades the region without changing what the axes show.
 """,
         base_dir=Path(".").resolve(),
     )
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

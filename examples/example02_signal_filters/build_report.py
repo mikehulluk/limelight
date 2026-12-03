@@ -11,7 +11,7 @@ from __future__ import annotations
 import inspect
 from pathlib import Path
 
-from common import DATASETS, REPORT, dataset_package, figure_package, run_here
+from common import DATASETS, dataset_package, figure_package, report_output, run_here
 from signals import COMPONENT_FREQUENCIES_HZ, FILTERS, SYNTAX, bode_lines, filtered_lines, lowpass_response, python_tokens
 
 from limelight import (
@@ -173,7 +173,7 @@ Each filter's response is a function of `frequencies_hz`{{role="parameter"}}, th
 """,
         base_dir=Path(".").resolve(),
     )
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

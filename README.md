@@ -54,13 +54,13 @@ native installers have: an entry in the applications menu, a taskbar icon,
 and `.limelight` files that open with Limelight. `LL desktop-entry --remove`
 takes it away again.
 
-Each folder in `examples/` builds a sample report a step at a time with a
-Snakefile of its own - the data written once as dataset packages, each
-figure a figure package, then the report - and `create_exampleNN.py` runs
-the same steps without Snakemake, into `_build/examples/`.
-`examples/example40_incremental/` is the one to read first.
-`examples/Snakefile` builds every example
-(`uv run --with snakemake snakemake -c8 -s examples/Snakefile`).
+Each folder in `examples/` is a sample report built a step at a time - the
+data written once as dataset packages, each figure a figure package, then
+the report - with an `SConscript` listing its steps.
+`examples/example40_incremental/` is the one to read first. `uv run scons
+-j8` builds every example into `_build/examples/`, each as a `.limelight`
+bundle and a proof PDF; `uv run scons -j8 example01-lotka-volterra` builds
+one. SCons compares contents, so only what changed is rebuilt.
 `src/limelight/language-reference/` holds the Dhall types a manifest is
 written against; the writer copies them into every package it builds.
 
@@ -182,7 +182,7 @@ Tokens are labelled in three places:
   `story/code/listing.json`, is `{"tokens": [[line, start, length, label],
   ...]}`, lines and columns from 0 in Unicode code points. It is declared in
   the manifest's `codeTokens` list; `Project.add_code_tokens` writes both,
-  and any lexer can make them - `examples/create_example02_signal_filters.py`
+  and any lexer can make them - `examples/example02_signal_filters/`
   uses Python's own `tokenize`. A fence without tokens is set plain on
   screen; in the PDF Typst highlights it by its language.
 

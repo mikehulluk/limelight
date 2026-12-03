@@ -10,6 +10,7 @@ package.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from limelight.writer import ImageWidth, LimelightProject, PageGeometry, SourceProvenance
@@ -48,8 +49,9 @@ def build_project() -> LimelightProject:
 
 
 def main() -> None:
-    output = HERE / "_build" / "report.llf"
-    build_project().write_folder(output, overwrite=True)
+    # The path the build gives, else beside the story.
+    output = sys.argv[1] if len(sys.argv) > 1 else HERE / "_build" / "report.limelight"
+    build_project().write_archive(output, overwrite=True)
     print(output)
 
 

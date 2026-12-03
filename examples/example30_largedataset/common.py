@@ -16,10 +16,15 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 SERIES = "_build/data/bigseries.h5"
 SERIES_PACKAGE = "_build/data/bigseries.lldsf.local"
-FIGURE_PACKAGE = "_build/figures/largedataset.pfigf"
-REPORT = "_build/report.llf.local"
+FIGURE_PACKAGE = "_build/figures/largedataset.pfig"
+REPORT = "_build/report.limelight"
 
 
 def run_here() -> None:
     """Work from this folder, wherever the step was started from."""
     os.chdir(HERE)
+
+
+def report_output() -> str:
+    """Where the report step writes its bundle: the path the build gives it, else REPORT."""
+    return sys.argv[1] if len(sys.argv) > 1 else REPORT

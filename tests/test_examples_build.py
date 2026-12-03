@@ -9,6 +9,8 @@ example silently stopped typechecking.
 
 from __future__ import annotations
 
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,39 +23,46 @@ from limelight.semantic import validate_manifest_semantics
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = REPO_ROOT / "examples"
+OUT = REPO_ROOT / "_build" / "examples"
 
 # example30 needs a 400 MB HDF5 source it generates on first run. Building it
 # inside a test would be antisocial, so it runs only where that file already
 # exists.
 LARGE_SOURCE = EXAMPLES_DIR / "example30_largedataset" / "_build" / "data" / "bigseries.h5"
-NEEDS_LARGE_SOURCE = {"create_example30_largedataset.py"}
+NEEDS_LARGE_SOURCE = {"example30-largedataset"}
 
 
-def _example_scripts() -> list[Path]:
-    return sorted(EXAMPLES_DIR.glob("create_example*.py"))
+def _example_names() -> list[str]:
+    """Each example's name, as its SConscript gives it to `env.Report`."""
+    names = []
+    for sconscript in sorted(EXAMPLES_DIR.glob("*/SConscript")):
+        match = re.search(r'env\.Report\(\s*"([^"]+)"', sconscript.read_text(encoding="utf-8"))
+        assert match, f"{sconscript} has no env.Report(...)"
+        names.append(match.group(1))
+    return names
 
 
-@pytest.mark.parametrize("script", _example_scripts(), ids=lambda path: path.stem)
-def test_example_builds_and_validates(script: Path) -> None:
-    if script.name in NEEDS_LARGE_SOURCE and not LARGE_SOURCE.exists():
+@pytest.mark.parametrize("name", _example_names())
+def test_example_builds_and_validates(name: str) -> None:
+    if name in NEEDS_LARGE_SOURCE and not LARGE_SOURCE.exists():
         pytest.skip(f"{LARGE_SOURCE.name} has not been generated on this machine")
 
+    # SCons rebuilds what changed, the library included, so an up-to-date
+    # bundle is one this checkout would build.
+    bundle = OUT / f"{name}.limelight"
     result = subprocess.run(
-        [sys.executable, str(script)],
+        [sys.executable, "-m", "SCons", "-Q", f"-j{os.cpu_count() or 1}", str(bundle.relative_to(REPO_ROOT))],
         capture_output=True,
         text=True,
         cwd=REPO_ROOT,
     )
-    assert result.returncode == 0, f"{script.name} failed:\n{result.stderr}"
-
-    # Every example prints the package it wrote as its last line of output.
-    package_path = Path(result.stdout.strip().splitlines()[-1])
-    assert package_path.exists(), f"{script.name} reported a package that is not there"
+    assert result.returncode == 0, f"{name} failed:\n{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
+    assert bundle.exists(), f"{name} built no {bundle.name}"
 
     # Evaluating the manifest catches a package whose Dhall no longer resolves;
     # the other two are what the application does before it shows anything,
     # and between them they read most of the manifest.
-    with open_limelight(package_path) as package:
+    with open_limelight(bundle) as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest)
         LimelightRuntime(package, manifest)

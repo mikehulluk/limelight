@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +31,8 @@ from limelight.writer import Index, LimelightProject
 from limelight.typography import SyntaxStyle, Typography
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BUILT_EXAMPLES = sorted(REPO_ROOT.glob("_build/examples/*.limelight/project.dhall"))
+# The examples' bundles, as `scons` builds them (zips, unpacked by the test).
+BUILT_EXAMPLES = sorted(REPO_ROOT.glob("_build/examples/*.limelight"))
 
 
 def _dhall_to_json_tool() -> str | None:
@@ -65,11 +67,15 @@ def _assert_identical(mine: Any, theirs: Any, path: str = "$") -> None:
 # Golden comparison against the real tool
 
 
-@pytest.mark.parametrize("manifest", BUILT_EXAMPLES, ids=lambda path: path.parent.name)
-def test_matches_dhall_to_json_on_built_examples(manifest: Path) -> None:
+@pytest.mark.parametrize("bundle", BUILT_EXAMPLES, ids=lambda path: path.stem)
+def test_matches_dhall_to_json_on_built_examples(bundle: Path, tmp_path: Path) -> None:
     tool = _dhall_to_json_tool()
     if tool is None:
         pytest.skip("dhall-to-json is not available for the golden comparison")
+    with zipfile.ZipFile(bundle) as archive:
+        # Only the manifest and the Dhall it imports: a bundle's data can be large.
+        archive.extractall(tmp_path, [name for name in archive.namelist() if not name.startswith("data/")])
+    manifest = tmp_path / "project.dhall"
     _assert_identical(load(manifest), _reference_json(tool, manifest))
 
 

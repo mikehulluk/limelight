@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import sys
 from pathlib import Path
 
+from limelight.bundle import bundle
 from limelight.writer import LANGUAGE_REFERENCE_DIR
 
 
@@ -375,8 +377,10 @@ def write_package(output: Path) -> Path:
 
 
 def main() -> None:
-    output = HERE / "_build" / "report.llf"
-    write_package(output)
+    # Written as a folder, by hand, then zipped: to the path the build gives, else beside it.
+    folder = write_package(HERE / "_build" / "report.llf")
+    output = sys.argv[1] if len(sys.argv) > 1 else HERE / "_build" / "report.limelight"
+    output = bundle(folder, output, overwrite=True)
     print(output)
 
 

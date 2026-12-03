@@ -2,14 +2,14 @@
 
 No figure is drawn here and no data is read: each figure arrives compiled,
 from its own build step, and the readings arrive as their dataset package,
-added before the figures that plot them. The report is a `.llf.local`, since
-the readings are still a local file; `LL pdf` proofs it as it is, and
-`LL bundle` makes the self-contained `.llf` to send on.
+added before the figures that plot them. The report is written as a
+bundle, a `.limelight` zip, with the readings copied in from where their
+dataset package names them; the build proofs it with `LL pdf`.
 """
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGES, READINGS_PACKAGE, REPORT, run_here
+from common import FIGURE_PACKAGES, READINGS_PACKAGE, report_output, run_here
 
 from limelight import LimelightProject
 
@@ -25,7 +25,7 @@ def main() -> None:
     for package in FIGURE_PACKAGES:
         project.add_figure_package(package)
     project.set_story_markdown_file("story.md")
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

@@ -113,12 +113,13 @@ deterministic, so a signed dataset still writes the same bytes every time.
 
 Writing the same dataset twice writes the same bytes (sorted JSON keys, fixed
 zip entry times). That keeps both digests stable - a rebuilt dataset that
-did not change is not reported stale - but it does **not** stop Snakemake
-rebuilding downstream: Snakemake plans a run's jobs before running any, so
-once a dataset's rule reruns, every rule that depends on it reruns too, even
-when the package comes out byte-identical (checked with Snakemake 9.27.2, for
-file and directory outputs alike). Its content check only spares a rule whose
-inputs were touched but not rebuilt.
+did not change is not reported stale - and lets a build tool that compares
+contents stop there: under SCons, which the examples use, a step whose
+package comes out byte-identical rebuilds nothing after it. Snakemake, which
+they used first, cannot: it plans a run's jobs before running any, so once a
+dataset's rule reruns, every rule that depends on it reruns too (checked with
+Snakemake 9.27.2, for file and directory outputs alike). That is one reason
+the examples moved to SCons.
 
 ### Lossless CSV floats (a first step of its own)
 
@@ -254,26 +255,20 @@ build rule would have inputs it does not name.
 
 ## The build
 
+Each step is a script with declared inputs and outputs (the examples use
+SCons; see `examples/example01_lotka_volterra/SConscript`):
+
 ```python
-rule data:
-    input: "build_data.py"
-    output: directory("_build/data/population-simulation.lldsf")
-    shell: '"{PYTHON}" build_data.py'
-
-rule figure_populations:
-    input: "build_figure_populations.py", "_build/data/population-simulation.lldsf"
-    output: directory("_build/figures/populations-over-time.pfigf")
-    shell: '"{PYTHON}" build_figure_populations.py'
-
-rule report:
-    input: "build_report.py", "story.md", DATASET_PACKAGES, FIGURE_PACKAGES
-    output: directory("_build/report.llf")
-    shell: '"{PYTHON}" build_report.py'
+data = env.Step("build_data.py", ["_build/data/population-simulation.llds"], ["model.py"])
+populations = env.Step(
+    "build_figure_populations.py", "_build/figures/populations-over-time.pfig", ["model.py", data]
+)
+env.Report("example01-lotka-volterra", ["story.md", data, populations])
 ```
 
-Changing one figure's script rebuilds that figure and the report. Rebuilding
-a dataset - for any reason, even one that leaves its bytes unchanged -
-rebuilds every figure that depends on it and the report (see "Writing one").
+Changing one figure's script rebuilds that figure and the report. A dataset
+that is rebuilt but comes out the same bytes rebuilds nothing after it: SCons
+compares contents (see "Writing one").
 
 ## What this changes
 
@@ -296,7 +291,8 @@ rebuilds every figure that depends on it and the report (see "Writing one").
 5. Capture binding (the rules above) and references in figure packages;
    `add_figure_package`'s checks.
 6. Splitting examples 01, 02, 30 and 31 per figure, then a top-level
-   `examples/Snakefile` with a rule per example.
+   build of every example (Snakemake first, now SCons: the `SConstruct` at
+   the repository's root).
 
 ## Settled
 
@@ -313,7 +309,7 @@ rebuilds every figure that depends on it and the report (see "Writing one").
 
 - **A changed id.** Renaming a dataset is a new package; a figure built
   against the old one fails with the missing-dataset error until it is
-  rebuilt, which Snakemake does anyway since the dataset package is its
+  rebuilt, which the build does anyway since the dataset package is its
   input.
 
 ## As built

@@ -1,10 +1,10 @@
 """Generate the 50,000,000-point series, and its dataset package.
 
 The series is a 400 MB HDF5 file, so it is generated only when it is not
-there: under Snakemake, that is whenever this script changes (Snakemake
-removes a rule's outputs before running it). The dataset package names the
-file rather than copying it - a `.lldsf.local` - so the figure and the
-report refer to it where it is, and only `LL bundle` copies it.
+there (the SConscript marks it precious, so SCons never deletes it before
+this step runs, nor with `scons -c`). The dataset package names the file
+rather than copying it - a `.lldsf.local` - so the figure refers to it where
+it is, and only the report's bundle copies it.
 """
 
 from __future__ import annotations

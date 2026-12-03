@@ -8,7 +8,7 @@ The summary table is written here with the builders.
 
 from __future__ import annotations
 
-from common import DATASETS, HERE, REPORT, dataset_package, figure_package, run_here
+from common import DATASETS, HERE, dataset_package, figure_package, report_output, run_here
 from model import CONSTANT_PREDATOR, CONSTANT_PREY, LARGE_PREY_PULSE, PREY_PULSE, PULSE_TIME, seasons
 
 from limelight import (
@@ -189,7 +189,7 @@ The prey population time series above can be summarized with a few descriptive s
 {project.story_figure("prey-summary-table")}
 """,
     )
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

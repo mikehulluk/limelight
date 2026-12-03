@@ -1,0 +1,16 @@
+# The signal filters: the signals once, each captured figure a step of its
+# own, then the report (which writes the dropdown-driven figures itself).
+Import("env")
+
+DATASETS = ["composite-signal", "filter-bode", "input-signal-bode"]
+FIGURES = {
+    "signal-components": "build_figure_signal_components.py",
+    "input-bode": "build_figure_input_bode.py",
+}
+
+data = env.Step("build_data.py", [f"_build/data/{name}.llds" for name in DATASETS], ["signals.py", "common.py"])
+figures = [
+    env.Step(script, f"_build/figures/{name}.pfig", ["signals.py", "common.py", data])
+    for name, script in FIGURES.items()
+]
+env.Report("example02-signal-filters", ["signals.py", "common.py", data, figures])

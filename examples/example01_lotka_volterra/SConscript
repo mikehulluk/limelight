@@ -1,0 +1,33 @@
+# The predator-prey walkthrough: the simulations once, each figure a step of
+# its own, then the report. Change model.py and everything rebuilds, since the
+# simulations, the views' windows and the story's numbers all come from it.
+Import("env")
+
+DATASETS = [
+    "population-simulation",
+    "prey-summary-stats",
+    "noisy-population-simulation",
+    "pulse-input-constant-state",
+    "large-pulse-input-constant-state",
+]
+# Each figure's id, and the script that draws it.
+FIGURES = {
+    "populations-over-time": "build_figure_populations.py",
+    "phase-plot": "build_figure_phase.py",
+    "pulse-populations-over-time": "build_figure_pulse_populations.py",
+    "pulse-phase-plot": "build_figure_pulse_phase.py",
+    "large-pulse-populations-over-time": "build_figure_large_pulse_populations.py",
+    "input-phase-comparison": "build_figure_input_phase_comparison.py",
+    "noisy-populations-over-time": "build_figure_noisy_populations.py",
+    "noisy-phase-plot": "build_figure_noisy_phase.py",
+}
+
+data = env.Step("build_data.py", [f"_build/data/{name}.llds" for name in DATASETS], ["model.py", "common.py"])
+figures = [
+    env.Step(script, f"_build/figures/{name}.pfig", ["figures.py", "model.py", "common.py", data])
+    for name, script in FIGURES.items()
+]
+env.Report(
+    "example01-lotka-volterra",
+    ["model.py", "common.py", "images/rabbit.png", "images/fox.png", data, figures],
+)

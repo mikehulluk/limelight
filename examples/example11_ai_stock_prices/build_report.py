@@ -5,7 +5,7 @@ Every number the story quotes is computed here, from the saved prices.
 
 from __future__ import annotations
 
-from common import DATASETS, HERE, REPORT, dataset_package, figure_package, run_here
+from common import DATASETS, HERE, dataset_package, figure_package, report_output, run_here
 from prices import CHIPS, PLATFORMS, read_prices, summary
 
 from limelight import LimelightProject
@@ -64,7 +64,7 @@ Over the five years {best['company']} changed most, {best['change']:+,.0f}%, and
 {project.story_figure("summary", id="view-summary")}
 """
     project.set_story_markdown(story, base_dir=HERE)
-    print(project.write_folder(REPORT, overwrite=True))
+    print(project.write_archive(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

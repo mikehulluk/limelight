@@ -66,10 +66,8 @@ versions may break things.
   as `LL pdf` draws the figure, so it needs the `gui` extra. A map with a
   GeoJSON layer cannot be packaged yet.
 - **`examples/example40_incremental/`**: a report built one figure at a
-  time with Snakemake - the data parsed once, a rule per figure writing a
-  figure package, the report assembled as a `.llf.local`, proofed with
-  `LL pdf` and bundled on request. `create_example40_incremental.py` runs
-  the same steps without Snakemake.
+  time - the data parsed once, a step per figure writing a figure package,
+  the report written as its bundle and proofed with `LL pdf`.
 
 ### Changed
 
@@ -90,17 +88,21 @@ versions may break things.
   take a report with missing figures for a finished one. The app's
   File → Export to PDF is unchanged.
 - `write_archive` refuses a `.llf` or `.llf.local` name, which are folders.
-- The examples write `.llf` folders rather than `.limelight` ones.
-- **Every example is built a step at a time**, each in a folder of its own
-  with a Snakefile, like example 40: its data written once as dataset
+- **Every example is built a step at a time, with SCons**: `uv run scons
+  -j8` builds them all into `_build/examples/`, a `.limelight` bundle and a
+  proof PDF each (`uv run scons <name>` one). Each example is a folder with
+  an `SConscript` listing its steps: its data written once as dataset
   packages, each figure a figure package of its own (captured, or written
-  with the builders), then the report. `create_exampleNN.py` runs the same
-  steps without Snakemake. Example 20's map stays in its report step, and
-  examples 00 and 03, which have no figures, are one step each. Example
-  40's readings are a dataset package too, and `examples/Snakefile` builds
-  every example (`pdfs` for a proof of each). Example 30's 400 MB source
-  moves to `examples/example30_largedataset/_build/data/`; examples 10's and
-  11's raw data to `raw/` in their folders.
+  with the builders), then the report. SCons compares contents, so a step
+  whose output comes out the same bytes rebuilds nothing after it; every
+  step depends on the library's source too. The `create_exampleNN.py`
+  scripts are gone. Example 20's map stays in its report step, and examples
+  00 and 03, which have no figures, are one step each. Example 30's 400 MB
+  source moves to `examples/example30_largedataset/_build/data/`; examples
+  10's and 11's raw data to `raw/` in their folders. `scons` is a dev
+  dependency.
+- `write_archive` writes the same bytes for the same project (sorted
+  entries, fixed times), and makes its folder if it is missing.
 
 ### Fixed
 

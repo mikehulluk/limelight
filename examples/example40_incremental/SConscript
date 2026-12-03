@@ -1,0 +1,13 @@
+# A report built a step at a time: the readings parsed once, into an HDF5 file
+# its dataset package refers to in place (a .lldsf.local folder, named here by
+# its manifest, which records the file's SHA-256); a step per figure; then the
+# report, bundled with the readings copied in.
+Import("env")
+
+SERIES = "_build/data/series.h5"
+READINGS = "_build/data/readings.lldsf.local/manifest.json"
+
+data = env.Step("build_data.py", [SERIES, READINGS], ["common.py", "raw/readings.csv"])
+trace = env.Step("build_figure_trace.py", "_build/figures/trace.pfig", ["common.py", READINGS])
+scatter = env.Step("build_figure_scatter.py", "_build/figures/scatter.pfig", ["common.py", SERIES])
+env.Report("example40-incremental", ["common.py", "story.md", READINGS, trace, scatter])
