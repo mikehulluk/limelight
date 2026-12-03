@@ -54,12 +54,13 @@ native installers have: an entry in the applications menu, a taskbar icon,
 and `.limelight` files that open with Limelight. `LL desktop-entry --remove`
 takes it away again.
 
-The scripts in `examples/` build sample packages into `_build/examples/`;
-`examples/example40_incremental/` builds a report one figure at a time with
-Snakemake, each figure a figure package of its own; examples 01, 02, 30 and
-31 are built the same way, with shared data written once as dataset
-packages. `examples/Snakefile` builds every example
-(`uv run --with snakemake snakemake -c1 -s examples/Snakefile`).
+Each folder in `examples/` builds a sample report a step at a time with a
+Snakefile of its own - the data written once as dataset packages, each
+figure a figure package, then the report - and `create_exampleNN.py` runs
+the same steps without Snakemake, into `_build/examples/`.
+`examples/example40_incremental/` is the one to read first.
+`examples/Snakefile` builds every example
+(`uv run --with snakemake snakemake -c8 -s examples/Snakefile`).
 `src/limelight/language-reference/` holds the Dhall types a manifest is
 written against; the writer copies them into every package it builds.
 

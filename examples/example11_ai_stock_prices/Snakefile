@@ -1,0 +1,53 @@
+# The AI share prices, built incrementally: the datasets once, each figure a
+# rule of its own, then the report.
+#
+#     uv run --with snakemake snakemake -c1            # the report and its proof PDF
+#
+# The prices are fetched by hand (fetch_prices.py), never by a build. Change
+# one figure's script and only that figure, the report and the PDF rebuild.
+
+import sys
+
+PYTHON = sys.executable
+
+RAW = ["raw/ai_stock_prices.csv", "raw/source.json"]
+DATASETS = ["share-prices", "indexed-prices", "summary"]
+DATASET_PACKAGES = [f"_build/data/{name}.lldsf" for name in DATASETS]
+FIGURES = {
+    "share-prices": "build_figure_share_prices.py",
+    "indexed-prices": "build_figure_indexed_prices.py",
+    "summary": "build_figure_summary.py",
+}
+FIGURE_PACKAGES = [f"_build/figures/{name}.pfigf" for name in FIGURES]
+REPORT = "_build/report.llf"
+
+
+rule all:
+    input: "_build/report.pdf"
+
+
+rule data:
+    input: "build_data.py", "prices.py", "common.py", RAW
+    output: [directory(package) for package in DATASET_PACKAGES]
+    shell: '"{PYTHON}" build_data.py'
+
+
+rule figure:
+    input:
+        script=lambda wildcards: FIGURES[wildcards.figure],
+        shared=["prices.py", "common.py"],
+        data=DATASET_PACKAGES,
+    output: directory("_build/figures/{figure}.pfigf")
+    shell: '"{PYTHON}" {input.script}'
+
+
+rule report:
+    input: "build_report.py", "prices.py", "common.py", RAW, DATASET_PACKAGES, FIGURE_PACKAGES
+    output: directory(REPORT)
+    shell: '"{PYTHON}" build_report.py'
+
+
+rule pdf:
+    input: REPORT
+    output: "_build/report.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'

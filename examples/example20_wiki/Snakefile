@@ -1,0 +1,34 @@
+# The map example: the data once, then the report (the map is written there,
+# since a figure package cannot yet carry the GeoJSON file its layer names).
+#
+#     uv run --with snakemake snakemake -c1            # the report and its proof PDF
+
+import sys
+
+PYTHON = sys.executable
+
+DATASET_PACKAGE = "_build/data/wiki-places.lldsf"
+COUNTRIES = "_build/data/countries.geojson"
+REPORT = "_build/report.llf"
+
+
+rule all:
+    input: "_build/report.pdf"
+
+
+rule data:
+    input: "build_data.py", "places.py", "common.py"
+    output: directory(DATASET_PACKAGE), COUNTRIES
+    shell: '"{PYTHON}" build_data.py'
+
+
+rule report:
+    input: "build_report.py", "common.py", DATASET_PACKAGE, COUNTRIES
+    output: directory(REPORT)
+    shell: '"{PYTHON}" build_report.py'
+
+
+rule pdf:
+    input: REPORT
+    output: "_build/report.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'

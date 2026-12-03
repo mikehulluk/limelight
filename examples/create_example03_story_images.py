@@ -1,58 +1,33 @@
-"""Build the story-images example.
+"""Build example03_story_images's report without Snakemake.
 
-Unlike the other examples, this one does not generate its story in Python. The
-story lives at `example03_story_images/story/index.md` with its images beside
-it, exactly as an author would keep them, and the build reads that file. That
-is the point of the example: the source tree is editable in any Markdown
-editor, and everything Limelight does to the images happens on the way into the
-package.
+The example itself is the folder `example03_story_images/`: a Snakefile with
+a rule that builds the report from its story and images. This
+runs the same steps, in order, and copies the report to `_build/examples/`
+like every other example's.
 """
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
-from limelight.writer import ImageWidth, LimelightProject, PageGeometry, SourceProvenance
-
 ROOT = Path(__file__).resolve().parents[1]
-STORY = Path(__file__).resolve().parent / "example03_story_images" / "story" / "index.md"
+EXAMPLE = ROOT / "examples" / "example03_story_images"
 
-
-def build_project() -> LimelightProject:
-    project = LimelightProject(
-        title="Story Images",
-        subtitle="Photographs and diagrams inside a story document",
-        authors=["Limelight Examples"],
-        page=PageGeometry.paged(margin_lr_mm=10.0),
-        description="How images are authored, converted and numbered in a Limelight story.",
-    )
-
-    # Most images need no declaration at all - the story is the dependency
-    # list, and discovery walks it. This one is declared to pin its id, so the
-    # anchor a cross-reference points at cannot change if the file is renamed,
-    # and to record where the picture came from.
-    project.add_image(
-        id="bench-rig",
-        source_path=STORY.parent / "images" / "bench-rig.jpg",
-        # Drawn at 90mm wherever it appears, without every reference repeating
-        # the number. Unrelated to max_width, which is about stored quality.
-        display_width=ImageWidth.millimetres(90),
-        provenance=SourceProvenance(
-            origin="Synthetic image generated for this example.",
-            release_date="2026-09-09",
-        ),
-    )
-
-    project.set_story_markdown_file(STORY)
-    return project
+STEPS = [
+    "build_report.py",
+]
 
 
 def main() -> None:
-    build_dir = ROOT / "_build" / "examples"
-    build_dir.mkdir(parents=True, exist_ok=True)
-
-    output = build_dir / "example03-story-images.llf"
-    build_project().write_folder(output, overwrite=True)
+    for step in STEPS:
+        subprocess.run([sys.executable, step], cwd=EXAMPLE, check=True, stdout=subprocess.DEVNULL)
+    output = ROOT / "_build" / "examples" / "example03-story-images.llf"
+    if output.exists():
+        shutil.rmtree(output)
+    shutil.copytree(EXAMPLE / "_build" / "report.llf", output)
     print(output)
 
 

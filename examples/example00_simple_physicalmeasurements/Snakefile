@@ -1,0 +1,24 @@
+# The smallest package, its manifest written by hand: one rule.
+#
+#     uv run --with snakemake snakemake -c1            # the package and its proof PDF
+
+import sys
+
+PYTHON = sys.executable
+REPORT = "_build/report.llf"
+
+
+rule all:
+    input: "_build/report.pdf"
+
+
+rule report:
+    input: "build_report.py"
+    output: directory(REPORT)
+    shell: '"{PYTHON}" build_report.py'
+
+
+rule pdf:
+    input: REPORT
+    output: "_build/report.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'

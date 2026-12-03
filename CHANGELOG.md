@@ -89,13 +89,16 @@ versions may break things.
   File → Export to PDF is unchanged.
 - `write_archive` refuses a `.llf` or `.llf.local` name, which are folders.
 - The examples write `.llf` folders rather than `.limelight` ones.
-- **Examples 01, 02, 30 and 31 are built a step at a time**, each in a folder
-  of its own with a Snakefile, like example 40: their data written once as
-  dataset packages, each captured figure a figure package of its own, then
-  the report. `create_exampleNN.py` runs the same steps without Snakemake.
-  Example 40's readings are a dataset package too, and `examples/Snakefile`
-  builds every example (`pdfs` for a proof of each). Example 30's 400 MB
-  source moves to `examples/example30_largedataset/_build/data/`.
+- **Every example is built a step at a time**, each in a folder of its own
+  with a Snakefile, like example 40: its data written once as dataset
+  packages, each figure a figure package of its own (captured, or written
+  with the builders), then the report. `create_exampleNN.py` runs the same
+  steps without Snakemake. Example 20's map stays in its report step, and
+  examples 00 and 03, which have no figures, are one step each. Example
+  40's readings are a dataset package too, and `examples/Snakefile` builds
+  every example (`pdfs` for a proof of each). Example 30's 400 MB source
+  moves to `examples/example30_largedataset/_build/data/`; examples 10's and
+  11's raw data to `raw/` in their folders.
 
 ### Fixed
 

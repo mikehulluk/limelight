@@ -1,0 +1,44 @@
+# The performance test, built incrementally: each figure's data once, each
+# figure a rule of its own, then the report.
+#
+#     uv run --with snakemake snakemake -c4            # the report and its proof PDF
+#
+# Change build_report.py and only the report and the PDF rebuild; change
+# perf.py and everything does.
+
+import sys
+
+PYTHON = sys.executable
+FIGURE_COUNT = 30
+NUMBERS = [f"{number:02d}" for number in range(1, FIGURE_COUNT + 1)]
+DATASET_PACKAGES = [f"_build/data/perf-series-{number}.lldsf" for number in NUMBERS]
+FIGURE_PACKAGES = [f"_build/figures/performance-figure-{number}.pfigf" for number in NUMBERS]
+REPORT = "_build/report.llf"
+
+
+rule all:
+    input: "_build/report.pdf"
+
+
+rule data:
+    input: "build_data.py", "perf.py", "common.py"
+    output: [directory(package) for package in DATASET_PACKAGES]
+    shell: '"{PYTHON}" build_data.py'
+
+
+rule figure:
+    input: "build_figure.py", "perf.py", "common.py", "_build/data/perf-series-{number}.lldsf"
+    output: directory("_build/figures/performance-figure-{number}.pfigf")
+    shell: '"{PYTHON}" build_figure.py {wildcards.number}'
+
+
+rule report:
+    input: "build_report.py", "perf.py", "common.py", DATASET_PACKAGES, FIGURE_PACKAGES
+    output: directory(REPORT)
+    shell: '"{PYTHON}" build_report.py'
+
+
+rule pdf:
+    input: REPORT
+    output: "_build/report.pdf"
+    shell: '"{PYTHON}" -m limelight.cli pdf {input}'

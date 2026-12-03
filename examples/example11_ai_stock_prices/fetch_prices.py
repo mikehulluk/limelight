@@ -6,7 +6,7 @@ chart endpoint: the daily close in US dollars, adjusted for splits (so
 NVIDIA's 2024 ten-for-one split does not show as a 90% fall) but not for
 dividends. Only days on which every company traded are kept.
 
-    python examples/example11_ai_stock_prices_data/fetch_prices.py
+    python examples/example11_ai_stock_prices/fetch_prices.py
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PRICES_CSV = HERE / "ai_stock_prices.csv"
-SOURCE_JSON = HERE / "source.json"
+PRICES_CSV = HERE / "raw" / "ai_stock_prices.csv"
+SOURCE_JSON = HERE / "raw" / "source.json"
 
 # Ticker -> company. TSMC trades in New York as an ADR, so every price is in
 # US dollars on the same exchange calendar.
