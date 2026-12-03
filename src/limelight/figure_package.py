@@ -207,15 +207,218 @@ def write_figure_package(
         scratch.add_source(package.dataset)
         scratch.dataset_packages[package.id] = AddedDatasetPackage(package.path, package.content_sha256, package.data_sha256)
     figure_spec = _stable_share_groups(figure.add_to(scratch))
-    references = _references(figure_spec, packages)
-    package_views = [_as_view(view, figure_spec.id) for view in views]
+    package_views = _checked_views(views, figure_spec.id)
+
+    return _write_package(
+        target,
+        kind,
+        figure_spec,
+        package_views,
+        scratch.datasets,
+        scratch.hdf_datasets,
+        packages,
+        lambda: render_preview(figure.mpl_figure, figure_spec, context),
+        overwrite=overwrite,
+    )
+
+
+def write_builder_figure_package(
+    project: Any,
+    figure_id: str,
+    path: str | os.PathLike[str],
+    *,
+    context: FigureContext | None = None,
+    views: Sequence[FigureView | FigureViewBuilder] = (),
+    overwrite: bool = False,
+) -> Path:
+    """See `LimelightProject.write_figure_package`."""
+
+    target = Path(path)
+    kind = package_kind(target)
+    if target.exists() and not overwrite:
+        raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
+    figure_spec = next((spec for spec in project.figure_specs if spec.id == figure_id), None)
+    if figure_spec is None:
+        raise ValueError(f"this project has no figure {figure_id!r}")
+    package_views = _checked_views(views, figure_id)
+    used = _used_dataset_ids(figure_spec, [*project.datasets, *project.hdf_datasets])
+    return _write_package(
+        target,
+        kind,
+        figure_spec,
+        package_views,
+        [dataset for dataset in project.datasets if dataset.id in used],
+        [source for source in project.hdf_datasets if source.id in used],
+        {key: value for key, value in project.dataset_packages.items() if key in used},
+        lambda: _render_builder_preview(project, figure_id, figure_spec, context),
+        overwrite=overwrite,
+    )
+
+
+def _used_dataset_ids(figure_spec: FigureSpec, datasets: Sequence[Any]) -> set[str]:
+    """The ids of the datasets the figure draws from: its panels', tables' and maps'."""
+    used: set[str] = set()
+    for panel in figure_spec.panels:
+        used.add(panel.data)
+        for artist in [*panel.lines, *panel.scatters, *panel.stems]:
+            if isinstance(artist, (str, tuple)):
+                continue
+            used.update(item for item in (artist.data, artist.x_data) if item is not None)
+        used.update(series.data for series in panel.time_series)
+    used.update(table.data for table in figure_spec.table_views)
+    # A map's layers are Dhall expressions, naming a dataset's columns as `id['column']`.
+    expressions = [
+        action if isinstance(action, str) else action.expression
+        for map_spec in figure_spec.map_specs
+        for action in map_spec.actions
+    ]
+    for dataset in datasets:
+        if any(f'"{dataset.id}[' + "'" in expression for expression in expressions):
+            used.add(dataset.id)
+    return {item for item in used if item is not None}
+
+
+def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpec, context: FigureContext | None) -> bytes:
+    """The PNG preview, drawn as `LL pdf` draws the figure: the project written to a scratch folder and read back.
+
+    It needs the `gui` extra, as `LL pdf` does.
+    """
+    import tempfile
+
+    from .app import CSS_PIXELS_PER_INCH, GUI_MISSING_MESSAGE, LimelightRuntime, figure_aspect, figure_width_px
+    from .reader import open_limelight
+    from .semantic import validate_manifest_semantics
+
+    try:
+        from .qt_app import _static_figure_view
+    except ImportError as error:
+        raise FigurePackageError(f"a builder figure's preview: {GUI_MISSING_MESSAGE} ({error})") from error
+    from .pdf_export import printed_page
+
+    context = context if context is not None else FigureContext.from_project(project)
+    saved = project.page, project.typography
+    with tempfile.TemporaryDirectory() as scratch:
+        has_local = any(source.local_path is not None for source in project.hdf_datasets)
+        folder = Path(scratch) / ("preview.llf.local" if has_local else "preview.llf")
+        try:
+            project.page, project.typography = context.page, context.typography
+            project.write_folder(folder)
+        finally:
+            project.page, project.typography = saved
+        package = open_limelight(str(folder))
+        manifest = package.manifest_json()
+        validate_manifest_semantics(manifest)
+        runtime = LimelightRuntime(package, manifest)
+        spec = runtime.figure_specs[figure_id]
+        page = printed_page(runtime)
+        width = figure_width_px(spec, page.content_width_px, CSS_PIXELS_PER_INCH)
+        height = int(width * figure_aspect(spec))
+        if spec.get("tableViewSpecs") and not spec.get("axesSpecs"):
+            figure = _table_preview_figure(runtime, spec, width)
+        else:
+            figure = _static_figure_view(
+                runtime,
+                figure_id,
+                figure_view_index=None,
+                figure_view_actions=(),
+                parameter_values=dict(runtime.control_parameter_values),
+                width=width,
+                height=height,
+                layout_dpi=CSS_PIXELS_PER_INCH,
+            )
+        if context.draft_watermark:
+            figure.text(
+                0.5, 0.5, "DRAFT",
+                transform=figure.transFigure, ha="center", va="center", rotation=30,
+                fontsize=max(12.0, width / CSS_PIXELS_PER_INCH * 72.0 / 6.0),
+                fontweight="bold", color="#808080", alpha=0.3, zorder=1000,
+            )
+        output = io.BytesIO()
+        figure.savefig(output, format="png", dpi=context.preview_dpi, metadata={"Software": None})
+        return output.getvalue()
+
+
+def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any:
+    """A table figure's first table, with the cells `LL pdf` sets, drawn as a matplotlib table."""
+    from matplotlib.figure import Figure
+
+    from .app import (
+        CSS_PIXELS_PER_INCH,
+        table_view_column_formats,
+        table_view_header_styles,
+        table_view_row_limit,
+    )
+
+    table_spec = spec["tableViewSpecs"][0]
+    preview = runtime.table_preview(
+        table_spec["data"],
+        table_spec.get("columns"),
+        limit=table_view_row_limit(table_spec),
+        column_formats=table_view_column_formats(table_spec),
+    )
+    headers = preview.headers or preview.columns
+    row_height_px = 22
+    height = row_height_px * (len(preview.rows) + 1 + (1 if preview.truncated else 0)) + 8
+    figure = Figure(figsize=(width / CSS_PIXELS_PER_INCH, height / CSS_PIXELS_PER_INCH), dpi=CSS_PIXELS_PER_INCH)
+    axes = figure.add_axes((0.0, 0.0, 1.0, 1.0))
+    axes.set_axis_off()
+    table = axes.table(
+        cellText=preview.rows or [[""] * len(headers)],
+        colLabels=headers,
+        loc="upper center",
+        cellLoc="left",
+        colLoc="left",
+        bbox=(0.0, 1.0 - row_height_px * (len(preview.rows) + 1) / height, 1.0, row_height_px * (len(preview.rows) + 1) / height),
+    )
+    table.auto_set_font_size(False)
+    bold = "Bold" in table_view_header_styles(table_spec)
+    # Each column as wide as its longest text, in proportion.
+    lengths = [
+        max(len(str(text)) for text in [header, *(row[index] for row in preview.rows)]) + 2
+        for index, header in enumerate(headers)
+    ]
+    # A character is about 0.62 of the font size wide; shrink the type until every column fits.
+    fontsize = min(9.0, (width / CSS_PIXELS_PER_INCH * 72.0) / (0.62 * sum(lengths)))
+    for (row, column), cell in table.get_celld().items():
+        cell.set_width(lengths[column] / sum(lengths))
+        cell.set_fontsize(fontsize)
+        cell.set_edgecolor("#d1d5db")
+        if row == 0:
+            cell.set_facecolor("#f3f4f6")
+            if bold:
+                cell.get_text().set_fontweight("bold")
+    if preview.truncated:
+        axes.text(0.0, 0.0, f"Showing {len(preview.rows)} of {preview.total_rows} rows.", fontsize=8, va="bottom")
+    return figure
+
+
+def _checked_views(views: Sequence[FigureView | FigureViewBuilder], figure_id: str) -> list[FigureView]:
+    package_views = [_as_view(view, figure_id) for view in views]
     seen_view_ids = set()
     for view in package_views:
         if view.id in seen_view_ids:
             raise ValueError(f"two views are both called {view.id!r}")
         seen_view_ids.add(view.id)
+    return package_views
 
-    local_sources = [s for s in scratch.hdf_datasets if s.local_path is not None and s.id not in packages]
+
+def _write_package(
+    target: Path,
+    kind: str,
+    figure_spec: FigureSpec,
+    package_views: list[FigureView],
+    datasets: Sequence[Any],
+    hdf_datasets: Sequence[Any],
+    packages: dict[str, Any],
+    preview: Any,
+    *,
+    overwrite: bool,
+) -> Path:
+    """Pack the figure's own data (not what its dataset packages hold), write the manifest, spec and preview."""
+    references = _references(figure_spec, packages)
+    own_datasets = [dataset for dataset in datasets if dataset.id not in packages]
+    own_hdf = [source for source in hdf_datasets if source.id not in packages]
+    local_sources = [source for source in own_hdf if source.local_path is not None]
     if local_sources and kind == "folder":
         raise ValueError(
             f"{target.name}: the figure's data references local files ({', '.join(s.id for s in local_sources)}), "
@@ -223,21 +426,20 @@ def write_figure_package(
         )
     with _figure_errors():
         packed = _io.pack_data(
-            [dataset for dataset in scratch.datasets if dataset.id not in packages],
-            [source for source in scratch.hdf_datasets if source.id not in packages],
+            own_datasets,
+            own_hdf,
             keep_local=kind == "local",
             package_folder=Path(os.path.abspath(target.parent)),
             reserved=_RESERVED,
         )
     members = packed.members
     files, local_files = packed.files, packed.local_files
-    spec_datasets, spec_hdf = packed.datasets, packed.hdf_datasets
 
     spec = {
         "figure": encode(figure_spec),
         "views": encode(package_views),
-        "datasets": encode(spec_datasets),
-        "hdfDatasets": encode(spec_hdf),
+        "datasets": encode(packed.datasets),
+        "hdfDatasets": encode(packed.hdf_datasets),
     }
     manifest = {
         "format": FORMAT,
@@ -251,7 +453,7 @@ def write_figure_package(
     }
     members[MANIFEST] = _io.json_bytes(manifest)
     members[SPEC] = _io.json_bytes(spec)
-    members[PREVIEW] = render_preview(figure.mpl_figure, figure_spec, context)
+    members[PREVIEW] = preview()
 
     _io.replace_with(target, members, as_zip=kind == "zip", overwrite=overwrite)
     return target
@@ -262,17 +464,21 @@ def _references(figure_spec: FigureSpec, packages: dict[str, Any]) -> list[dict[
     used: dict[str, set[str]] = {}
     for panel in figure_spec.panels:
         for artist in [*panel.lines, *panel.scatters, *panel.stems]:
+            if isinstance(artist, (str, tuple)):
+                continue
             data = artist.data or panel.data
+            # An artist with no x of its own is drawn against the panel's.
+            x = artist.x if artist.x is not None else getattr(panel, "x", None)
             if data in packages:
                 columns = used.setdefault(data, set())
                 columns.add(artist.array)
-                if artist.x is not None and (artist.x_data or data) == data:
-                    columns.add(artist.x)
+                if x is not None and (artist.x_data or data) == data:
+                    columns.add(x)
                 for extra in (getattr(artist, "color_by", None), getattr(artist, "size_by", None)):
                     if extra is not None:
                         columns.add(extra)
-            if artist.x_data in packages and artist.x is not None:
-                used.setdefault(artist.x_data, set()).add(artist.x)
+            if artist.x_data in packages and x is not None:
+                used.setdefault(artist.x_data, set()).add(x)
         for series in panel.time_series:
             if series.data in packages:
                 used.setdefault(series.data, set()).add(series.array)
@@ -565,5 +771,6 @@ __all__ = [
     "package_kind",
     "read_figure_package",
     "render_preview",
+    "write_builder_figure_package",
     "write_figure_package",
 ]

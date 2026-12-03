@@ -3553,6 +3553,35 @@ class LimelightProject:
 
         return add_figure_package(self, path)
 
+    def write_figure_package(
+        self,
+        figure_id: str,
+        path: str | Path,
+        *,
+        context: "FigureContext | None" = None,
+        views: Sequence["FigureView | FigureViewBuilder"] = (),
+        overwrite: bool = False,
+    ) -> Path:
+        """Write the figure `figure_id`, written with the builders, as a figure
+        package (`.pfig`, `.pfigf` or `.pfigf.local`); return `path`.
+
+        This project is the figure script's own: the report adds the package
+        with `add_figure_package`, as it adds a captured figure's. The
+        package holds the figure, the `views` given (`figure_view_builder(
+        figure_id, id=...)`), and the datasets the figure draws from - except
+        those from dataset packages, which it refers to, so the report must
+        add those dataset packages. Control parameters the figure uses stay
+        the report's to declare. The preview is drawn as `LL pdf` draws the
+        figure, in `context` (by default this project's page and typography),
+        so it needs the `gui` extra.
+        """
+
+        from .figure_package import write_builder_figure_package
+
+        return write_builder_figure_package(
+            self, figure_id, path, context=context, views=views, overwrite=overwrite
+        )
+
     def add_mpl_figure(
         self,
         *,

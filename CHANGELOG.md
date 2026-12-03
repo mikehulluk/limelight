@@ -56,6 +56,13 @@ versions may break things.
   retitled dataset does not make its figures stale: they check a digest of
   its id, index, columns and data only. `LL bundle` bundles a
   `.lldsf.local`. See `doc/design/dataset-packages.md`.
+- **`project.write_figure_package(figure_id, path, views=...)`** packages a
+  figure written with the builders - control-driven lines, calendar axes,
+  tables - from a figure script's own project, as `write_pfig` packages a
+  captured one; the report adds it with `add_figure_package`. Datasets from
+  dataset packages are referred to, the rest carried. Its preview is drawn
+  as `LL pdf` draws the figure, so it needs the `gui` extra. A map with a
+  GeoJSON layer cannot be packaged yet.
 - **`examples/example40_incremental/`**: a report built one figure at a
   time with Snakemake - the data parsed once, a rule per figure writing a
   figure package, the report assembled as a `.llf.local`, proofed with
