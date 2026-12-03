@@ -1,4 +1,5 @@
-"""`LL bundle`: turn a `.llf.local` package into its self-contained twin.
+"""`LL bundle`: turn a package folder into a self-contained package - for a
+`.llf.local`, its self-contained twin; for a `.llf`, its `.limelight` zip.
 
 Every local file the package names is checked by the same rules as reading
 it (local_files.verified_path: regular file, not on the network, the size and
@@ -8,7 +9,8 @@ fingerprints and signatures are over the file's digest, which is the same.
 Remote sources stay remote; a URL is already portable.
 
 The result is a `.llf` folder, or a `.limelight`/`.ll` zip, and nothing in it
-refers to this computer any more.
+refers to this computer any more. A `.llf` folder has no local files, so
+bundling it only checks it and zips it.
 """
 
 from __future__ import annotations
@@ -28,20 +30,29 @@ _LOCAL_NONE = "local = None Limelight.LocalFile"
 
 
 def default_output(package_path: Path) -> Path:
-    """`name.llf.local` bundles to `name.llf` beside it."""
-    return package_path.with_name(package_path.name[: -len(".local")])
+    """`name.llf.local` bundles to `name.llf` beside it, and `name.llf` to `name.limelight`."""
+    if is_local_package_name(package_path):
+        return package_path.with_name(package_path.name[: -len(".local")])
+    folder_suffix = next(suffix for suffix in FOLDER_SUFFIXES if package_path.name.endswith(suffix))
+    return package_path.with_name(package_path.name[: -len(folder_suffix)] + ZIP_SUFFIXES[0])
 
 
 def bundle(package_path: str | Path, output: str | Path | None = None, *, overwrite: bool = False) -> Path:
-    """Bundle the `.llf.local` (or `.lldsf.local`) folder at `package_path`; return where the result is."""
+    """Bundle the package folder at `package_path` - a `.llf.local` or `.llf` (or a
+    dataset package's `.lldsf.local` or `.lldsf`); return where the result is."""
     source_path = Path(package_path)
-    if source_path.name.endswith(".lldsf.local"):
+    if source_path.name.endswith((".lldsf.local", ".lldsf")):
         from .dataset_package import bundle_dataset_package
 
         return bundle_dataset_package(source_path, output, overwrite=overwrite)
-    if not is_local_package_name(source_path) or not source_path.is_dir():
-        raise LimelightError(f"{source_path}: only a *{LOCAL_FOLDER_SUFFIX} folder can be bundled")
+    is_folder = is_local_package_name(source_path) or source_path.name.endswith(FOLDER_SUFFIXES)
+    if not is_folder or not source_path.is_dir():
+        raise LimelightError(
+            f"{source_path}: only a *{LOCAL_FOLDER_SUFFIX} or {', '.join('*' + s for s in FOLDER_SUFFIXES)} folder can be bundled"
+        )
     target = Path(output) if output is not None else default_output(source_path)
+    if target.resolve() == source_path.resolve():
+        raise LimelightError(f"{target}: a package cannot be bundled onto itself")
     as_zip = target.name.endswith(ZIP_SUFFIXES)
     if not as_zip and not target.name.endswith(FOLDER_SUFFIXES):
         raise LimelightError(

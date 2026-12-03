@@ -175,11 +175,22 @@ def write_dataset_package(
 
 
 def bundle_dataset_package(path: str | os.PathLike[str], output: str | os.PathLike[str] | None = None, *, overwrite: bool = False) -> Path:
-    """The `.lldsf.local` folder at `path` with its local file copied in: a `.lldsf` (the default) or `.llds`."""
+    """The `.lldsf.local` folder at `path` with its local file copied in - a `.lldsf` (the default)
+    or `.llds` - or the `.lldsf` folder at `path` as a `.llds` zip (the default) or another folder."""
     source_path = Path(path)
-    if package_kind(source_path) != "local" or not source_path.is_dir():
-        raise DatasetPackageError(f"{source_path}: only a *{LOCAL_FOLDER_SUFFIX} folder can be bundled")
-    target = Path(output) if output is not None else source_path.with_name(source_path.name[: -len(".local")])
+    kind = package_kind(source_path)
+    if kind == "zip" or not source_path.is_dir():
+        raise DatasetPackageError(
+            f"{source_path}: only a *{LOCAL_FOLDER_SUFFIX} or *{FOLDER_SUFFIX} folder can be bundled"
+        )
+    if output is not None:
+        target = Path(output)
+    elif kind == "local":
+        target = source_path.with_name(source_path.name[: -len(".local")])
+    else:
+        target = source_path.with_name(source_path.name[: -len(FOLDER_SUFFIX)] + ZIP_SUFFIX)
+    if target.resolve() == source_path.resolve():
+        raise DatasetPackageError(f"{target}: a package cannot be bundled onto itself")
     if package_kind(target) == "local":
         raise DatasetPackageError(f"{target}: a bundled dataset package is a *{FOLDER_SUFFIX} folder or a *{ZIP_SUFFIX} zip")
     package = read_dataset_package(source_path)

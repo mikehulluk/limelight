@@ -205,6 +205,14 @@ def test_a_local_hdf_dataset_names_its_file_and_bundles(tmp_path: Path) -> None:
     assert bundled["v"].tolist() == read["v"].tolist()
 
 
+def test_a_plain_dataset_folder_bundles_to_a_zip(tmp_path: Path) -> None:
+    folder = write_dataset_package(_hdf(hdf5_path=_h5(tmp_path / "rec.h5")), tmp_path / "rec.lldsf")
+    assert cli.main(["bundle", str(folder)]) == 0
+    zipped = read_dataset_package(tmp_path / "rec.llds")
+    assert zipped.data_sha256 == read_dataset_package(folder).data_sha256
+    assert zipped["v"].tolist() == list(np.arange(50, dtype=float))
+
+
 def test_a_local_file_that_changed_is_refused(tmp_path: Path) -> None:
     h5 = _h5(tmp_path / "rec.h5")
     local = write_dataset_package(_hdf(local_path=h5), tmp_path / "rec.lldsf.local")

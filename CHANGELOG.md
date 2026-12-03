@@ -23,7 +23,9 @@ versions may break things.
 - **`LL bundle name.llf.local`** copies a package's local files in, after
   the same checks, and writes the self-contained `name.llf` (or, with
   `--out`, a `.limelight`/`.ll` zip). Remote files stay remote.
-  `write_archive` bundles local files the same way.
+  `write_archive` bundles local files the same way. `LL bundle name.llf`
+  checks a plain folder and zips it, to `name.limelight` by default; a
+  dataset package's `.lldsf` zips to `.llds` the same way.
 - **`.llf`** is the folder form of a package.
 - **`FigureContext`**: the page, typography, preview dpi (150,
   `DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI`) and draft watermark (on) a figure

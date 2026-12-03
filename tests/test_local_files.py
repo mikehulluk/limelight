@@ -410,11 +410,26 @@ def test_ll_bundle_leaves_remote_files_remote(tmp_path: Path) -> None:
     assert not (bundled / far["path"]).exists()
 
 
-def test_ll_bundle_only_bundles_a_local_folder(tmp_path: Path) -> None:
+def test_ll_bundle_zips_a_plain_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _h5(tmp_path / "rec.h5")
     plain = _project(hdf5_path="rec.h5").write_folder(tmp_path / "r.llf")
+    assert cli.main(["bundle", str(plain)]) == 0
+    archive = tmp_path / "r.limelight"
+    with open_limelight(archive) as package:
+        source = _source(package.manifest_json())
+        assert hdf_file_path(package, source).read_bytes() == (tmp_path / "rec.h5").read_bytes()
+    capsys.readouterr()
+    assert cli.main(["verify", str(archive)]) == 0
+
+
+def test_ll_bundle_only_bundles_a_folder_and_not_onto_itself(tmp_path: Path) -> None:
+    _h5(tmp_path / "rec.h5")
+    plain = _project(hdf5_path="rec.h5").write_folder(tmp_path / "r.llf")
+    archive = bundle(plain)
     with pytest.raises(LimelightError, match="only a"):
-        bundle(plain)
+        bundle(archive, tmp_path / "again.llf")
+    with pytest.raises(LimelightError, match="onto itself"):
+        bundle(plain, plain, overwrite=True)
 
 
 def test_write_archive_bundles_local_files(tmp_path: Path) -> None:
