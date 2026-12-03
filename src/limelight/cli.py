@@ -17,6 +17,7 @@ if __package__ in {None, ""}:
     from limelight.hdf_sources import verify_hdf_sources
     from limelight.typography import verify_fonts
     from limelight.story_syntax import verify_code_tokens
+    from limelight.story_markdown import unknown_story_figure_views
     from limelight.semantic import validate_manifest_semantics
     from limelight.settings import load_settings
 else:
@@ -27,6 +28,7 @@ else:
     from .hdf_sources import verify_hdf_sources
     from .typography import verify_fonts
     from .story_syntax import verify_code_tokens
+    from .story_markdown import unknown_story_figure_views
     from .semantic import validate_manifest_semantics
     from .settings import load_settings
     from .signing import verify_manifest_signatures
@@ -389,6 +391,7 @@ def _run_verify(paths: Sequence[str], *, allow_download: Callable[[Any], bool] |
                 unchecked = verify_hdf_sources(package, manifest, allow_download=allow_download)
                 verify_fonts(package, manifest)
                 verify_code_tokens(package, manifest)
+                _verify_story_figure_views(package, manifest)
                 signature_checks = verify_manifest_signatures(package, manifest)
             for line in unchecked:
                 print(f"UNCHECKED {line}")
@@ -401,6 +404,19 @@ def _run_verify(paths: Sequence[str], *, allow_download: Callable[[Any], bool] |
             print(f"INVALID {raw_path}: {error}")
             failed = True
     return 1 if failed else 0
+
+
+def _verify_story_figure_views(package: Any, manifest: dict[str, Any]) -> None:
+    """Every `@figure(...)` in the story names a figure view the package has."""
+
+    story_path = manifest["story"]["documentPath"]
+    problem = unknown_story_figure_views(
+        package.read_text(story_path),
+        [view["id"] for view in manifest["figureViews"]],
+        [figure["id"] for figure in manifest["figures"]],
+    )
+    if problem is not None:
+        raise LimelightError(f"Story document {story_path!r}: {problem}")
 
 
 def _signature_check_lines(checks: Sequence[Any]) -> list[str]:

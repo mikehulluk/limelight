@@ -24,7 +24,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterable, Iterator
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -160,6 +160,41 @@ def story_image_references(markdown: str) -> list[StoryImageReference]:
             )
         )
     return references
+
+
+def story_figure_view_ids(markdown: str) -> list[str]:
+    """The figure views a story places, `@figure(view-id)`, in story order."""
+
+    return [
+        match.group(1).strip()
+        for match in map(FIGURE_DIRECTIVE_PATTERN.match, markdown.splitlines())
+        if match is not None
+    ]
+
+
+def unknown_story_figure_views(
+    markdown: str, view_ids: Iterable[str], figure_ids: Iterable[str] = ()
+) -> str | None:
+    """Why a story's `@figure(...)` lines name no view, or None if each does.
+
+    `@figure(...)` names a figure view, not a figure; naming a figure is the
+    easy mistake, so the message says when that is what happened.
+    """
+
+    known = set(view_ids)
+    figures = set(figure_ids)
+    unknown = list(dict.fromkeys(view_id for view_id in story_figure_view_ids(markdown) if view_id not in known))
+    if not unknown:
+        return None
+    named = ", ".join(repr(view_id) for view_id in unknown)
+    message = f"the story places @figure({unknown[0]}){' and others' if len(unknown) > 1 else ''}, but there is no figure view {named}"
+    mistaken = [view_id for view_id in unknown if view_id in figures]
+    if mistaken:
+        message += (
+            f"; {', '.join(repr(view_id) for view_id in mistaken)} "
+            f"{'is a figure' if len(mistaken) == 1 else 'are figures'}, and @figure(...) names a view of one"
+        )
+    return message
 
 
 @dataclass(frozen=True)

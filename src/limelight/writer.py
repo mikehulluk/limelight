@@ -63,6 +63,7 @@ from .story_markdown import (
     resolve_cross_references,
     rewrite_image_destinations,
     story_image_references,
+    unknown_story_figure_views,
     unparsed_attribute_text,
 )
 
@@ -4094,6 +4095,7 @@ class LimelightProject:
         a `.llf.local` folder may. (`_bundle_local` is write_archive's: copy
         local files in instead.)"""
         package_root = Path(path)
+        self._check_story_figure_views()
         local_sources = [dataset for dataset in self.hdf_datasets if dataset.local_path is not None]
         if local_sources and not _bundle_local and not package_root.name.endswith(LOCAL_FOLDER_SUFFIX):
             named = ", ".join(repr(dataset.id) for dataset in local_sources)
@@ -4179,6 +4181,18 @@ class LimelightProject:
                 {item.relative_to(folder).as_posix(): item for item in folder.rglob("*") if item.is_file()},
             )
         return archive_path
+
+    def _check_story_figure_views(self) -> None:
+        """Refuse a story that places a figure view the project does not have."""
+
+        authored, story_figure_views = self.render_story_markdown()
+        problem = unknown_story_figure_views(
+            authored,
+            [view.id for view in [*self.figure_views, *story_figure_views] if view.id is not None],
+            [figure.id for figure in self.figure_specs],
+        )
+        if problem is not None:
+            raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(id=..., ref=...)")
 
     @staticmethod
     def _copy_schema(package_root: Path, schema_dir: str | Path | None = None) -> None:

@@ -39,7 +39,13 @@ from .semantic import (
     optional_field,
     validate_manifest_semantics,
 )
-from .story_markdown import CAPTION_LABEL_CLASS, figure_caption_markup, numbered_story_items, story_image_references
+from .story_markdown import (
+    CAPTION_LABEL_CLASS,
+    figure_caption_markup,
+    numbered_story_items,
+    story_image_references,
+    unknown_story_figure_views,
+)
 from .remote_files import RemoteFile, RemoteFileNotDownloaded, download, remote_file_of
 from .settings import load_settings
 from .story_syntax import CodeToken, parse_code_tokens
@@ -772,9 +778,9 @@ class LimelightRuntime:
             for block in self.story_blocks
             if _is_story_figure_block(block)
         ]
-        for figure_view_id in self.story_figure_view_ids:
-            if figure_view_id not in self.figure_views:
-                raise LimelightError(f"Story document {self.story_path!r} references unknown FigureView {figure_view_id!r}")
+        problem = unknown_story_figure_views(self.story_markdown, self.figure_views, self.figure_specs)
+        if problem is not None:
+            raise LimelightError(f"Story document {self.story_path!r}: {problem}")
 
         # Every "Figure N." and "Table N." is worked out here, from the story,
         # in the order a reader meets each view and image; the manifest stores

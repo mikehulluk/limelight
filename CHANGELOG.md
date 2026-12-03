@@ -127,6 +127,11 @@ versions may break things.
 
 ### Fixed
 
+- A story whose `@figure(...)` names no figure view - often a figure's id
+  where a view's belongs - is refused when the report is written
+  (`write_folder`, `write_archive`) and by `LL verify`, not first by `LL pdf`
+  or the app. The message says when the name is a figure's. The check runs
+  before anything is written, so the previous report is left in place.
 - A discrete control parameter without a default, or a number or time
   parameter without a minimum or maximum, no longer fails `verify` and the
   app with a `KeyError`: the manifest leaves an empty optional out, and
