@@ -1,7 +1,7 @@
 # Build every example, a step at a time, into one folder:
 #
-#     uv run scons -j8                               # every example's bundle and proof PDF
-#     uv run scons -j8 example01-lotka-volterra      # one example
+#     uv run scons                                   # every example's bundle and proof PDF, a step per core
+#     uv run scons example01-lotka-volterra          # one example (-j1 for one step at a time)
 #     uv run scons -c                                # remove what was built
 #
 # Each example is a folder under examples/ with an SConscript listing its
@@ -26,6 +26,8 @@ env = Environment(ENV=dict(os.environ), PYTHON=sys.executable)
 env["RUN"] = "$( $PYTHON $)"
 # A file is hashed again only when its time changes: example 30's source is 400 MB.
 env.Decider("content-timestamp")
+# A step per core unless -j says otherwise: the steps are separate processes.
+SetOption("num_jobs", os.cpu_count() or 1)
 
 OUT = Dir("#_build/examples")
 LIBRARY = [
