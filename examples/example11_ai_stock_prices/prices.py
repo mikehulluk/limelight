@@ -7,15 +7,13 @@ import json
 from dataclasses import dataclass
 from datetime import date
 
-from limelight import AxisDataType, Index, SourceProvenance, array, csv_source
+from limelight import Index, SourceProvenance, array, csv_source
 
 PRICES_CSV = "raw/ai_stock_prices.csv"
 SOURCE_JSON = "raw/source.json"
 
 CHIPS = ["NVDA", "AMD", "AVGO", "TSM"]
 PLATFORMS = ["MSFT", "GOOGL", "AMZN", "META"]
-# Every price figure shares the trading-day axis.
-DATE_AXIS = AxisDataType.time_series(label="Date", calendar="CalendarDay", share_group="trading-days")
 
 
 @dataclass(frozen=True)

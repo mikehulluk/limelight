@@ -1,7 +1,7 @@
 """Assemble the performance test from its dataset packages, its figure packages and its story.
 
-Each of the thirty figures arrives compiled from its own build step; the
-Scenario dropdown they all share is declared here.
+Each of the thirty figures arrives compiled from its own build step, with
+the Scenario dropdown they all share.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from pathlib import Path
 
 from common import dataset_package, figure_package, report_output, run_here
 import perf
-from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, add_parameters, dataset_id
+from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, dataset_id
 
 from limelight import LimelightProject, PageGeometry
 
@@ -107,7 +107,6 @@ def main() -> None:
         page=PageGeometry.paged(margin_lr_mm=5.0),
         document_version="0.1",
     )
-    add_parameters(project)
     figure_ids = []
     for figure_number in range(1, FIGURE_COUNT + 1):
         project.add_dataset_package(dataset_package(dataset_id(figure_number)))

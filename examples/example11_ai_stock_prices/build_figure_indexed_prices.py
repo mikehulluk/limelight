@@ -3,32 +3,28 @@
 from __future__ import annotations
 
 from common import dataset_package, figure_package, run_here
-from prices import CHIPS, DATE_AXIS, PLATFORMS
+from prices import CHIPS, PLATFORMS
 
-from limelight import AxisDataType, LimelightProject, LineArtist, Panel, read_dataset_package
+from limelight import mpl_subplots, read_dataset_package
 
 
 def main() -> None:
     run_here()
     package = read_dataset_package(dataset_package("indexed-prices"))
     columns = package.dataset.arrays
-    project = LimelightProject(title="figure", authors=["Limelight examples"])
-    project.add_dataset_package(package.path)
-    project.add_figure(
+    fig, ax = mpl_subplots(share_x="trading-days", figsize=(8, 4.5))
+    for ticker in CHIPS + PLATFORMS:
+        ax.plot(package["date"], package[ticker], label=columns[ticker].label)
+    ax.set_yscale("log")
+    ax.set_ylabel("First day = 100")
+    ax.set_xlabel("Date")
+    ax.legend()
+    fig.configure(
         id="indexed-prices",
         title="Growth since the first day",
         caption="Each close divided by the company's first close, times 100, on a log scale.",
-        panels=[
-            Panel(
-                lines=[LineArtist(ticker, label=columns[ticker].label) for ticker in CHIPS + PLATFORMS],
-                data="indexed-prices",
-                x="calendar-day",
-                x_axis=DATE_AXIS,
-                y_axis=AxisDataType.continuous(label="First day = 100", scale="Log"),
-            )
-        ],
     )
-    print(project.write_figure_package("indexed-prices", figure_package("indexed-prices"), overwrite=True))
+    print(fig.write_pfig(figure_package("indexed-prices"), overwrite=True))
 
 
 if __name__ == "__main__":

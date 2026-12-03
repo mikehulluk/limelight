@@ -1772,6 +1772,18 @@ class TextOption:
 @dataclass(frozen=True)
 class ControlParameterDataType:
     expression: str
+    # What the expression says, kept to be read back: the default as given,
+    # and a discrete parameter's option values (whose first is the default
+    # when none is given).
+    default: Any = None
+    options: tuple[str, ...] = ()
+
+    @property
+    def effective_default(self) -> Any:
+        """The value the parameter starts at: its default, else a discrete one's first option."""
+        if self.default is not None:
+            return self.default
+        return self.options[0] if self.options else None
 
     @classmethod
     def discrete(
@@ -1795,7 +1807,11 @@ class ControlParameterDataType:
                 ("default", _optional_text(default)),
             ]
         )
-        return cls(_constructor("Limelight.ControlParameterDataType.discrete", payload))
+        return cls(
+            _constructor("Limelight.ControlParameterDataType.discrete", payload),
+            default=default,
+            options=tuple(option.value for option in normalized_options),
+        )
 
     @classmethod
     def integer(
@@ -1813,7 +1829,7 @@ class ControlParameterDataType:
                 ("integerMax", _optional_integer(max)),
             ]
         )
-        return cls(_constructor("Limelight.ControlParameterDataType.integer", payload))
+        return cls(_constructor("Limelight.ControlParameterDataType.integer", payload), default=default)
 
     @classmethod
     def float(
@@ -1831,7 +1847,7 @@ class ControlParameterDataType:
                 ("floatMax", _optional_double(max)),
             ]
         )
-        return cls(_constructor("Limelight.ControlParameterDataType.float", payload))
+        return cls(_constructor("Limelight.ControlParameterDataType.float", payload), default=default)
 
     @classmethod
     def time(
@@ -1848,7 +1864,7 @@ class ControlParameterDataType:
                 ("timeMax", _optional_text(max)),
             ]
         )
-        return cls(_constructor("Limelight.ControlParameterDataType.time", payload))
+        return cls(_constructor("Limelight.ControlParameterDataType.time", payload), default=default)
 
     def render(self) -> str:
         return self.expression
@@ -1874,6 +1890,43 @@ class ControlParameter:
     label: str
     data_type: ControlParameterDataType
 
+    @classmethod
+    def discrete(
+        cls, *, id: str, label: str, options: Sequence["TextOption | tuple[str, str]"], default: str | None = None
+    ) -> "ControlParameter":
+        """A dropdown's parameter, made without a project: declare it once, in a
+        module the figure scripts and the report both import."""
+        return cls(id=id, label=label, data_type=ControlParameterDataType.discrete(options=options, default=default))
+
+    @classmethod
+    def integer(
+        cls, *, id: str, label: str, default: int | None = None, min: int | None = None, max: int | None = None
+    ) -> "ControlParameter":
+        return cls(id=id, label=label, data_type=ControlParameterDataType.integer(default=default, min=min, max=max))
+
+    @classmethod
+    def float(
+        cls, *, id: str, label: str, default: float | None = None, min: float | None = None, max: float | None = None
+    ) -> "ControlParameter":
+        return cls(id=id, label=label, data_type=ControlParameterDataType.float(default=default, min=min, max=max))
+
+    @classmethod
+    def time(
+        cls, *, id: str, label: str, default: str | None = None, min: str | None = None, max: str | None = None
+    ) -> "ControlParameter":
+        return cls(id=id, label=label, data_type=ControlParameterDataType.time(default=default, min=min, max=max))
+
+    def when(self, value: str) -> "TextControlParameterMatch":
+        """The match `visible_when=` takes: shown while this parameter is `value`.
+
+        The match keeps the parameter, so a captured figure that uses it knows
+        the parameter - its default, for the preview - and its package carries it.
+        """
+        options = self.data_type.options
+        if options and value not in options:
+            raise ValueError(f"{value!r} is not an option of control parameter {self.id!r}: {', '.join(options)}")
+        return TextControlParameterMatch(control_parameter=self.id, value=value, parameter=self)
+
     def render(self) -> str:
         return _record(
             [
@@ -1888,6 +1941,10 @@ class ControlParameter:
 class TextControlParameterMatch:
     control_parameter: str
     value: str
+    # The parameter itself, when the match came from `ControlParameter.when`:
+    # not part of the manifest, nor of a package's spec (packages carry their
+    # control parameters separately).
+    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False, metadata={"package": False})
 
     def render(self) -> str:
         return _record([("controlParameter", _quote(self.control_parameter)), ("value", _quote(self.value))])
@@ -3111,14 +3168,34 @@ class LimelightProject:
 
     def add_control_parameter(
         self,
+        parameter: ControlParameter | None = None,
         *,
-        id: str,
-        label: str,
-        data_type: ControlParameterDataType,
+        id: str | None = None,
+        label: str | None = None,
+        data_type: ControlParameterDataType | None = None,
     ) -> ControlParameter:
-        control_parameter = ControlParameter(id=id, label=label, data_type=data_type)
-        self.control_parameters.append(control_parameter)
-        return control_parameter
+        """Add a control parameter: `parameter`, one made with `ControlParameter.discrete(...)`
+        and the like, or one described by `id`, `label` and `data_type`.
+
+        The same parameter added twice - by the report and by a figure package
+        that carries it - is added once; a different one under a taken id is refused.
+        """
+        if parameter is None:
+            if id is None or label is None or data_type is None:
+                raise TypeError("add_control_parameter needs a ControlParameter, or id=, label= and data_type=")
+            parameter = ControlParameter(id=id, label=label, data_type=data_type)
+        elif id is not None or label is not None or data_type is not None:
+            raise TypeError("add_control_parameter takes a ControlParameter or id=/label=/data_type=, not both")
+        existing = next((item for item in self.control_parameters if item.id == parameter.id), None)
+        if existing is not None:
+            if existing != parameter:
+                raise ValueError(
+                    f"this project already has a different control parameter {parameter.id!r} "
+                    f"({existing.label!r}); declare it once and import it where it is used"
+                )
+            return existing
+        self.control_parameters.append(parameter)
+        return parameter
 
     def add_discrete_control_parameter(
         self,
@@ -3569,8 +3646,8 @@ class LimelightProject:
         package holds the figure, the `views` given (`figure_view_builder(
         figure_id, id=...)`), and the datasets the figure draws from - except
         those from dataset packages, which it refers to, so the report must
-        add those dataset packages. Control parameters the figure uses stay
-        the report's to declare. The preview is drawn as `LL pdf` draws the
+        add those dataset packages, and the control parameters the figure
+        uses, which the report adds with it. The preview is drawn as `LL pdf` draws the
         figure, in `context` (by default this project's page and typography),
         so it needs the `gui` extra.
         """

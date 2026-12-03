@@ -347,14 +347,16 @@ doing what `add_mpl_figure` does today (capture → `FigureSpec` + dataset
 columns) but writing the result to a standalone package instead of
 registering it into a project's in-memory lists.
 
-A figure written with the builders - one whose lines a control shows and
-hides, a calendar axis, a table, a figure that has no matplotlib equivalent
-- is packaged from the figure script's own project instead:
+A figure written with the builders - a table, a figure that has no
+matplotlib equivalent - is packaged from the figure script's own project
+instead:
 `project.write_figure_package(figure_id, path, *, views=(), context=None)`.
 It holds the figure, the views given and the datasets the figure draws
 from, except those from dataset packages, which it refers to. Its preview
 is drawn as `LL pdf` draws the figure (a table as a matplotlib table), so it
-needs the `gui` extra. Control parameters stay the report's to declare. A
+needs the `gui` extra. Either way, the package carries the control
+parameters its figure uses (in a `visible_when=` match, or set by its
+form's dropdowns and sliders), and the report adds them with the figure. A
 map whose GeoJSON layer names a file in the package cannot be packaged yet:
 no manifest lists that file, so there is nothing to carry it in.
 

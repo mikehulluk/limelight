@@ -59,17 +59,38 @@ versions may break things.
   its id, index, columns and data only. `LL bundle` bundles a
   `.lldsf.local`. See `doc/design/dataset-packages.md`.
 - **`project.write_figure_package(figure_id, path, views=...)`** packages a
-  figure written with the builders - control-driven lines, calendar axes,
-  tables - from a figure script's own project, as `write_pfig` packages a
-  captured one; the report adds it with `add_figure_package`. Datasets from
+  figure written with the builders - a table, a map - from a figure
+  script's own project, as `write_pfig` packages a captured one; the report adds it with `add_figure_package`. Datasets from
   dataset packages are referred to, the rest carried. Its preview is drawn
   as `LL pdf` draws the figure, so it needs the `gui` extra. A map with a
   GeoJSON layer cannot be packaged yet.
+- **Captured lines a control shows and hides.** `ax.plot(...,
+  visible_when=parameter.when(value))`, and the same on `scatter`, `stem`
+  and `series`. A parameter is made without a project -
+  `ControlParameter.discrete(...)`, `.integer`, `.float`, `.time` - so the
+  figure scripts and the report import one declaration. The preview draws
+  what the figure first shows, the rest hidden and out of the legend.
+- **Figure packages carry their control parameters**: those the figure's
+  `visible_when=` matches name, those its forms' dropdowns and sliders set
+  (`fig.configure(control_parameters=[...])` for one no match names), and,
+  for a builder figure, those of its project it uses. `add_figure_package`
+  adds them; `add_control_parameter` takes a `ControlParameter`, adds the
+  same one once, and refuses a different one under a taken id.
+- **Captured calendar axes.** Whole days on x - `datetime.date`s,
+  `datetime64[D]`, a dataset package's `date` column - make a `CalendarDay`
+  axis; whole months (`datetime64[M]`) a `monthOrdinal1970` one; instants
+  stay UTC. A line drawn from a dataset package against an x the script
+  made captures only the x.
 - **`examples/example40_incremental/`**: a report built one figure at a
   time - the data parsed once, a step per figure writing a figure package,
   the report written as its bundle and proofed with `LL pdf`.
 
 ### Changed
+
+- **Examples 02, 10, 11 and 90 capture their figures** with matplotlib
+  instead of the builders, and every figure is its own build step: example
+  02's dropdown figures moved out of its report step, and the Scenario and
+  Filter parameters are declared once, carried by the figure packages.
 
 - **CSV doubles are written exactly.** A CSV dataset's doubles were written
   with 12 significant digits, so a large counter or a long timestamp lost
@@ -105,6 +126,15 @@ versions may break things.
   entries, fixed times), and makes its folder if it is missing.
 
 ### Fixed
+
+- A discrete control parameter without a default, or a number or time
+  parameter without a minimum or maximum, no longer fails `verify` and the
+  app with a `KeyError`: the manifest leaves an empty optional out, and
+  they read it as absent.
+- A captured plot of a dataset package's `date` column is drawn at its
+  dates, on a calendar-day axis; it was drawn near the year 3990, its day
+  ordinals read as UTC date numbers.
+- UTC limits and windows on a monthly calendar axis land on their months.
 
 - **A view's x window on stacked, linked panels.** `fig.view().xlim(...)`
   (which aims at the top panel) was ignored when panels share an x-axis:

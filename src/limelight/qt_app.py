@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import calendar
 import html
 import io
 import json
@@ -6363,6 +6364,11 @@ def _time_limit_coordinate(value: Any, axis_binding: dict[str, Any]) -> float | 
         return None
     if _axis_calendar(axis_binding) == "CalendarDay":
         return float(parsed.date().toordinal())
+    if _axis_calendar(axis_binding) == "monthOrdinal1970":
+        # Months since January 1970, with the day as a fraction of its month.
+        days_in_month = calendar.monthrange(parsed.year, parsed.month)[1]
+        fraction = (parsed.day - 1 + (parsed.hour * 3600 + parsed.minute * 60 + parsed.second) / 86400) / days_in_month
+        return float((parsed.year - 1970) * 12 + parsed.month - 1) + fraction
     return float(mdates.date2num(parsed))
 
 

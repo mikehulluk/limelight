@@ -107,11 +107,11 @@ def control_parameter_data_type_payload(control_parameter: dict[str, Any]) -> di
 
 def control_parameter_default_min_max(data_type: dict[str, Any], kind: str) -> tuple[Any, Any, Any]:
     if kind == "integer":
-        return data_type["integerDefault"], data_type["integerMin"], data_type["integerMax"]
+        return data_type.get("integerDefault"), data_type.get("integerMin"), data_type.get("integerMax")
     if kind == "float":
-        return data_type["floatDefault"], data_type["floatMin"], data_type["floatMax"]
+        return data_type.get("floatDefault"), data_type.get("floatMin"), data_type.get("floatMax")
     if kind == "time":
-        return data_type["timeDefault"], data_type["timeMin"], data_type["timeMax"]
+        return data_type.get("timeDefault"), data_type.get("timeMin"), data_type.get("timeMax")
     raise TypeError(f"ControlParameter kind {kind!r} does not have min/max fields")
 
 
@@ -278,7 +278,7 @@ class _SemanticValidator:
             if value in values:
                 raise LimelightError(f"Discrete control parameter {control_parameter['id']!r} repeats option value {value!r}")
             values.add(value)
-        default = data_type["default"]
+        default = data_type.get("default")
         if default is not None and default not in values:
             raise LimelightError(f"Discrete control parameter {control_parameter['id']!r} default {default!r} is not an option")
 

@@ -131,6 +131,46 @@ large series get forced down the small `CapturingDataset`/CSV path (or vice
 versa) - besides the runtime cost, it's what lets a figure's data live in
 its own file that a `.pfigf.local` can simply point at instead of copying.
 
+## Lines a control shows and hides
+
+A dropdown that switches what a figure shows is a control parameter, and
+lines that answer to it take `visible_when=`. Declare the parameter once, in
+a module the figure scripts and the report both import, without a project:
+
+```python
+# signals.py
+FILTER = ControlParameter.discrete(id="filter-design", label="Filter", options=[...], default="butterworth-8hz")
+FILTER_FORM = FormSpec(controls=[DropdownCtrlSpec(id="filter-design-control", control_parameter=FILTER.id)])
+
+# build_figure_filtered_output.py
+for config in FILTERS:
+    ax.plot(time, signal[f"output-{config.id}"], label=config.label, visible_when=FILTER.when(config.id))
+fig.configure(id="filtered-output", title="...", forms=[FILTER_FORM])
+```
+
+`plot`, `scatter`, `stem` and `series` take it. The preview draws what the
+figure first shows: a call whose value is not the parameter's starting one
+draws hidden and out of the legend. The figure package carries the
+parameters its figure uses, and `add_figure_package` adds them to the
+report, so the report does not declare them again; it refuses a different
+parameter under the same id. A parameter only a form's control sets - a
+slider no `visible_when=` names - goes in `fig.configure(control_parameters=[...])`.
+
+## Dates on x
+
+What the dates resolve to picks the axis:
+
+| Plotted on x | Axis |
+|---|---|
+| `datetime.date`s, `datetime64[D]`, a dataset package's `date` column | calendar days (`CalendarDay`) |
+| `datetime64[M]` - e.g. `package["date"].astype("datetime64[M]")` | months (`monthOrdinal1970`) |
+| `datetime`s, `datetime64[s]` ... `[ns]` | UTC instants |
+
+One panel's x holds one kind; convert the others (`.astype("datetime64[D]")`).
+A line drawn from a package against an x the script made - months from the
+package's dates - still refers to the package for its y: only the x is
+captured. `set_xlim`, `axvline` and `axvspan` take dates on any of the three.
+
 ## Determinism
 
 Same inputs, byte-identical spec and data, every time. Concretely:

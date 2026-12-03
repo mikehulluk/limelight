@@ -1,8 +1,9 @@
 """The signal, its filters and how the story labels code: what the data and report steps share.
 
 The filters are defined once, here: the data step computes their outputs and
-responses from them, and the report step names them in its dropdown and
-draws the lines the dropdown shows and hides.
+responses from them, and the figure steps draw a line for each, shown while
+the filter dropdown is on it. The dropdown's parameter, and the slider's,
+are declared here too: the figure packages carry them into the report.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import numpy as np
 
 import common  # noqa: F401 - puts Limelight on the path
 
-from limelight import LineArtist, SyntaxStyle, TextControlParameterMatch
+from limelight import ControlParameter, DropdownCtrlSpec, FormSpec, SyntaxStyle
 
 SAMPLE_RATE_HZ = 400.0
 DURATION_S = 3.0
@@ -39,6 +40,21 @@ FILTERS = [
     FilterConfig("bessel-20hz", "Bessel, 2nd order, 20 Hz cutoff", "bessel", 20.0),
     FilterConfig("critically-damped-20hz", "Critically damped, 2nd order, 20 Hz cutoff", "critical", 20.0),
 ]
+
+
+# The dropdown that picks the filter, shared by the filtered output and the
+# Bode plots.
+FILTER = ControlParameter.discrete(
+    id="filter-design",
+    label="Filter",
+    options=[(config.id, config.label) for config in FILTERS],
+    default=FILTERS[0].id,
+)
+FILTER_FORM = FormSpec(controls=[DropdownCtrlSpec(id="filter-design-control", control_parameter=FILTER.id, label="Filter")])
+# The slider on the signal-components figure.
+REFERENCE_LINE_ALPHA = ControlParameter.float(
+    id="reference-line-alpha", label="Reference line opacity", default=0.3, min=0.0, max=1.0
+)
 
 
 def lowpass_response(config: FilterConfig, frequencies_hz: np.ndarray) -> np.ndarray:
@@ -165,35 +181,3 @@ def build_bode() -> dict[str, np.ndarray]:
         columns[f"magnitude-db-{config.id}"] = 20.0 * np.log10(magnitude)
         columns[f"phase-deg-{config.id}"] = np.unwrap(np.angle(response)) * 180.0 / np.pi
     return columns
-
-
-def visible_for(config: FilterConfig) -> TextControlParameterMatch:
-    return TextControlParameterMatch(control_parameter="filter-design", value=config.id)
-
-
-def filtered_lines() -> list[LineArtist]:
-    lines = [
-        LineArtist("input-signal", label="Input signal", id="input-reference-line", alpha=0.3),
-    ]
-    for config in FILTERS:
-        lines.append(
-            LineArtist(
-                f"output-{config.id}",
-                label=config.label,
-                id=f"output-{config.id}-line",
-                visible_when=visible_for(config),
-            )
-        )
-    return lines
-
-
-def bode_lines(prefix: str, label_suffix: str) -> list[LineArtist]:
-    return [
-        LineArtist(
-            f"{prefix}-{config.id}",
-            label=f"{config.label} ({label_suffix})",
-            id=f"{prefix}-{config.id}-line",
-            visible_when=visible_for(config),
-        )
-        for config in FILTERS
-    ]

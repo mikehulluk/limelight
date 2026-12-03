@@ -1,9 +1,7 @@
 """Assemble the walkthrough from its dataset packages, its figure packages and its story.
 
-The two captured figures arrive compiled, each from its own build step. The
-two whose lines the filter dropdown shows and hides (`visible_when`) have no
-matplotlib equivalent, so they are written here with the builders, against
-the same dataset packages.
+Every figure arrives compiled, each from its own build step, with the
+control parameters its dropdown and slider set.
 """
 
 from __future__ import annotations
@@ -12,16 +10,12 @@ import inspect
 from pathlib import Path
 
 from common import DATASETS, dataset_package, figure_package, report_output, run_here
-from signals import COMPONENT_FREQUENCIES_HZ, FILTERS, SYNTAX, bode_lines, filtered_lines, lowpass_response, python_tokens
+from signals import COMPONENT_FREQUENCIES_HZ, SYNTAX, lowpass_response, python_tokens
 
 from limelight import (
-    AxisDataType,
-    DropdownCtrlSpec,
     FigureViewAction,
-    FormSpec,
     LimelightProject,
     PageGeometry,
-    Panel,
     Typography,
     axes_action_add_axis_window_decorator,
     figure_view_action,
@@ -45,75 +39,10 @@ def main() -> None:
     listing = inspect.getsource(lowpass_response)
     project.add_code_tokens("lowpass-response", python_tokens(listing))
 
-    project.add_discrete_control_parameter(
-        id="filter-design",
-        label="Filter",
-        options=[(config.id, config.label) for config in FILTERS],
-        default=FILTERS[0].id,
-    )
-    filter_dropdown = DropdownCtrlSpec(
-        id="filter-design-control",
-        control_parameter="filter-design",
-        label="Filter",
-    )
-
-    project.add_float_control_parameter(
-        id="reference-line-alpha",
-        label="Reference line opacity",
-        default=0.3,
-        min=0.0,
-        max=1.0,
-    )
-    # Its slider is the signal-components figure's own, in that figure's package.
-
     for dataset_id in DATASETS:
         project.add_dataset_package(dataset_package(dataset_id))
-
-    project.add_figure_package(figure_package("signal-components"))
-    project.add_line_figure(
-        id="filtered-output",
-        title="Selected low-pass output",
-        data="composite-signal",
-        x="time",
-        y=filtered_lines(),
-        caption="Use the dropdown to compare the selected filter output against the unfiltered signal.",
-        x_axis=AxisDataType.continuous(label="Time", unit="s", share_group="signal-time"),
-        y_axis=AxisDataType.continuous(label="Amplitude"),
-        controls=[filter_dropdown],
-    )
-    bode_frequency_axis = AxisDataType.continuous(
-        label="Frequency", unit="Hz", scale="Log", share_group="bode-frequency"
-    )
-    project.add_figure_package(figure_package("input-bode"))
-    project.add_figure(
-        id="bode-response",
-        title="Bode magnitude and phase response",
-        panels=[
-            # The magnitude panel carries the story, so it gets twice the
-            # height of the phase panel beneath it.
-            Panel(
-                lines=bode_lines("magnitude-db", "Magnitude"),
-                data="filter-bode",
-                x="frequency-hz",
-                x_axis=bode_frequency_axis,
-                y_axis=AxisDataType.continuous(label="Magnitude", unit="dB"),
-                height=2.0,
-            ),
-            Panel(
-                lines=bode_lines("phase-deg", "Phase"),
-                data="filter-bode",
-                x="frequency-hz",
-                x_axis=bode_frequency_axis,
-                y_axis=AxisDataType.continuous(label="Phase", unit="deg"),
-                height=1.0,
-            ),
-        ],
-        caption=(
-            "Magnitude and phase response of the selected low-pass filter, plotted against a "
-            "logarithmically-spaced frequency axis."
-        ),
-        forms=[FormSpec(controls=[filter_dropdown])],
-    )
+    for figure_id in ("signal-components", "filtered-output", "input-bode", "bode-response"):
+        project.add_figure_package(figure_package(figure_id))
 
     def component_frequency_markers(figure_id: str) -> list[FigureViewAction]:
         # The same marker down both panels of a Bode plot: the magnitude

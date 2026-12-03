@@ -15,7 +15,8 @@ than hold them (`.pfigf.local`). It holds:
   file the package holds with its SHA-256 and size, each local file it names
   with its path, SHA-256 and size, and `dataSha256Prefix8`, a digest of all
   of those, which changes whenever the figure's data does;
-- `spec.json`: the figure, the views that come with it, and the definitions
+- `spec.json`: the figure, the views that come with it, the control
+  parameters it uses (which the report adds with it), and the definitions
   of its datasets. Each object is written with the name of its class, and
   only the writer's own data classes are read back;
 - the data, at each dataset's `path`: the CSV as the writer encoded it, and
@@ -52,7 +53,18 @@ from typing import Any, Iterator, Sequence
 from . import package_io as _io
 from . import writer as _writer
 from .package_io import MANIFEST, SPEC, Container, PackageError
-from .writer import Dataset, FigureContext, FigureSpec, FigureView, FigureViewBuilder, HdfDataset
+from .writer import (
+    ControlParameter,
+    Dataset,
+    DropdownCtrlSpec,
+    FigureContext,
+    FigureSpec,
+    FigureView,
+    FigureViewBuilder,
+    HdfDataset,
+    SliderCtrlSpec,
+    TextControlParameterMatch,
+)
 
 FORMAT = "limelight-figure-package"
 FORMAT_VERSION = 1
@@ -102,6 +114,7 @@ class FigurePackage:
     hdf_datasets: list[HdfDataset]
     data_sha256_prefix8: str
     references: list[DatasetReference] = dataclasses.field(default_factory=list)
+    control_parameters: list[ControlParameter] = dataclasses.field(default_factory=list)
 
 
 # --- the spec's encoding ----------------------------------------------------
@@ -217,6 +230,7 @@ def write_figure_package(
         scratch.datasets,
         scratch.hdf_datasets,
         packages,
+        scratch.control_parameters,
         lambda: render_preview(figure.mpl_figure, figure_spec, context),
         overwrite=overwrite,
     )
@@ -250,6 +264,7 @@ def write_builder_figure_package(
         [dataset for dataset in project.datasets if dataset.id in used],
         [source for source in project.hdf_datasets if source.id in used],
         {key: value for key, value in project.dataset_packages.items() if key in used},
+        project.control_parameters,
         lambda: _render_builder_preview(project, figure_id, figure_spec, context),
         overwrite=overwrite,
     )
@@ -410,12 +425,15 @@ def _write_package(
     datasets: Sequence[Any],
     hdf_datasets: Sequence[Any],
     packages: dict[str, Any],
+    control_parameters: Sequence[ControlParameter],
     preview: Any,
     *,
     overwrite: bool,
 ) -> Path:
     """Pack the figure's own data (not what its dataset packages hold), write the manifest, spec and preview."""
     references = _references(figure_spec, packages)
+    used_parameters = used_control_parameter_ids(figure_spec)
+    carried_parameters = [parameter for parameter in control_parameters if parameter.id in used_parameters]
     own_datasets = [dataset for dataset in datasets if dataset.id not in packages]
     own_hdf = [source for source in hdf_datasets if source.id not in packages]
     local_sources = [source for source in own_hdf if source.local_path is not None]
@@ -438,6 +456,7 @@ def _write_package(
     spec = {
         "figure": encode(figure_spec),
         "views": encode(package_views),
+        "controlParameters": encode(carried_parameters),
         "datasets": encode(packed.datasets),
         "hdfDatasets": encode(packed.hdf_datasets),
     }
@@ -457,6 +476,28 @@ def _write_package(
 
     _io.replace_with(target, members, as_zip=kind == "zip", overwrite=overwrite)
     return target
+
+
+def used_control_parameter_ids(value: Any) -> set[str]:
+    """The ids of the control parameters `value` (a figure, or any part of one) names:
+    in a `visible_when=` match, or as the parameter a form's dropdown or slider sets."""
+    found: set[str] = set()
+
+    def walk(item: Any) -> None:
+        if isinstance(item, (TextControlParameterMatch, DropdownCtrlSpec, SliderCtrlSpec)):
+            found.add(item.control_parameter)
+        elif dataclasses.is_dataclass(item) and not isinstance(item, type):
+            for item_field in dataclasses.fields(item):
+                walk(getattr(item, item_field.name))
+        elif isinstance(item, (list, tuple)):
+            for element in item:
+                walk(element)
+        elif isinstance(item, dict):
+            for element in item.values():
+                walk(element)
+
+    walk(value)
+    return found
 
 
 def _references(figure_spec: FigureSpec, packages: dict[str, Any]) -> list[dict[str, Any]]:
@@ -635,6 +676,13 @@ def _read(package_path: Path, container: Container) -> FigurePackage:
         expect(item, HdfDataset, "an hdf dataset")
         for item in expect(_io.decode(spec.get("hdfDatasets", []), classes), list, "hdfDatasets")
     ]
+    control_parameters = [
+        expect(item, ControlParameter, "a control parameter")
+        for item in expect(_io.decode(spec.get("controlParameters", []), classes), list, "controlParameters")
+    ]
+    for parameter in control_parameters:
+        if not isinstance(parameter.id, str) or not isinstance(getattr(parameter.data_type, "expression", None), str):
+            raise FigurePackageError(f"{package_path}: control parameter {parameter.id!r} is not one")
     if manifest.get("figureId") != figure.id:
         raise FigurePackageError(f"{package_path}: the manifest and the spec name different figures")
     for view in views:
@@ -652,7 +700,7 @@ def _read(package_path: Path, container: Container) -> FigurePackage:
         reserved=_RESERVED,
     )
 
-    for text, what in _dhall_fragments(figure, views, loaded_datasets, loaded_hdf):
+    for text, what in _dhall_fragments(figure, views, control_parameters, loaded_datasets, loaded_hdf):
         _io.check_no_imports(text, f"{package_path}: {what}")
 
     return FigurePackage(
@@ -662,6 +710,7 @@ def _read(package_path: Path, container: Container) -> FigurePackage:
         datasets=loaded_datasets,
         hdf_datasets=loaded_hdf,
         data_sha256_prefix8=manifest["dataSha256Prefix8"],
+        control_parameters=control_parameters,
         references=[
             DatasetReference(entry["datasetId"], entry["dataSha256"], tuple(entry["columns"])) for entry in references
         ],
@@ -689,13 +738,19 @@ def _reference_entries(manifest: dict[str, Any], package_path: Path) -> list[dic
 
 
 def _dhall_fragments(
-    figure: FigureSpec, views: list[FigureView], datasets: list[Dataset], hdf_datasets: list[HdfDataset]
+    figure: FigureSpec,
+    views: list[FigureView],
+    control_parameters: list[ControlParameter],
+    datasets: list[Dataset],
+    hdf_datasets: list[HdfDataset],
 ) -> Iterator[tuple[str, str]]:
     """Everything of the package that becomes Dhall in the project, as the project will render it."""
     try:
         yield figure.render(), f"figure {figure.id!r}"
         for view in views:
             yield view.render(), f"view {view.id!r}"
+        for parameter in control_parameters:
+            yield parameter.render(), f"control parameter {parameter.id!r}"
         yield from _io.dataset_fragments(datasets, hdf_datasets)
     except PackageError:
         raise
@@ -726,6 +781,17 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
     for dataset in [*package.datasets, *package.hdf_datasets]:
         if dataset.path in taken_paths:
             raise ValueError(f"{path}: this project already writes a file at {dataset.path!r}")
+    for parameter in package.control_parameters:
+        existing = next((item for item in project.control_parameters if item.id == parameter.id), None)
+        if existing is not None and existing != parameter:
+            raise ValueError(
+                f"{path}: the figure uses control parameter {parameter.id!r} ({parameter.label!r}), but this "
+                f"project has a different one under that id ({existing.label!r}); declare it once, in a module "
+                "the figure script and the report both import"
+            )
+
+    for parameter in package.control_parameters:
+        project.add_control_parameter(parameter)
 
     project.datasets.extend(package.datasets)
     project.hdf_datasets.extend(package.hdf_datasets)

@@ -4,17 +4,7 @@ from __future__ import annotations
 
 import math
 
-from limelight import (
-    AxisDataType,
-    DropdownCtrlSpec,
-    Index,
-    LineArtist,
-    LimelightProject,
-    ScatterArtist,
-    TextControlParameterMatch,
-    array,
-    csv_source,
-)
+from limelight import CapturingFigure, ControlParameter, DatasetPackage, DropdownCtrlSpec, FormSpec, Index, array, csv_source, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -26,6 +16,18 @@ SCENARIOS = [
     ("cycle", "Nested cycle"),
 ]
 CHAPTER_SIZE = 6
+
+# The Scenario dropdown every figure shares, declared once: each figure's
+# package carries it, and the report gets it from them.
+SCENARIO = ControlParameter.discrete(
+    id="perf-scenario",
+    label="Scenario",
+    options=SCENARIOS,
+    default=SCENARIOS[0][0],
+)
+SCENARIO_FORM = FormSpec(
+    controls=[DropdownCtrlSpec(id="perf-scenario-control", control_parameter=SCENARIO.id, label="Scenario")]
+)
 
 
 def deterministic_jitter(point_index: int, figure_index: int, scenario_index: int) -> float:
@@ -116,20 +118,6 @@ def build_series(figure_index: int) -> dict[str, list[float]]:
     return arrays
 
 
-def add_parameters(project: LimelightProject) -> DropdownCtrlSpec:
-    project.add_discrete_control_parameter(
-        id="perf-scenario",
-        label="Scenario",
-        options=[(scenario_id, label) for scenario_id, label in SCENARIOS],
-        default=SCENARIOS[0][0],
-    )
-    return DropdownCtrlSpec(
-        id="perf-scenario-control",
-        control_parameter="perf-scenario",
-        label="Scenario",
-    )
-
-
 def dataset_id(figure_number: int) -> str:
     return f"perf-series-{figure_number:02d}"
 
@@ -156,62 +144,29 @@ def source(figure_number: int):
     )
 
 
-def add_figure(project: LimelightProject, figure_number: int, scenario_control: DropdownCtrlSpec) -> str:
-    """Figure `figure_number`, drawn from its dataset, which `project` must already have."""
-    source_id = dataset_id(figure_number)
-    figure_id_ = figure_id(figure_number)
+def draw_figure(figure_number: int, package: DatasetPackage) -> CapturingFigure:
+    """Figure `figure_number`, captured from its dataset package: for each scenario
+    the raw values, their rolling mean and the values as dots, shown while the
+    Scenario dropdown is on that scenario."""
 
-    lines = []
-    scatters = []
+    fig, ax = mpl_subplots(share_x="performance-sample", figsize=(8, 4))
+    sample = package["sample"]
     for scenario_id, scenario_label in SCENARIOS:
-        match = TextControlParameterMatch(control_parameter="perf-scenario", value=scenario_id)
-        lines.append(
-            LineArtist(
-                f"value-{scenario_id}",
-                label=f"{scenario_label} raw",
-                id=f"{figure_id_}-{scenario_id}-raw",
-                alpha=0.55,
-                visible_when=match,
-            )
-        )
-        lines.append(
-            LineArtist(
-                f"rolling-{scenario_id}",
-                label=f"{scenario_label} rolling mean",
-                id=f"{figure_id_}-{scenario_id}-rolling",
-                alpha=0.95,
-                visible_when=match,
-            )
-        )
-        scatters.append(
-            ScatterArtist(
-                f"value-{scenario_id}",
-                label=f"{scenario_label} markers",
-                id=f"{figure_id_}-{scenario_id}-markers",
-                size_by="point-size",
-                visible_when=match,
-            )
-        )
-
-    project.add_line_figure(
-        id=figure_id_,
+        shown = SCENARIO.when(scenario_id)
+        values = package[f"value-{scenario_id}"]
+        ax.plot(sample, values, label=f"{scenario_label} raw", alpha=0.55, visible_when=shown)
+        ax.plot(sample, package[f"rolling-{scenario_id}"], label=f"{scenario_label} rolling mean", alpha=0.95, visible_when=shown)
+        ax.scatter(sample, values, s=package["point-size"], label=f"{scenario_label} markers", visible_when=shown)
+    ax.set_xlabel("Sample")
+    ax.set_ylabel(f"Signal {figure_number:02d} (a.u.)")
+    ax.legend()
+    fig.configure(
+        id=figure_id(figure_number),
         title=f"Performance figure {figure_number:02d}",
-        data=source_id,
-        x="sample",
-        y=lines,
-        scatter=scatters,
         caption=(
             f"Fake 10,000-point time-series for performance figure {figure_number:02d}. "
             "The shared Scenario control is intentionally reused by every figure."
         ),
-        x_axis=AxisDataType.continuous(
-            label="Sample",
-            share_group="performance-sample",
-        ),
-        y_axis=AxisDataType.continuous(
-            label=f"Signal {figure_number:02d}",
-            unit="a.u.",
-        ),
-        controls=[scenario_control],
+        forms=[SCENARIO_FORM],
     )
-    return figure_id_
+    return fig

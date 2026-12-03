@@ -96,6 +96,7 @@ from .writer import (
     ScatterArtist,
     StatusCode,
     StemArtist,
+    TextControlParameterMatch,
     TimeSeriesArtist,
     hdf_source,
 )
@@ -310,6 +311,41 @@ def _date_numbers(values: Any) -> np.ndarray | None:
     return None
 
 
+# What dates plotted on x make the axis: whole days a calendar-day axis,
+# whole months (numpy's datetime64[M]) a monthly one, instants a UTC one.
+_CALENDARS = {"day": "CalendarDay", "month": "monthOrdinal1970", "instant": None}
+_EPOCH_ORDINAL = _datetime.date(1970, 1, 1).toordinal()
+
+
+def _date_kind(values: Any) -> str | None:
+    """"day", "month" or "instant" for dates, by what they resolve; None for anything else."""
+
+    array = np.asarray(values)
+    if array.dtype.kind == "M":
+        unit = np.datetime_data(array.dtype)[0]
+        return "month" if unit in ("Y", "M") else "day" if unit in ("W", "D") else "instant"
+    if array.dtype.kind == "O" and array.size and isinstance(array.flat[0], (_datetime.date, np.datetime64)):
+        present = [value for value in array.flat if value is not None]
+        if all(isinstance(value, _datetime.date) and not isinstance(value, _datetime.datetime) for value in present):
+            return "day"
+        return "instant"
+    return None
+
+
+def _calendar_values(values: Any, kind: str) -> list[int | None]:
+    """Day or month dates as the numbers their calendar axis draws: proleptic
+    Gregorian day ordinals (date.toordinal), or months since January 1970."""
+
+    array = np.asarray(values)
+    if kind == "month":
+        months = array.astype("datetime64[M]")
+        return [None if np.isnat(value) else int(value.astype(np.int64)) for value in months]
+    if array.dtype.kind == "M":
+        days = array.astype("datetime64[D]")
+        return [None if np.isnat(value) else int(value.astype(np.int64)) + _EPOCH_ORDINAL for value in days]
+    return [None if value is None else value.toordinal() for value in array.flat]
+
+
 def _date_ns(values: Any) -> np.ndarray | None:
     """`values` as integer nanoseconds since 1970-01-01 UTC, or None if they
     are not dates: exact for numpy datetimes, to the microsecond or so for
@@ -418,6 +454,50 @@ def _recorded(mpl_name: str) -> Any:
     return wrap
 
 
+def _visible_when(method: Any) -> Any:
+    """Lets a drawing method take `visible_when=`: the artists the call
+    records are shown only while a control parameter has a value
+    (`parameter.when(value)`). The preview shows what the figure first
+    shows: a call whose match is not the parameter's starting value draws
+    hidden, and out of the legend."""
+
+    @functools.wraps(method)
+    def inner(self: "CapturingAxes", *args: Any, visible_when: Any = None, **kwargs: Any) -> Any:
+        if visible_when is None:
+            return method(self, *args, **kwargs)
+        if not isinstance(visible_when, TextControlParameterMatch):
+            raise TypeError(
+                f"visible_when= takes a match - parameter.when(value) for a ControlParameter - not {visible_when!r}"
+            )
+        counts = [len(artists) for artists in self._recorded_artists()]
+        children = {id(child) for child in self.mpl_axes.get_children()}
+        result = method(self, *args, **kwargs)
+        for before, artists in zip(counts, self._recorded_artists()):
+            for artist in artists[before:]:
+                artist.visible_when = visible_when
+        parameter = visible_when.parameter
+        if parameter is not None:
+            known = self.control_parameters.get(parameter.id)
+            if known is not None and known != parameter:
+                raise ValueError(f"two different control parameters are both called {parameter.id!r}")
+            self.control_parameters[parameter.id] = parameter
+            if visible_when.value != parameter.data_type.effective_default:
+                for child in self.mpl_axes.get_children():
+                    if id(child) not in children:
+                        _hide(child)
+        return result
+
+    return inner
+
+
+def _hide(artist: Any) -> None:
+    """Hides a preview artist, and keeps it out of the legend."""
+    artist.set_visible(False)
+    label = artist.get_label()
+    if label and not str(label).startswith("_"):
+        artist.set_label(f"_hidden {label}")
+
+
 class CapturingDataset:
     """The dataset backing one or more `CapturingFigure`s: one registry of
     `{column_name: values}`.
@@ -466,7 +546,7 @@ class CapturingDataset:
         self._indices: dict[int, np.ndarray] = {}
         # Dates captured as date numbers, by the identity of the array the
         # script passed; the original is kept so its id stays its own.
-        self._as_date_numbers: dict[int, tuple[Any, np.ndarray]] = {}
+        self._as_date_numbers: dict[int, tuple[Any, Any, str]] = {}
         # Dataset packages whose columns artists are bound to, by dataset id,
         # with the columns used: none of their data is captured here.
         self.packages: dict[str, Any] = {}
@@ -520,18 +600,21 @@ class CapturingDataset:
         self._by_identity[key] = column
         return column
 
-    def register_dates(self, values: Any, *, name: str | None = None) -> str | None:
-        """Registers `values` as date numbers, if they are dates (None if
-        not). The same array object always comes back as the same column."""
+    def register_dates(self, values: Any, *, name: str | None = None) -> tuple[str, str] | None:
+        """Registers `values`, if they are dates, as their axis draws them -
+        day ordinals, months since 1970, or date numbers (see `_date_kind`) -
+        and returns the column and the kind of date (None if not dates). The
+        same array object always comes back as the same column."""
 
         cached = self._as_date_numbers.get(id(values))
         if cached is not None:
-            return self.register(cached[1], name=name)
-        numbers = _date_numbers(values)
-        if numbers is None:
+            return self.register(cached[1], name=name), cached[2]
+        kind = _date_kind(values)
+        if kind is None:
             return None
-        self._as_date_numbers[id(values)] = (values, numbers)
-        return self.register(numbers, name=name)
+        numbers = _date_numbers(values) if kind == "instant" else _calendar_values(values, kind)
+        self._as_date_numbers[id(values)] = (values, numbers, kind)
+        return self.register(numbers, name=name), kind
 
     def series_key(self, name: str | None) -> str:
         key = name or f"series{next(self._series_counter)}"
@@ -647,6 +730,11 @@ class CapturingDataset:
                 return
 
 
+# A bound line's x_data while its x is a column this figure captured: which of
+# the figure's datasets that is, is known only when the figure is added.
+_CAPTURED_X = "\0captured-x"
+
+
 @dataclasses.dataclass
 class _Binding:
     """An artist's columns in dataset packages (CapturingAxes._bind)."""
@@ -718,8 +806,10 @@ class CapturingAxes:
         # `CapturingFigure.add_to` sets it from where matplotlib put it.
         self.frame: tuple[float, float, float, float] | None = None
         self._plotted: list[_Plotted] = []
-        # True once dates are drawn on x: the panel's x-axis is a time axis.
+        # True once dates are drawn on x: the panel's x-axis is a time axis,
+        # of the kind of the dates drawn (`_date_kind`; None until data is).
         self.x_time = False
+        self.x_date_kind: str | None = None
         # The categories strings drawn on an axis have made it a discrete one,
         # in matplotlib's first-appearance order; None while it is numeric.
         self.x_categories: list[str] | None = None
@@ -734,6 +824,12 @@ class CapturingAxes:
         # Large series drawn on this panel: each artist, with where its
         # source's id comes from (`CapturingDataset.source_id`).
         self._series: list[tuple[TimeSeriesArtist, tuple[str, str]]] = []
+        # The control parameters this panel's `visible_when=` matches name,
+        # by id: adding the figure adds them, and its package carries them.
+        self.control_parameters: dict[str, Any] = {}
+
+    def _recorded_artists(self) -> list[list[Any]]:
+        return [self.lines, self.scatters, self.stems, [artist for artist, _ in self._series]]
 
     @property
     def columns(self) -> dict[str, Any]:
@@ -788,7 +884,13 @@ class CapturingAxes:
                     return None
                 x_data = x_package.id
         elif x is not None:
-            return None
+            if kind != "line" or isinstance(x, _PreviewIndex):
+                return None
+            # An x the script made - such as a package's dates as months,
+            # dates.astype("datetime64[M]") - is captured, and only it: the
+            # line still draws its y from the package.
+            x_column = self._register_x(x, name=None)
+            x_data = _CAPTURED_X
         self.dataset.use_package_column(package, y_column)
         if x_found is not None:
             self.dataset.use_package_column(x_found[0], x_found[1])
@@ -797,7 +899,8 @@ class CapturingAxes:
             if column is not None:
                 self.dataset.use_package_column(package, column)
         if x_found is not None and x_found[0].dtype(x_found[1]) in ("date", "datetime"):
-            self.x_time = True
+            # A package's date column reads as day ordinals: a calendar-day axis.
+            self._note_x_dates("day" if x_found[0].dtype(x_found[1]) == "date" else "instant")
         suffix = {"line": "line", "scatter": "points", "stem": "stem"}[kind]
         return _Binding(
             data=package.id,
@@ -831,11 +934,23 @@ class CapturingAxes:
             setattr(self, f"{axis}_categories", list(dict.fromkeys([*current, *found])))
 
     def _register_x(self, values: Sequence[Any], *, name: str | None) -> str:
-        column = self.dataset.register_dates(values, name=name)
-        if column is not None:
-            self.x_time = True
+        registered = self.dataset.register_dates(values, name=name)
+        if registered is not None:
+            column, kind = registered
+            self._note_x_dates(kind)
             return column
         return self._register(values, name=name)
+
+    def _note_x_dates(self, kind: str) -> None:
+        """Dates of `kind` are drawn on x: one panel's x-axis is one kind of time axis."""
+        if self.x_date_kind is not None and self.x_date_kind != kind:
+            words = {"day": "whole days", "month": "whole months (datetime64[M])", "instant": "instants (datetimes)"}
+            raise ValueError(
+                f"this panel's x already holds {words[self.x_date_kind]}, so it cannot also draw {words[kind]}: "
+                "convert one to the other (e.g. dates.astype('datetime64[D]'))"
+            )
+        self.x_time = True
+        self.x_date_kind = kind
 
     def _x_number(self, value: Any) -> Any:
         """An x position as the axis holds it: a date becomes a date number
@@ -849,6 +964,7 @@ class CapturingAxes:
 
     # -- plot ---------------------------------------------------------------
 
+    @_visible_when
     @_recorded("plot")
     def plot(
         self,
@@ -922,7 +1038,9 @@ class CapturingAxes:
         # A dataset package's column is drawn from the package's own data,
         # never written out again as a large series.
         from_package = self.dataset.package_column(y) is not None
-        if not from_package and (large or (large is None and len(y) >= LARGE_SERIES_POINTS)):
+        # Days and months are drawn on a calendar axis, which a large series' time index is not.
+        calendar_dates = x is not None and _date_kind(x) in ("day", "month")
+        if not from_package and not calendar_dates and (large or (large is None and len(y) >= LARGE_SERIES_POINTS)):
             line = self._plot_large(
                 x, y, fmt, kwargs, name=name, explicit=bool(large), fill=fill_color is not None or fill_alpha is not None
             )
@@ -1031,6 +1149,7 @@ class CapturingAxes:
 
     # -- large series -------------------------------------------------------
 
+    @_visible_when
     def series(
         self,
         source: HdfDataset,
@@ -1242,6 +1361,7 @@ class CapturingAxes:
 
     # -- stem -----------------------------------------------------------------
 
+    @_visible_when
     @_recorded("stem")
     def stem(
         self,
@@ -1402,6 +1522,8 @@ class CapturingAxes:
         )
         if kwargs:
             fill.set(**kwargs)
+        if not target.mpl_line.get_visible():
+            _hide(fill)
         # Unset, matplotlib picked the colour; the interactive figure needs it said.
         captured_color = _capturable_color(color) if color is not None else None
         if captured_color is None:
@@ -1416,6 +1538,7 @@ class CapturingAxes:
 
     # -- scatter --------------------------------------------------------------
 
+    @_visible_when
     @_recorded("scatter")
     def scatter(
         self,
@@ -1802,6 +1925,8 @@ class CapturingAxes:
             )
 
         def bound(artist: Any) -> Any:
+            if getattr(artist, "x_data", None) == _CAPTURED_X:
+                return dataclasses.replace(artist, x_data=self.dataset.dataset_of(artist.x, data))
             if artist.data is not None:
                 return artist  # a dataset package's column
             artist_data = self.dataset.dataset_of(artist.array, data)
@@ -1831,7 +1956,9 @@ class CapturingAxes:
         if x_categories is not None:
             x_axis = AxisDataType.discrete(label=self.x_label, share_group=self.share_x, categories=x_categories)
         elif self.x_time:
-            x_axis = AxisDataType.time_series(label=self.x_label, share_group=self.share_x)
+            x_axis = AxisDataType.time_series(
+                label=self.x_label, calendar=_CALENDARS.get(self.x_date_kind or "instant"), share_group=self.share_x
+            )
         else:
             x_axis = AxisDataType.continuous(label=self.x_label, scale=self.x_scale, share_group=self.share_x)
         if y_categories is not None:
@@ -1890,6 +2017,7 @@ class CapturingFigure:
         # Forms of controls shown with the figure (`FormSpec`s): nothing
         # matplotlib draws, so they are given here rather than captured.
         self.forms: list[Any] = []
+        self.control_parameters: list[Any] = []
 
     def _follow_the_real_figure(self) -> None:
         """Takes what the matplotlib figure itself says - however its Axes
@@ -1966,11 +2094,20 @@ class CapturingFigure:
         dataset_id: str | None = None,
         provenance: Any | None = None,
         forms: Sequence[Any] | None = None,
+        control_parameters: Sequence[Any] | None = None,
     ) -> "CapturingFigure":
+        """Set what the figure is: its id, title, caption, size, dataset, provenance and forms.
+
+        `control_parameters` are those its forms set that no `visible_when=`
+        match names (a match brings its own): adding the figure adds them,
+        and its package carries them, so the report need not declare them.
+        """
         if id is not None:
             self.id = id
         if forms is not None:
             self.forms = list(forms)
+        if control_parameters is not None:
+            self.control_parameters = list(control_parameters)
         if title is not None:
             self.title = title
         if caption is not None:
@@ -2067,6 +2204,11 @@ class CapturingFigure:
         self._follow_the_real_figure()
         if self._needs_frames():
             self.place_panels()
+        for parameter in self.control_parameters:
+            project.add_control_parameter(parameter)
+        for panel in self.panels:
+            for parameter in panel.control_parameters.values():
+                project.add_control_parameter(parameter)
         figure_spec = project.add_mpl_figure(
             id=self.id,
             title=self.title,

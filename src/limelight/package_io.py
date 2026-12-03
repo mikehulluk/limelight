@@ -86,7 +86,11 @@ def encode(value: Any) -> Any:
     if dataclasses.is_dataclass(value) and allowed_classes().get(cls.__name__) is cls:
         return {
             "type": cls.__name__,
-            "fields": {item.name: encode(getattr(value, item.name)) for item in dataclasses.fields(value) if item.init},
+            "fields": {
+                item.name: encode(getattr(value, item.name))
+                for item in dataclasses.fields(value)
+                if item.init and item.metadata.get("package", True)
+            },
         }
     raise PackageError(f"cannot write a {cls.__name__} into a package")
 

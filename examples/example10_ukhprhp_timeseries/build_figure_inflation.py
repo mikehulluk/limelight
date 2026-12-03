@@ -4,30 +4,29 @@ from __future__ import annotations
 
 from common import dataset_package, figure_package, run_here
 
-from limelight import AxisDataType, LimelightProject, LineArtist
+from limelight import mpl_subplots, read_dataset_package
 
 
 def main() -> None:
     run_here()
-    project = LimelightProject(title="figure", authors=["Limelight examples"])
-    project.add_dataset_package(dataset_package("uk-house-price-rent-inflation"))
-    project.add_line_figure(
+    package = read_dataset_package(dataset_package("uk-house-price-rent-inflation"))
+    # The month-start dates as months: a monthly calendar axis.
+    months = package["date"].astype("datetime64[M]")
+    fig, ax = mpl_subplots(share_x="calendar-month", figsize=(8, 4))
+    ax.plot(months, package["pipr"], label="PIPR")
+    ax.plot(months, package["uk-hpi"], label="UK HPI")
+    ax.set_xlabel("Month")
+    ax.set_ylabel("Annual inflation (%)")
+    ax.legend()
+    fig.configure(
         id="inflation-timeseries",
         title="Private rent and house price annual inflation",
-        data="uk-house-price-rent-inflation",
-        x="month-ordinal",
-        y=[
-            LineArtist("pipr", label="PIPR"),
-            LineArtist("uk-hpi", label="UK HPI"),
-        ],
         caption=(
             "Monthly annual inflation rates from the ONS Figure 1 CSV. The final UK HPI "
             "observation is blank in the source and is stored as null."
         ),
-        x_axis=AxisDataType.time_series(label="Month", calendar="monthOrdinal1970", share_group="calendar-month"),
-        y_axis=AxisDataType.continuous(label="Annual inflation", unit="%"),
     )
-    print(project.write_figure_package("inflation-timeseries", figure_package("inflation-timeseries"), overwrite=True))
+    print(fig.write_pfig(figure_package("inflation-timeseries"), overwrite=True))
 
 
 if __name__ == "__main__":

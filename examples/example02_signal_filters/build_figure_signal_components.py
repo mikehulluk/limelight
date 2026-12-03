@@ -1,12 +1,13 @@
 """Figure: the composite signal and its three sinusoidal components.
 
-Its slider sets the composite line's opacity through the report's control
-parameter `reference-line-alpha`, which the report declares.
+Its slider sets the control parameter `reference-line-alpha`, declared in
+signals.py; the figure package carries it into the report.
 """
 
 from __future__ import annotations
 
 from common import dataset_package, figure_package, run_here
+from signals import REFERENCE_LINE_ALPHA
 
 from limelight import FormSpec, SliderCtrlSpec, mpl_subplots, read_dataset_package
 
@@ -31,12 +32,13 @@ def main() -> None:
                 controls=[
                     SliderCtrlSpec(
                         id="reference-line-alpha-control",
-                        control_parameter="reference-line-alpha",
+                        control_parameter=REFERENCE_LINE_ALPHA.id,
                         label="Reference line opacity",
                     )
                 ]
             )
         ],
+        control_parameters=[REFERENCE_LINE_ALPHA],
     )
     print(fig.write_pfig(figure_package("signal-components"), overwrite=True))
 

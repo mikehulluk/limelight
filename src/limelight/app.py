@@ -845,7 +845,7 @@ class LimelightRuntime:
         data_type_payload = control_parameter_data_type_payload(control_parameter)
         if kind == "discrete":
             discrete = data_type_payload
-            default = discrete["default"]
+            default = discrete.get("default")
             if default is not None:
                 return default
             options = discrete["options"]
