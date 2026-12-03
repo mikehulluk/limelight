@@ -13,7 +13,7 @@ once.
 
 A Limelight project with several data-driven figures is built today as one
 step: a script loads its data, builds every `CapturingFigure`, and calls
-`project.write_folder(...)`, which re-encodes every figure's data into the
+`project.write(...)`, which re-encodes every figure's data into the
 package from scratch - even for figures whose underlying data and code
 haven't changed since the last build. Two things make this worse as a report
 grows:
@@ -26,7 +26,7 @@ grows:
 - **Rebuilding always re-copies data.** Even where there is a per-figure
   file already (a large series' backing HDF5), the common path for small
   datasets re-walks the in-memory arrays through `csv.writer` on every
-  `write_folder()` call. For a report with many figures over large sources,
+  `write()` call. For a report with many figures over large sources,
   repeating that on every build - including builds where most figures
   haven't changed - gets expensive.
 
@@ -79,7 +79,7 @@ form rather than meaning "folder" as it does today. `.llf` takes over the
 `DeprecationWarning` saying to use `.llf` (or `.llf.local`). Only the
 release after that does `.ll` mean zip only. Opening is unaffected either
 way, since the reader tells folders from zips by looking at the path, not
-the suffix; what changes is which suffix `write_folder` accepts.
+the suffix; what changes is which suffix `write` accepts.
 
 **Migration note:** a build that writes a folder named `<name>.ll` should
 move to `.llf` or `.llf.local` during that release - a one-line change to its
@@ -116,13 +116,13 @@ references tie a package to the machine that made it.
 
 The suffix only matters if it's actually checked in the right places:
 
-- **Write** (`write_folder`/the equivalent for figures): before writing,
+- **Write** (`write`/the equivalent for figures): before writing,
   check every source's residency against the target path's suffix. A local
   source going to a plain `.llf`/`.pfigf` target is a hard error with a
   clear message ("this project references local files; write it as
   `*.llf.local`, or bundle it first"). Writing to a zip target
   (`.limelight`/`.ll`/`.pfig`) always fully bundles first, as part of the
-  same `write_archive`-style call that already builds a folder and zips it -
+  same `write`-to-a-zip call that already builds a folder and zips it -
   there's no separate "refuse to zip" path needed, because `.local` zip
   paths don't exist to be given.
 - **Read** (`open_limelight`/the figure-package equivalent): the reader must
@@ -158,7 +158,7 @@ files that are already here" (`.local` is fine).
 `pathlib.Path.suffix` only returns the last component, so
 `foo.llf.local` needs `path.suffixes[-2:] == [".llf", ".local"]` (or a plain
 `path.name.endswith(".llf.local")`) rather than today's single-suffix
-check in `write_folder`'s overwrite-safety logic and in `PACKAGE_SUFFIXES`.
+check in `write`'s overwrite-safety logic and in `PACKAGE_SUFFIXES`.
 
 ### Local-path rules
 
@@ -216,7 +216,7 @@ point of recording the hash is to catch "the source changed under me"; see
 "Local-path rules"), and copies the bytes in.
 
 This should be both an explicit CLI verb (`LL bundle foo.llf.local`,
-alongside `LL verify`/`LL pdf`) and something `write_folder`/`write_archive`
+alongside `LL verify`/`LL pdf`) and something `write`
 can do implicitly when asked to produce a non-local target from a project
 that currently holds local sources.
 
@@ -343,7 +343,7 @@ figure script import and pass it.
 
 A `CapturingFigure` gains `fig.write_pfig(path, *, context:
 FigureContext | None = None)` (falling back to `FigureContext.default()`),
-doing what `add_mpl_figure` does today (capture → `FigureSpec` + dataset
+doing what `project.add_figure(fig)` does (capture → `FigureSpec` + dataset
 columns) but writing the result to a standalone package instead of
 registering it into a project's in-memory lists.
 
@@ -369,9 +369,17 @@ no manifest lists that file, so there is nothing to carry it in.
 the `FigureSpec` directly - no matplotlib, no `CapturingAxes`, no
 re-running the figure's own build script at all. The data is handled the
 same way a directly-added `HdfDataset`/`Dataset` is: deferred to
-`write_folder()` time as a raw byte copy (or, for a `.local` source, just
+`write()` time as a raw byte copy (or, for a `.local` source, just
 carried forward as another local reference) rather than re-encoded through
 Python.
+
+The package's views come with it, and the story places them by id,
+`@figure(view-id)`. A package written without views (`write_pfig(path)`,
+`write_figure_package(figure_id, path)`) holds one plain view with the
+figure's own id, so the story says `@figure(figure-id)`. A view the report
+adds itself - over a builder figure written in the report, say - is
+`project.add_figure_view(view)`. Writing, and `LL verify`, refuse a story
+that places a view the report does not have.
 
 Carrying a local reference forward has to rebase it: a relative path
 resolves against the directory containing the package it is written in

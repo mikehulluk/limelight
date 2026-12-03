@@ -445,7 +445,7 @@ def _recorded(mpl_name: str) -> Any:
                 kwargs.pop(key, None)
             _warn(
                 f"{mpl_name}: figure {self._added_as!r} was already added to a project, so this draws in "
-                "the preview only - make every call before add_to()/add_figure()"
+                "the preview only - make every call before add_figure()"
             )
             return getattr(self.mpl_axes, mpl_name)(*args, **kwargs)
 
@@ -537,7 +537,7 @@ class CapturingDataset:
         self._series_sources: dict[str, HdfDataset] = {}
         self._series_counter = itertools.count()
         # The id a project actually registered this dataset under, written
-        # back by the first `CapturingFigure.add_to` that uses this dataset;
+        # back by the first `project.add_figure(fig)` that uses this dataset;
         # every other figure sharing it then defaults to that same id
         # instead of each computing (and registering) its own.
         self.dataset_id: str | None = None
@@ -803,7 +803,7 @@ class CapturingAxes:
         self.height: float | None = None
         # The panel's exact place in the figure, (left, bottom, width,
         # height) as figure fractions, for a grid that is not one column -
-        # `CapturingFigure.add_to` sets it from where matplotlib put it.
+        # `project.add_figure(fig)` sets it from where matplotlib put it.
         self.frame: tuple[float, float, float, float] | None = None
         self._plotted: list[_Plotted] = []
         # True once dates are drawn on x: the panel's x-axis is a time axis,
@@ -1818,11 +1818,11 @@ class CapturingAxes:
 
     @_recorded("set_ylim")
     def set_ylim(self, *args: Any, **kwargs: Any) -> Any:
-        from .writer import axes_action_set_y_float_limits
+        from .writer import axes_action_set_y_limits
 
         result = self.mpl_axes.set_ylim(*args, **kwargs)
         lower, upper = self.mpl_axes.get_ylim()
-        self.actions.append(axes_action_set_y_float_limits(float(lower), float(upper)))
+        self.actions.append(axes_action_set_y_limits(float(lower), float(upper)))
         return result
 
     def _set_text(self, call: str, value: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
@@ -1921,7 +1921,7 @@ class CapturingAxes:
         data = data if data is not None else self.dataset.dataset_id
         if data is None:
             raise ValueError(
-                "to_panel needs the dataset id - pass data=, or add the figure to a project first (add_to sets it)"
+                "to_panel needs the dataset id - pass data=, or add the figure to a project first (add_figure sets it)"
             )
 
         def bound(artist: Any) -> Any:
@@ -1933,23 +1933,15 @@ class CapturingAxes:
             return artist if artist_data == data else dataclasses.replace(artist, data=artist_data)
 
         def resolved(action: Any) -> Any:
-            from .writer import (
-                axes_action_add_axis_window_decorator,
-                axes_action_add_utc_time_window_decorator,
-                axes_action_set_x_float_limits,
-                axes_action_set_x_utc_time_limits,
-            )
+            from .writer import axes_action_add_axis_window_decorator, axes_action_set_x_limits
 
             if not isinstance(action, _XWindow):
                 return action
-            if self.x_time:
-                start, end = _utc_text(action.lower), _utc_text(action.upper)
-                if action.kind == "limits":
-                    return axes_action_set_x_utc_time_limits(start, end)
-                return axes_action_add_utc_time_window_decorator(start=start, end=end, **action.style)
+            # On a time axis the bounds are written as UTC instants.
+            lower, upper = (_utc_text(action.lower), _utc_text(action.upper)) if self.x_time else (action.lower, action.upper)
             if action.kind == "limits":
-                return axes_action_set_x_float_limits(action.lower, action.upper)
-            return axes_action_add_axis_window_decorator(lower=action.lower, upper=action.upper, **action.style)
+                return axes_action_set_x_limits(lower, upper)
+            return axes_action_add_axis_window_decorator(lower=lower, upper=upper, **action.style)
 
         x_categories = _axis_categories(self.mpl_axes.xaxis) or self.x_categories
         y_categories = _axis_categories(self.mpl_axes.yaxis) or self.y_categories
@@ -1990,7 +1982,7 @@ class CapturingFigure:
     A builder that doesn't need a `LimelightProject` at all - just data and
     maybe an output path for a preview - can set this figure's own id/title/
     etc with `configure()` and return it; the caller then just says
-    `project.add_figure(cap_fig)`. `add_to`/`add_figure` both fill in
+    `project.add_figure(cap_fig)`, which fills in
     anything left unset from whatever `configure()` already set, so either
     style (configure now, or pass everything at the call site) works.
     """
@@ -2017,7 +2009,6 @@ class CapturingFigure:
         # Forms of controls shown with the figure (`FormSpec`s): nothing
         # matplotlib draws, so they are given here rather than captured.
         self.forms: list[Any] = []
-        self.control_parameters: list[Any] = []
 
     def _follow_the_real_figure(self) -> None:
         """Takes what the matplotlib figure itself says - however its Axes
@@ -2094,20 +2085,17 @@ class CapturingFigure:
         dataset_id: str | None = None,
         provenance: Any | None = None,
         forms: Sequence[Any] | None = None,
-        control_parameters: Sequence[Any] | None = None,
     ) -> "CapturingFigure":
         """Set what the figure is: its id, title, caption, size, dataset, provenance and forms.
 
-        `control_parameters` are those its forms set that no `visible_when=`
-        match names (a match brings its own): adding the figure adds them,
-        and its package carries them, so the report need not declare them.
+        A form's controls made with `parameter.dropdown()`/`.slider()`, like
+        `visible_when=parameter.when(...)` matches, bring their parameters:
+        adding the figure adds them, and its package carries them.
         """
         if id is not None:
             self.id = id
         if forms is not None:
             self.forms = list(forms)
-        if control_parameters is not None:
-            self.control_parameters = list(control_parameters)
         if title is not None:
             self.title = title
         if caption is not None:
@@ -2123,7 +2111,7 @@ class CapturingFigure:
     def view_action(self, panel_index: int, action: Any) -> Any:
         """A `FigureViewAction` aimed at `self.panels[panel_index]`, without
         having to know or compute the panel's id string yourself. Needs
-        `configure(id=...)` (or an `id` given to `add_to`/`add_figure`)
+        `configure(id=...)` (or an `id` given to `add_figure`)
         first, since a panel's id is `<figure id>-plot<n>` by default."""
 
         from .writer import FigureViewAction, panel_axes_id
@@ -2137,8 +2125,8 @@ class CapturingFigure:
     def view(self, id: str | None = None) -> Any:
         """A `FigureViewBuilder` for this figure - `.xlim()`, `.shade_regions()`,
         `.hline()`/`.vline()`, `.annotate()`, chained, instead of building a
-        raw `figure_view_action(...)` list by hand. Needs `configure(id=...)`
-        (or an `id` already given to `add_to`/`add_figure`) first.
+        raw list of actions by hand. Needs `configure(id=...)`
+        (or an `id` already given to `add_figure`) first.
 
         Its methods take `panel=1` (the first) by default, matching this
         figure's own panels in the order they were captured; a panel given
@@ -2172,7 +2160,8 @@ class CapturingFigure:
         `.pfig` copies such data in). It captures what `add_figure` would,
         so `configure(id=..., title=...)` first. `views` are this figure's
         views - `fig.view(id=...)` builders or `FigureView`s - which travel
-        with it. `context` (`FigureContext.default()` when unset) says the
+        with it; with none, it holds one plain view with the figure's id, so
+        a story places it as `@figure(figure-id)`. `context` (`FigureContext.default()` when unset) says the
         page, typography and dpi the package's preview.png is drawn for, and
         whether it is stamped DRAFT; the figure itself is drawn on a copy and
         left as it was.
@@ -2182,7 +2171,7 @@ class CapturingFigure:
 
         return write_figure_package(self, path, context=context, views=views, overwrite=overwrite)
 
-    def add_to(
+    def _add_to(
         self,
         project: Any,
         *,
@@ -2195,21 +2184,16 @@ class CapturingFigure:
     ) -> Any:
         self.configure(id=id, title=title, caption=caption, size=size, dataset_id=dataset_id, provenance=provenance)
         if self.id is None or self.title is None:
-            raise ValueError("add_to/add_figure needs an id and a title, directly or via configure()")
+            raise ValueError("add_figure needs an id and a title, directly or via configure()")
         if self.dataset_id is None:
-            # add_mpl_figure's own default, written back so name_for's
+            # _add_mpl_figure's own default, written back so name_for's
             # caller can read the dataset id this figure actually ended up
             # registered under, rather than guess it matches that default.
             self.dataset_id = f"{self.id}-data"
         self._follow_the_real_figure()
         if self._needs_frames():
             self.place_panels()
-        for parameter in self.control_parameters:
-            project.add_control_parameter(parameter)
-        for panel in self.panels:
-            for parameter in panel.control_parameters.values():
-                project.add_control_parameter(parameter)
-        figure_spec = project.add_mpl_figure(
+        figure_spec = project._add_mpl_figure(
             id=self.id,
             title=self.title,
             caption=self.caption,

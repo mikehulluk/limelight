@@ -27,9 +27,10 @@ def _package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Debug", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
-    view = project.story_figure(ref="fig")
+    project.add_figure_view(id="fig-view", ref="fig")
+    view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\n{view}\n", base_dir=tmp_path)
-    return project.write_folder(tmp_path / "pkg")
+    return project.write(tmp_path / "pkg")
 
 
 def test_debug_mode_is_one_flag_shared_by_menu_and_figure_toolbar(qt_app, tmp_path: Path) -> None:

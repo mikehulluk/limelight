@@ -18,7 +18,6 @@ from limelight import (
     Index,
     LimelightProject,
     LineArtist,
-    SliderCtrlSpec,
     TextControlParameterMatch,
     array,
     csv_source,
@@ -29,7 +28,7 @@ from limelight import (
 from limelight.figure_package import read_figure_package
 
 SCENARIO = ControlParameter.discrete(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
-FORM = FormSpec(controls=[DropdownCtrlSpec(id="scenario-control", control_parameter=SCENARIO.id)])
+FORM = FormSpec(controls=[SCENARIO.dropdown()])
 T = np.linspace(0.0, 1.0, 20)
 
 
@@ -67,10 +66,20 @@ def test_a_discrete_parameter_starts_at_its_default_else_its_first_option():
 def test_the_same_parameter_added_twice_is_added_once_and_a_different_one_refused():
     project = _project()
     project.add_control_parameter(SCENARIO)
-    project.add_discrete_control_parameter(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
+    project.add_control_parameter(
+        ControlParameter.discrete(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
+    )
     assert [parameter.id for parameter in project.control_parameters] == ["scenario"]
     with pytest.raises(ValueError, match="different control parameter 'scenario'"):
-        project.add_discrete_control_parameter(id="scenario", label="Other", options=[("a", "A")])
+        project.add_control_parameter(ControlParameter.discrete(id="scenario", label="Other", options=[("a", "A")]))
+
+
+def test_a_control_made_from_a_parameter_sets_it_and_carries_it():
+    control = SCENARIO.dropdown()
+    assert (control.id, control.control_parameter, control.parameter) == ("scenario-control", "scenario", SCENARIO)
+    assert control == DropdownCtrlSpec(id="scenario-control", control_parameter="scenario")
+    slider = ControlParameter.float(id="gain", label="Gain").slider(id="g", label="Gain")
+    assert (slider.id, slider.control_parameter, slider.label) == ("g", "gain", "Gain")
 
 
 # --- visible_when in capture ----------------------------------------------------
@@ -109,32 +118,26 @@ def test_the_figure_package_carries_the_parameter_and_the_report_gets_it(tmp_pat
     assert declared.control_parameters == [SCENARIO]
 
     other = _project()
-    other.add_discrete_control_parameter(id="scenario", label="Other", options=[("a", "A")])
+    other.add_control_parameter(ControlParameter.discrete(id="scenario", label="Other", options=[("a", "A")]))
     with pytest.raises(ValueError, match="different one under that id"):
         other.add_figure_package(package)
 
 
-def test_configure_names_the_parameters_a_form_sets_that_no_match_names(tmp_path: Path):
+def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
     opacity = ControlParameter.float(id="opacity", label="Opacity", default=0.5, min=0.0, max=1.0)
-    unused = ControlParameter.float(id="unused", label="Unused", default=0.5)
     fig, ax = mpl_subplots()
     ax.plot(T, T)
-    fig.configure(
-        id="slider",
-        title="Slider",
-        forms=[FormSpec(controls=[SliderCtrlSpec(id="opacity-control", control_parameter=opacity.id)])],
-        control_parameters=[opacity, unused],
-    )
+    fig.configure(id="slider", title="Slider", forms=[FormSpec(controls=[opacity.slider()])])
     package = fig.write_pfig(tmp_path / "slider.pfig")
-    # Only the parameters the figure uses travel with it.
     assert read_figure_package(package).control_parameters == [opacity]
 
-
-def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
-    pytest.importorskip("PySide6")
     project = _project()
-    project.add_control_parameter(SCENARIO)
-    project.add_float_control_parameter(id="unused", label="Unused", default=0.5)
+    project.add_figure_package(package)
+    assert project.control_parameters == [opacity]
+
+
+def test_a_builder_figure_added_to_a_report_brings_its_parameters():
+    project = _project()
     project.add_csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")})
     project.add_line_figure(
         id="built",
@@ -142,7 +145,23 @@ def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_pat
         data="d",
         x="x",
         y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
-        controls=FORM.controls,
+        forms=[FormSpec(controls=[ControlParameter.float(id="gain", label="Gain").slider()])],
+    )
+    assert [parameter.id for parameter in project.control_parameters] == ["scenario", "gain"]
+
+
+def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
+    pytest.importorskip("PySide6")
+    project = _project()
+    project.add_control_parameter(ControlParameter.float(id="unused", label="Unused", default=0.5))
+    project.add_csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")})
+    project.add_line_figure(
+        id="built",
+        title="Built",
+        data="d",
+        x="x",
+        y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
+        forms=[FORM],
     )
     package = project.write_figure_package("built", tmp_path / "built.pfig")
     assert read_figure_package(package).control_parameters == [SCENARIO]
@@ -160,7 +179,7 @@ def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path
     from limelight.reader import open_limelight
     from limelight.semantic import validate_manifest_semantics
 
-    with open_limelight(project.write_folder(tmp_path / "r.llf")) as package:
+    with open_limelight(project.write(tmp_path / "r.llf")) as package:
         validate_manifest_semantics(package.manifest_json())
 
 
@@ -172,7 +191,7 @@ DAYS = [dt.date(2024, 1, 1) + dt.timedelta(days=index) for index in range(20)]
 def _panel(fig) -> object:
     project = _project()
     fig.configure(id="dates", title="Dates")
-    return fig.add_to(project).panels[0], project
+    return project.add_figure(fig).panels[0], project
 
 
 def test_whole_days_make_a_calendar_day_axis_of_day_ordinals():
@@ -223,7 +242,7 @@ def test_a_packages_date_column_is_drawn_on_a_calendar_day_axis(tmp_path: Path):
     project = _project()
     project.add_dataset_package(package.path)
     fig.configure(id="dates", title="Dates")
-    panel = fig.add_to(project).panels[0]
+    panel = project.add_figure(fig).panels[0]
     assert panel.x_axis.calendar == "CalendarDay"
     assert (panel.lines[0].data, panel.lines[0].x, panel.lines[0].x_data) == ("dated", "date", None)
 
@@ -235,7 +254,7 @@ def test_a_packages_dates_as_months_capture_only_the_months(tmp_path: Path):
     project = _project()
     project.add_dataset_package(package.path)
     fig.configure(id="months", title="Months")
-    panel = fig.add_to(project).panels[0]
+    panel = project.add_figure(fig).panels[0]
     line = panel.lines[0]
     assert panel.x_axis.calendar == "monthOrdinal1970"
     assert (line.data, line.array) == ("dated", "v")

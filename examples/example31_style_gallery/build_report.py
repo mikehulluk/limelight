@@ -33,7 +33,7 @@ def main() -> None:
     for figure_id in FIGURE_IDS:
         project.add_figure_package(figure_package(figure_id))
     project.set_story_markdown_file("story.md")
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

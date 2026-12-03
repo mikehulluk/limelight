@@ -47,9 +47,8 @@ artists. With `linestyle="none"`, a line artist draws its markers alone, as a ra
 A dataset can use a regular calendar Index (`Index.regular_calendar(unit="month", ...)`) instead
 of an explicit x column, converting month-since-epoch offsets into real calendar dates. Combined
 with a `timeSeries` axis declaring `calendar="CalendarDay"`, the ticks land on real month
-boundaries, and `axes_action_set_x_utc_time_limits`/`axes_action_add_utc_time_window_decorator`
-set limits and decorators with plain ISO date strings instead of numeric coordinates. The
-`axes_action_add_rect_decorator` box takes its x bounds as dates on this axis and its y bounds
-as revenue, and shades the region without changing what the axes show.
+boundaries, and the figure's view sets its limits and bands - `xlim`, `vspan` - with plain ISO
+date strings instead of numeric coordinates. Its `shade` box takes its x bounds as dates on this
+axis and its y bounds as revenue, and shades the region without changing what the axes show.
 
 @figure(monthly-revenue-over-time)

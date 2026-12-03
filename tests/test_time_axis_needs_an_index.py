@@ -21,7 +21,7 @@ def _package(tmp_path: Path, *, index: Index | None, x: str = "") -> dict:
         id="fig", title="Fig", data="src", x=x, y=["y"],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
     )
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         return package.manifest_json()
 

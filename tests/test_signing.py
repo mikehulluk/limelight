@@ -63,7 +63,7 @@ def test_end_to_end_signed_dataset(tmp_path: Path) -> None:
     )
 
     out_dir = tmp_path / "pkg"
-    project.write_folder(out_dir)
+    project.write(out_dir)
 
     with open_limelight(out_dir) as package:
         manifest = package.manifest_json()

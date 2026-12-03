@@ -2,7 +2,7 @@
 
 A package is a folder while it is authored and an archive once it is shipped, so
 the archive path is the one end users actually open. Nothing else in the test
-suite exercises ``write_archive``.
+suite exercises ``write`` to a ``.limelight`` name.
 """
 
 from __future__ import annotations
@@ -26,8 +26,8 @@ def build_project() -> LimelightProject:
     return project
 
 
-def test_write_archive_produces_a_zip_with_the_manifest_at_the_root(tmp_path: Path) -> None:
-    archive = build_project().write_archive(tmp_path / "round-trip.limelight")
+def test_writing_a_zip_name_produces_a_zip_with_the_manifest_at_the_root(tmp_path: Path) -> None:
+    archive = build_project().write(tmp_path / "round-trip.limelight")
 
     assert archive.is_file()
     assert zipfile.is_zipfile(archive)
@@ -38,8 +38,8 @@ def test_write_archive_produces_a_zip_with_the_manifest_at_the_root(tmp_path: Pa
 
 def test_archive_and_folder_forms_read_back_identically(tmp_path: Path) -> None:
     project = build_project()
-    folder = project.write_folder(tmp_path / "folder-form.limelight")
-    archive = project.write_archive(tmp_path / "archive-form.limelight")
+    folder = project.write(tmp_path / "folder-form.limelight")
+    archive = project.write(tmp_path / "archive-form.limelight")
 
     with open_limelight(folder) as folder_package:
         folder_manifest = folder_package.manifest_json()
@@ -51,7 +51,7 @@ def test_archive_and_folder_forms_read_back_identically(tmp_path: Path) -> None:
 
 
 def test_opening_an_archive_exposes_its_datasets(tmp_path: Path) -> None:
-    archive = build_project().write_archive(tmp_path / "round-trip.limelight")
+    archive = build_project().write(tmp_path / "round-trip.limelight")
 
     with open_limelight(archive) as package:
         manifest = package.manifest_json()
@@ -60,15 +60,15 @@ def test_opening_an_archive_exposes_its_datasets(tmp_path: Path) -> None:
     assert [row["value"] for row in rows] == ["1", "2", "3"]
 
 
-def test_write_archive_refuses_to_overwrite_without_permission(tmp_path: Path) -> None:
+def test_writing_a_zip_refuses_to_overwrite_without_permission(tmp_path: Path) -> None:
     destination = tmp_path / "round-trip.limelight"
-    build_project().write_archive(destination)
+    build_project().write(destination)
 
     with pytest.raises(FileExistsError):
-        build_project().write_archive(destination)
+        build_project().write(destination)
 
     # ...and replaces it when overwriting is allowed.
-    assert build_project().write_archive(destination, overwrite=True).is_file()
+    assert build_project().write(destination, overwrite=True).is_file()
 
 
 def test_opening_a_non_package_file_reports_a_clear_error(tmp_path: Path) -> None:
@@ -82,8 +82,8 @@ def test_opening_a_non_package_file_reports_a_clear_error(tmp_path: Path) -> Non
 @pytest.mark.parametrize("suffix", [".limelight", ".ll"])
 def test_both_extensions_open_as_folder_and_archive(tmp_path: Path, suffix: str) -> None:
     project = build_project()
-    folder = project.write_folder(tmp_path / f"folder-form{suffix}")
-    archive = project.write_archive(tmp_path / f"archive-form{suffix}")
+    folder = project.write(tmp_path / f"folder-form{suffix}")
+    archive = project.write(tmp_path / f"archive-form{suffix}")
 
     for path in (folder, archive):
         with open_limelight(path) as package:
@@ -94,10 +94,10 @@ def test_both_extensions_open_as_folder_and_archive(tmp_path: Path, suffix: str)
 def test_overwrite_is_allowed_only_for_package_suffixed_folders(tmp_path: Path, suffix: str) -> None:
     project = build_project()
     target = tmp_path / f"pkg{suffix}"
-    project.write_folder(target)
-    project.write_folder(target, overwrite=True)
+    project.write(target)
+    project.write(target, overwrite=True)
 
     plain = tmp_path / "pkg.data"
     plain.mkdir()
     with pytest.raises(ValueError, match=r"\.limelight, \.ll"):
-        project.write_folder(plain, overwrite=True)
+        project.write(plain, overwrite=True)

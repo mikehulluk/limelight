@@ -32,7 +32,7 @@ def test_the_typography_tab_lists_the_fonts_and_the_face_each_style_really_gets(
 
     project = LimelightProject(title="Type", authors=["Test"])
     project.set_story_markdown("# Heading\n\nBody text.\n", base_dir=Path("."))
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     with open_limelight(tmp_path / "pkg") as package:
         window = LimelightWindow(package, package.manifest_json())
@@ -63,7 +63,7 @@ def test_the_typography_tab_lists_the_syntax_styles_and_where_each_comes_from(qt
     syntax = (SyntaxStyle("variable.state", colour="#1f4e79", italic=True), SyntaxStyle("keyword", colour="#111111", weight=700))
     project = LimelightProject(title="Type", authors=["Test"], typography=Typography(syntax=syntax))
     project.set_story_markdown("# Heading\n\nBody text.\n", base_dir=Path("."))
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     with open_limelight(tmp_path / "pkg") as package:
         window = LimelightWindow(package, package.manifest_json())
@@ -86,7 +86,7 @@ def test_the_spacing_tab_shows_the_page_and_the_rhythm_in_millimetres(qt_app, tm
 
     project = LimelightProject(title="Space", authors=["Test"])
     project.set_story_markdown("Body text.\n", base_dir=Path("."))
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     with open_limelight(tmp_path / "pkg") as package:
         window = LimelightWindow(package, package.manifest_json())

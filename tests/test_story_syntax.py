@@ -121,7 +121,7 @@ def _package_with_code(tmp_path: Path) -> Path:
     project = LimelightProject(title="Code", authors=["Test"], typography=Typography(syntax=DOCUMENT))
     project.add_code_tokens("source", CODE_TOKENS)
     project.set_story_markdown(f"# Code\n\n```forecast {{tokens=source}}\n{CODE}```\n", base_dir=Path("."))
-    return project.write_folder(tmp_path / "code.limelight")
+    return project.write(tmp_path / "code.llf")
 
 
 def test_a_fence_names_its_language_and_tokens() -> None:

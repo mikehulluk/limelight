@@ -6,11 +6,9 @@ the Scenario dropdown they all share.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 from common import dataset_package, figure_package, report_output, run_here
 import perf
-from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, dataset_id
+from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, chapter_view_id, dataset_id, detail_view_id
 
 from limelight import LimelightProject, PageGeometry
 
@@ -68,7 +66,7 @@ limelight --debug-timing _build/examples/example90-performance-test.llf
                     f"## Chapter {chapter_index + 1}: figures {start + 1:02d}-{start + CHAPTER_SIZE:02d}",
                     chapter_markdown(chapter_index + 1, chapter_figure_ids, scenario_label),
                     *[
-                        project.story_figure(figure_id)
+                        f"@figure({chapter_view_id(figure_id)})"
                         for figure_id in chapter_figure_ids
                     ],
                 ]
@@ -82,7 +80,7 @@ limelight --debug-timing _build/examples/example90-performance-test.llf
                     [
                         f"### Detail: figure {figure_number:02d}",
                         figure_markdown(figure_id, figure_number),
-                        project.story_figure(figure_id),
+                        f"@figure({detail_view_id(figure_id)})",
                         (
                             "Change the Scenario dropdown here, then navigate to another figure or chapter. "
                             "The visible scenario remains linked through the shared parameter."
@@ -91,7 +89,7 @@ limelight --debug-timing _build/examples/example90-performance-test.llf
                 )
             )
 
-    project.set_story_markdown("\n\n".join(sections), base_dir=Path(__file__).parent)
+    project.set_story_markdown("\n\n".join(sections))
 
 
 def main() -> None:
@@ -113,7 +111,7 @@ def main() -> None:
         project.add_figure_package(figure_package(perf.figure_id(figure_number)))
         figure_ids.append(perf.figure_id(figure_number))
     add_story(project, figure_ids)
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

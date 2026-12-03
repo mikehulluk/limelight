@@ -17,7 +17,7 @@ import numpy as np
 
 import common  # noqa: F401 - puts Limelight on the path
 
-from limelight import ControlParameter, DropdownCtrlSpec, FormSpec, SyntaxStyle
+from limelight import ControlParameter, FormSpec, SyntaxStyle
 
 SAMPLE_RATE_HZ = 400.0
 DURATION_S = 3.0
@@ -50,7 +50,7 @@ FILTER = ControlParameter.discrete(
     options=[(config.id, config.label) for config in FILTERS],
     default=FILTERS[0].id,
 )
-FILTER_FORM = FormSpec(controls=[DropdownCtrlSpec(id="filter-design-control", control_parameter=FILTER.id, label="Filter")])
+FILTER_FORM = FormSpec(controls=[FILTER.dropdown(id="filter-design-control", label="Filter")])
 # The slider on the signal-components figure.
 REFERENCE_LINE_ALPHA = ControlParameter.float(
     id="reference-line-alpha", label="Reference line opacity", default=0.3, min=0.0, max=1.0

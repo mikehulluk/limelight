@@ -1,16 +1,13 @@
 """Assemble the map example from its dataset package, the map and the story.
 
-The map is written here with the builders. A GeoJSON layer names a file in
-the package that no manifest lists, and a figure package cannot carry one
-yet, so the map is not a figure package of its own; the data step writes the
-GeoJSON, and this copies it into the report before zipping it.
+The map is written here with the builders: a figure package cannot carry
+the GeoJSON file its layer draws, so the map is not a figure step of its
+own. The data step writes the GeoJSON; writing the report copies it in.
 """
 
 from __future__ import annotations
 
-import shutil
-
-from common import COUNTRIES, FOLDER, HERE, dataset_package, report_output, run_here
+from common import COUNTRIES, dataset_package, report_output, run_here
 
 from limelight import (
     LimelightProject,
@@ -20,7 +17,6 @@ from limelight import (
     map_action_add_geojson_layer,
     map_action_set_limits,
 )
-from limelight.bundle import bundle
 
 
 def main() -> None:
@@ -47,7 +43,7 @@ def main() -> None:
                 actions=[
                     map_action_add_geojson_layer(
                         id="nearby-countries",
-                        path="data/countries.geojson",
+                        file=COUNTRIES,
                         label="Countries",
                         fill="#eeeeee",
                         stroke="#8a8a8a",
@@ -73,24 +69,9 @@ def main() -> None:
         ],
     )
 
-    project.set_story_markdown(
-        f"""
-# Wiki Map Skeleton
-
-This package is a placeholder for developing map-oriented Limelight functionality.
-
-{project.story_figure("wiki-place-points")}
-
-## Next Steps
-
-The current figure includes a map spec backed by the wiki places latitude/longitude data. Map tiles, projections, labels, and geographic interaction can be added as the renderer settles.
-""",
-        base_dir=HERE,
-    )
-    # The GeoJSON goes in beside the data before the folder is zipped.
-    folder = project.write_folder(FOLDER, overwrite=True)
-    shutil.copyfile(COUNTRIES, folder / "data" / "countries.geojson")
-    print(bundle(folder, report_output(), overwrite=True))
+    project.add_figure_view(id="wiki-place-points", ref="wiki-place-points")
+    project.set_story_markdown_file("story.md")
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

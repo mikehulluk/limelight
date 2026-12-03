@@ -44,7 +44,7 @@ def _project(**kwargs: object) -> LimelightProject:
 
 
 def _written(tmp_path: Path, project: LimelightProject) -> Path:
-    return project.write_folder(tmp_path / "type.limelight")
+    return project.write(tmp_path / "type.llf")
 
 
 # --- The shipped fonts ----------------------------------------------------

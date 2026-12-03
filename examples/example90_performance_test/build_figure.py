@@ -2,7 +2,8 @@
 
 Its lines show and hide with the Scenario dropdown every figure shares. The
 dropdown's parameter is declared once, in perf.py: the figure package
-carries it, and the report gets it from there.
+carries it, and the report gets it from there. The package holds the two
+views the story places, the chapter's and the detail page's.
 """
 
 from __future__ import annotations
@@ -10,7 +11,7 @@ from __future__ import annotations
 import sys
 
 from common import dataset_package, figure_package, run_here
-from perf import dataset_id, draw_figure, figure_id
+from perf import chapter_view_id, dataset_id, detail_view_id, draw_figure, figure_id
 
 from limelight import read_dataset_package
 
@@ -20,7 +21,9 @@ def main() -> None:
     figure_number = int(sys.argv[1])
     package = read_dataset_package(dataset_package(dataset_id(figure_number)))
     fig = draw_figure(figure_number, package)
-    print(fig.write_pfig(figure_package(figure_id(figure_number)), overwrite=True))
+    figure = figure_id(figure_number)
+    views = [fig.view(id=chapter_view_id(figure)), fig.view(id=detail_view_id(figure))]
+    print(fig.write_pfig(figure_package(figure), views=views, overwrite=True))
 
 
 if __name__ == "__main__":

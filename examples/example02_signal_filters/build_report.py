@@ -1,25 +1,18 @@
 """Assemble the walkthrough from its dataset packages, its figure packages and its story.
 
 Every figure arrives compiled, each from its own build step, with the
-control parameters its dropdown and slider set.
+views the story places and the control parameters its dropdown and slider
+set.
 """
 
 from __future__ import annotations
 
 import inspect
-from pathlib import Path
 
 from common import DATASETS, dataset_package, figure_package, report_output, run_here
-from signals import COMPONENT_FREQUENCIES_HZ, SYNTAX, lowpass_response, python_tokens
+from signals import SYNTAX, lowpass_response, python_tokens
 
-from limelight import (
-    FigureViewAction,
-    LimelightProject,
-    PageGeometry,
-    Typography,
-    axes_action_add_axis_window_decorator,
-    figure_view_action,
-)
+from limelight import LimelightProject, PageGeometry, Typography
 
 
 def main() -> None:
@@ -44,21 +37,6 @@ def main() -> None:
     for figure_id in ("signal-components", "filtered-output", "input-bode", "bode-response"):
         project.add_figure_package(figure_package(figure_id))
 
-    def component_frequency_markers(figure_id: str) -> list[FigureViewAction]:
-        # The same marker down both panels of a Bode plot: the magnitude
-        # above and the phase below, so a component lines up across them.
-        markers = []
-        for frequency_hz in COMPONENT_FREQUENCIES_HZ:
-            decorator = axes_action_add_axis_window_decorator(
-                lower=frequency_hz,
-                upper=frequency_hz,
-                label=f"{frequency_hz:g} Hz",
-            )
-            markers.extend(
-                figure_view_action(figure_id, decorator, panel=panel) for panel in (1, 2)
-            )
-        return markers
-
     project.set_story_markdown(
         f"""
 # Signal Filtering
@@ -77,13 +55,13 @@ The dropdown control selects a low-pass filter design and cutoff frequency. The 
 
 The composite input contains one low-frequency component, one mid-band component, and one high-frequency component. The slider control adjusts the opacity of the composite reference line (a `SliderCtrlSpec` bound to a float control parameter).
 
-{project.story_figure("signal-components")}
+@figure(signal-components)
 
 ## Filtered Output
 
 A lower cutoff removes more of the 13 Hz and 45 Hz components. Bessel and critically damped filters trade sharper attenuation for smoother phase behavior.
 
-{project.story_figure("filtered-output")}
+@figure(filtered-output)
 
 ## Bode Plots
 
@@ -91,7 +69,7 @@ The original signal has a discrete spectrum: energy at the three sinusoidal comp
 
 @figure(input-bode-markers)
 
-{project.story_figure("bode-response", actions=component_frequency_markers("bode-response"))}
+@figure(bode-response)
 
 ## The Filters in Code
 
@@ -100,9 +78,8 @@ Each filter's response is a function of `frequencies_hz`{{role="parameter"}}, th
 ```python {{tokens=lowpass-response}}
 {listing}```
 """,
-        base_dir=Path(".").resolve(),
     )
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from common import HIGHLIGHT_REGION, dataset_package, figure_package, run_here
 
-from limelight import DropdownCtrlSpec, FormSpec, mpl_subplots, read_dataset_package
+from limelight import FormSpec, mpl_subplots, read_dataset_package
 
 
 def main() -> None:
@@ -31,15 +31,13 @@ def main() -> None:
         ),
         forms=[
             FormSpec(
-                controls=[DropdownCtrlSpec(id="highlight-region-control", control_parameter=HIGHLIGHT_REGION.id)],
+                controls=[HIGHLIGHT_REGION.dropdown(id="highlight-region-control")],
                 title="Controls",
                 caption="Not wired to the plot; demonstrates a titled control panel.",
             )
         ],
-        control_parameters=[HIGHLIGHT_REGION],
     )
-    views = [fig.view(id="explicit-styling")]
-    print(fig.write_pfig(figure_package("explicit-styling"), views=views, overwrite=True))
+    print(fig.write_pfig(figure_package("explicit-styling"), overwrite=True))
 
 
 if __name__ == "__main__":

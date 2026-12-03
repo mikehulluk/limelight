@@ -5,7 +5,7 @@ The ranges the story quotes are read here from the raw CSVs, as the data step re
 
 from __future__ import annotations
 
-from common import DATASETS, HERE, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, dataset_package, figure_package, report_output, run_here
 from sources import read_bank_rate_history, read_fig1_hp, read_rpi_index
 
 from limelight import LimelightProject, PageGeometry
@@ -52,7 +52,7 @@ This example reads `fig1_hp.csv`, an ONS-style CSV with a prose preamble followe
 
 The table runs from **{first.month}** to **{last.month}**. This generator keeps the original month labels and adds a numeric month ordinal, looked up via an irregular index array, that the plot formats as calendar months.
 
-{project.story_figure("inflation-timeseries")}
+@figure(inflation-timeseries)
 
 # Bank of England Interest Rate
 
@@ -60,7 +60,7 @@ This figure reads `data.csv` from the Bank of England interest-rate source folde
 
 The import normalizes each source date to `CalendarDay`. The table runs from **{first_bank_rate.date}** to **{last_bank_rate.date}**. The plotted line is expanded into horizontal steps, with dots marking each recorded Bank Rate change.
 
-{project.story_figure("bank-rate-history")}
+@figure(bank-rate-history)
 
 # UK RPI Index
 
@@ -68,11 +68,10 @@ This figure reads `series-110826.csv` from the RPI source folder.
 
 The import normalizes each source period to `CalendarDay` and calculates year-on-year percentage change. Annual rows compare with the prior year; monthly rows compare with the same month one year earlier. The calculated range runs from **{first_rpi.date}** to **{last_rpi.date}**.
 
-{project.story_figure("uk-rpi-yoy-change")}
+@figure(uk-rpi-yoy-change)
 """,
-        base_dir=HERE,
     )
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

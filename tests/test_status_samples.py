@@ -198,7 +198,7 @@ def test_each_kind_present_gets_its_own_marks_and_a_legend_entry(tmp_path: Path)
 
 
 def test_status_round_trips_through_the_manifest(tmp_path: Path) -> None:
-    _project(_recording(tmp_path / "rec.h5")).write_folder(tmp_path / "pkg")
+    _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest)
@@ -214,7 +214,7 @@ def test_status_round_trips_through_the_manifest(tmp_path: Path) -> None:
 def test_a_package_without_status_reads_as_before(tmp_path: Path) -> None:
     project = LimelightProject(title="plain", authors=["Test"])
     project.add_hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), y_arrays=[hdf_array("ch0", "/values", column=0)])
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         [source] = package.manifest_json()["sources"]
     assert source["statusCodes"] == [] and "status" not in source["yArrays"][0]
@@ -248,7 +248,7 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
 
 
 def test_verify_fails_on_a_code_the_source_does_not_declare(tmp_path: Path) -> None:
-    _project(_recording(tmp_path / "rec.h5")).write_folder(tmp_path / "pkg")
+    _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg")
     with h5py.File(tmp_path / "pkg" / "data" / "rec.h5", "a") as handle:
         handle["/status"][7, 1] = 42
     with open_limelight(tmp_path / "pkg") as package:
@@ -273,7 +273,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             y_axis=AxisDataType.continuous(label="Value"),
         )],
     )
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     package = open_limelight(tmp_path / "pkg")
     runtime = LimelightRuntime(package, package.manifest_json())
     yield runtime

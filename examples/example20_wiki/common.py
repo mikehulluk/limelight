@@ -15,8 +15,6 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 DATA = "_build/data"
 COUNTRIES = f"{DATA}/countries.geojson"
-# The report is written as a folder, the GeoJSON added, then zipped.
-FOLDER = "_build/report.llf"
 REPORT = "_build/report.limelight"
 
 

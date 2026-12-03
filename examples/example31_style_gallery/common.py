@@ -22,7 +22,8 @@ REPORT = "_build/report.limelight"
 # The datasets the data step writes, each a dataset package, by id.
 DATASETS = ["damped-oscillations", "depth-measurements", "region-mean-temperature", "monthly-revenue"]
 # Every figure, each a figure package of its own, in the gallery's order. Each
-# package's one view has the figure's id, which is what the story places.
+# package's one view has the figure's id, which is what the story places: by
+# default, or for the revenue figure, given with its dates.
 FIGURE_IDS = [
     "explicit-styling",
     "continuous-color-by",

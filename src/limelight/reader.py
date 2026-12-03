@@ -5,7 +5,6 @@ import json
 import os
 import shutil
 import subprocess
-import warnings
 import zipfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -36,10 +35,6 @@ def dhall_tool_path(name: str) -> str:
 ZIP_SUFFIXES: tuple[str, ...] = (".limelight", ".ll")
 FOLDER_SUFFIXES: tuple[str, ...] = (".llf",)
 LOCAL_FOLDER_SUFFIX = ".llf.local"
-# `.ll` meant a folder before `.llf` existed; a `.ll` folder still opens and
-# can still be written for one release, with a DeprecationWarning, and then
-# `.ll` means a zip only.
-DEPRECATED_FOLDER_SUFFIXES: tuple[str, ...] = (".ll",)
 # Every name a package may have, for file dialogs.
 PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES, LOCAL_FOLDER_SUFFIX)
 
@@ -48,12 +43,6 @@ def package_stem(path: Path) -> str:
     if path.name.endswith(LOCAL_FOLDER_SUFFIX):
         return path.name[: -len(LOCAL_FOLDER_SUFFIX)]
     return path.stem
-
-
-LL_FOLDER_DEPRECATION = (
-    "a .ll folder is deprecated: .ll will mean a zip only in the next release; "
-    "name the folder .llf (or .llf.local if it names local data files)"
-)
 
 
 def open_limelight(path: str | Path) -> "LimelightPackage":
@@ -85,8 +74,6 @@ class LimelightPackage:
         if package_path.is_dir():
             root = package_path.resolve()
             _require_manifest(root)
-            if package_path.suffix in DEPRECATED_FOLDER_SUFFIXES:
-                warnings.warn(f"{package_path}: {LL_FOLDER_DEPRECATION}", DeprecationWarning, stacklevel=3)
             return cls(path=root, root=root, opened_path=package_path)
 
         if package_path.is_file():

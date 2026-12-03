@@ -113,9 +113,9 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
     assert [panel.lines for panel in packaged_spec.panels] == [panel.lines for panel in direct_spec.panels]
     assert [dataset.csv_bytes() for dataset in via_package.datasets] == [d.csv_bytes() for d in direct.datasets]
     assert packaged_spec.panels[0].x_axis.share_group == "sine-share-1"
-    manifest = _manifest(via_package.write_folder(tmp_path / "report.llf"))
+    manifest = _manifest(via_package.write(tmp_path / "report.llf"))
     assert [figure["id"] for figure in manifest["figures"]] == ["sine"]
-    with open_limelight(via_package.write_archive(tmp_path / "report.limelight")) as archive:
+    with open_limelight(via_package.write(tmp_path / "report.limelight")) as archive:
         assert archive.manifest_json()["figures"][0]["id"] == "sine"
 
 
@@ -124,7 +124,7 @@ def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: s
     package = _large_figure().write_pfig(tmp_path / name)
     project = _project(package)
     (source,) = project.hdf_datasets
-    report = project.write_folder(tmp_path / "report.llf")
+    report = project.write(tmp_path / "report.llf")
     manifest = _manifest(report)
     hdf = next(item for item in manifest["sources"] if "yArrays" in item)
     with h5py.File(report / hdf["path"]) as handle:
@@ -152,7 +152,7 @@ def test_views_travel_with_their_figure(tmp_path: Path) -> None:
     project = _project(package)
     assert [view.id for view in project.figure_views] == ["early", "late", "whole"]
     project.set_story_markdown("# R\n\n@figure(early)\n\n@figure(late)\n", base_dir=tmp_path)
-    manifest = _manifest(project.write_folder(tmp_path / "report.llf"))
+    manifest = _manifest(project.write(tmp_path / "report.llf"))
     actions = {view["id"]: view["actions"] for view in manifest["figureViews"]}
     assert len(actions["late"]) == 2 and actions["whole"] == []
 
@@ -216,7 +216,7 @@ def test_writing_a_package_leaves_the_scripts_figure_as_it_was(tmp_path: Path) -
 
 
 def test_the_preview_is_not_carried_into_the_project(tmp_path: Path) -> None:
-    report = _project(_small_figure().write_pfig(tmp_path / "a.pfigf")).write_folder(tmp_path / "report.llf")
+    report = _project(_small_figure().write_pfig(tmp_path / "a.pfigf")).write(tmp_path / "report.llf")
     assert not any(item.name == "preview.png" for item in report.rglob("*"))
 
 
@@ -275,7 +275,7 @@ def test_a_pfig_zip_copies_local_data_in(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
     package = _local_figure("data/rec.h5").write_pfig(tmp_path / "rec.pfig")
     data.unlink()
-    report = _project(package).write_folder(tmp_path / "report.llf")
+    report = _project(package).write(tmp_path / "report.llf")
     source = next(item for item in _manifest(report)["sources"] if "yArrays" in item)
     assert source.get("local") is None and (report / source["path"]).is_file()
 
@@ -283,7 +283,7 @@ def test_a_pfig_zip_copies_local_data_in(tmp_path: Path) -> None:
 def test_a_relative_local_path_is_rebased_onto_the_project(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
     package = _local_figure("data/rec.h5").write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf.local")
-    report = _project(package).write_folder(tmp_path / "_build" / "report.llf.local")
+    report = _project(package).write(tmp_path / "_build" / "report.llf.local")
     source = next(item for item in _manifest(report)["sources"] if "yArrays" in item)
     assert source["local"]["path"] == "../data/rec.h5"
     assert (report.parent / source["local"]["path"]).resolve() == data.resolve()
@@ -299,8 +299,8 @@ def test_a_project_of_local_figures_is_a_local_project_that_bundles(tmp_path: Pa
     ]
     project = _project(*packages)
     with pytest.raises(ValueError, match=r"references local files.*\.llf\.local"):
-        project.write_folder(tmp_path / "_build" / "report.llf")
-    report = project.write_folder(tmp_path / "_build" / "report.llf.local")
+        project.write(tmp_path / "_build" / "report.llf")
+    report = project.write(tmp_path / "_build" / "report.llf.local")
     bundled = bundle(report)
     assert cli.main(["verify", str(bundled)]) == 0
     assert all(source.get("local") is None for source in _manifest(bundled)["sources"])

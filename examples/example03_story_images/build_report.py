@@ -51,7 +51,7 @@ def build_project() -> LimelightProject:
 def main() -> None:
     # The path the build gives, else beside the story.
     output = sys.argv[1] if len(sys.argv) > 1 else HERE / "_build" / "report.limelight"
-    build_project().write_archive(output, overwrite=True)
+    build_project().write(output, overwrite=True)
     print(output)
 
 

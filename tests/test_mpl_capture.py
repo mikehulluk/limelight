@@ -35,7 +35,7 @@ def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str)
     from limelight.qt_app import _render_figure_view_to_matplotlib_figure
 
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest)
@@ -84,7 +84,7 @@ def test_fill_between_after_plot_becomes_that_lines_fill(tmp_path: Path) -> None
     assert preview_fill.get_label() == "y"
 
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     [fill] = figure.axes[0].collections
     assert fill.get_label() == "y"
@@ -105,7 +105,7 @@ def test_spans_and_lines_are_recorded_as_decorators(tmp_path: Path) -> None:
     assert len(ax.actions) == 2
 
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     texts = {text.get_text() for text in figure.axes[0].texts}
     assert {"window", "limit"} <= texts
@@ -121,8 +121,8 @@ def test_two_figures_sharing_a_dataset_register_it_once(tmp_path: Path) -> None:
     ax2.scatter(t, y)
 
     project = LimelightProject(title="T", authors=["Test"])
-    first.add_to(project, id="first", title="First")
-    second.add_to(project, id="second", title="Second")
+    project.add_figure(first, id="first", title="First")
+    project.add_figure(second, id="second", title="Second")
     assert second.dataset_id == "first-data"
     assert [dataset.id for dataset in project.datasets] == ["first-data"]
     assert second.name_for(y) == "y"
@@ -145,7 +145,7 @@ def test_view_builder_clips_regions_to_its_window(tmp_path: Path) -> None:
     ax[0].plot([0.0, 1.0], [0.0, 1.0])
     ax[1].plot([0.0, 1.0], [1.0, 0.0])
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
 
     view = (
         fig.view(id="zoom")
@@ -153,7 +153,7 @@ def test_view_builder_clips_regions_to_its_window(tmp_path: Path) -> None:
         .shade_regions([(0.0, 0.2, "a"), (0.5, 0.9, "b"), (0.3, 0.4, "unlisted")], colors={"a": "#ff0000", "b": "#00ff00"}, y=(0.0, 1.0))
         .hline(0.5, label="half", panel=2)
     )
-    assert view.story(project) == "@figure(zoom)"
+    assert project.add_figure_view(view).id == "zoom"
     refs = [action.ref for action in view.actions]
     assert refs == ["fig-plot", "fig-plot", "fig-plot", "fig-plot2"]
     assert "xLower = 0.1" in str(view.actions[1].action) and "xUpper = 0.2" in str(view.actions[1].action)
@@ -185,7 +185,7 @@ def test_plot_takes_format_strings_bare_y_and_several_lines(tmp_path: Path) -> N
     assert bare.x == "index"
 
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     first = figure.axes[0].get_lines()[0]
     assert (first.get_linestyle(), first.get_color()) == ("--", "r")
@@ -244,7 +244,7 @@ def test_scatter_captures_alpha_size_and_per_point_colour(tmp_path: Path) -> Non
     assert scatter.color_by == scatter.array == "pts"
 
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     [points] = [c for c in figure.axes[0].collections if len(c.get_offsets()) == 6]
     assert points.get_sizes()[0] == 80.0
@@ -270,7 +270,7 @@ def test_steps_mid_round_trips(tmp_path: Path) -> None:
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0, 2.0], [1.0, 3.0, 2.0], drawstyle="steps-mid")
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     assert figure.axes[0].get_lines()[0].get_drawstyle() == "steps-mid"
 
@@ -311,7 +311,7 @@ def test_shared_axes_link_in_the_app_as_in_matplotlib(tmp_path: Path, sharex, sh
     top.plot([0.0, 1.0], [0.0, 1.0])
     bottom.plot([0.0, 2.0], [0.0, 5.0])
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     assert (_linked(figure, "x"), _linked(figure, "y")) == (x_linked, y_linked)
     preview = fig.mpl_figure
@@ -331,7 +331,7 @@ def test_panels_with_different_lengths_get_a_dataset_per_length(tmp_path: Path) 
     top.plot(np.linspace(0.0, 1.0, 5), np.zeros(5))
     bottom.plot(np.linspace(0.0, 1.0, 9), np.ones(9))
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     assert [dataset.id for dataset in project.datasets] == ["fig-data", "fig-data-n9"]
     figure, _ = _write_and_render(project, tmp_path, "fig")
     assert len(figure.axes[1].get_lines()[0].get_xdata()) == 9
@@ -343,10 +343,10 @@ def test_a_shared_dataset_takes_columns_captured_after_it_was_added(tmp_path: Pa
     first, ax1 = mpl_subplots(dataset=shared)
     ax1.plot(t, t)
     project = LimelightProject(title="T", authors=["Test"])
-    first.add_to(project, id="first", title="First")
+    project.add_figure(first, id="first", title="First")
     second, ax2 = mpl_subplots(dataset=shared)
     ax2.plot(t, t * 3)
-    second.add_to(project, id="second", title="Second")
+    project.add_figure(second, id="second", title="Second")
     assert [dataset.id for dataset in project.datasets] == ["first-data"]
     figure, _ = _write_and_render(project, tmp_path, "second")
     assert np.allclose(figure.axes[0].get_lines()[0].get_ydata(), t * 3)
@@ -355,7 +355,7 @@ def test_a_shared_dataset_takes_columns_captured_after_it_was_added(tmp_path: Pa
 def test_panels_from_different_datasets_are_refused() -> None:
     project = LimelightProject(title="T", authors=["Test"])
     with pytest.raises(ValueError, match="different CapturingDatasets"):
-        project.add_mpl_figure(id="fig", title="Fig", panels=[CapturingAxes(Figure().add_subplot()), CapturingAxes(Figure().add_subplot())])
+        project._add_mpl_figure(id="fig", title="Fig", panels=[CapturingAxes(Figure().add_subplot()), CapturingAxes(Figure().add_subplot())])
 
 
 def test_to_panel_defaults_to_the_dataset_id() -> None:
@@ -389,7 +389,7 @@ def test_a_grid_keeps_its_layout_in_the_app(tmp_path: Path) -> None:
     for axes in grid.flat:
         axes.plot(x, x)
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     assert all(panel.frame is not None for panel in fig.panels)
 
     figure, _ = _write_and_render(project, tmp_path, "fig")
@@ -402,7 +402,7 @@ def test_a_single_column_still_stacks() -> None:
     top.plot([0.0, 1.0], [0.0, 1.0])
     bottom.plot([0.0, 1.0], [1.0, 0.0])
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     assert [panel.frame for panel in fig.panels] == [None, None]
 
 
@@ -413,7 +413,7 @@ def test_a_grid_colour_bar_sits_beside_its_panel_as_in_the_preview(tmp_path: Pat
     points = grid[1].scatter(x, x, c=x)
     fig.colorbar(points, ax=grid[1], label="level")
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
 
     figure, _ = _write_and_render(project, tmp_path, "fig")
     figure.set_size_inches(8, 3)
@@ -426,7 +426,7 @@ def test_a_colour_bar_appears_only_when_the_script_made_one(tmp_path: Path) -> N
     fig, ax = mpl_subplots()
     ax.scatter(x, x, c=x)
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     assert len(figure.axes) == 1
 
@@ -454,7 +454,7 @@ def test_dates_on_x_make_a_time_axis_in_the_app(tmp_path: Path) -> None:
     ax.axvline(np.datetime64("2026-01-02"), label="mid")
     ax.set_xlim(np.datetime64("2025-12-31"), np.datetime64("2026-01-04"))
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, manifest = _write_and_render(project, tmp_path, "fig")
 
     [axes_spec] = manifest["figures"][0]["axesSpecs"]
@@ -482,7 +482,7 @@ def test_pyplot_calls_inside_capture_are_recorded(tmp_path: Path) -> None:
     assert fig.panels[0].title == "Top"
 
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     upper, lower = figure.axes
     assert lower in upper.get_shared_x_axes().get_siblings(upper)
@@ -502,7 +502,7 @@ def test_a_legend_carries_over_only_when_the_preview_has_one(tmp_path: Path) -> 
     with_legend.legend()
     without.plot([0.0, 1.0], [1.0, 0.0], label="not shown")
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     assert [axes.get_legend() is not None for axes in figure.axes] == [True, False]
 
@@ -511,7 +511,7 @@ def test_calls_after_add_to_draw_in_the_preview_only_and_warn(tmp_path: Path) ->
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [0.0, 1.0])
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
 
     with pytest.warns(MplCaptureWarning, match="already added"):
         ax.plot([0.0, 1.0], [5.0, 6.0])
@@ -543,7 +543,7 @@ def test_every_one_character_matplotlib_marker_is_captured_as_it_is(tmp_path: Pa
             ax.plot(x, np.array([offset, offset + 1.0, offset]), "k" + marker)
     assert [line.marker for line in ax.lines] == markers
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, _ = _write_and_render(project, tmp_path, "fig")
     assert [line.get_marker() for line in figure.axes[0].get_lines()][: len(markers)] == markers
 
@@ -555,7 +555,7 @@ def test_strings_on_an_axis_make_it_discrete(tmp_path: Path) -> None:
     times = np.array([1.0, 2.0, 3.0])
     by_event.scatter(times, ["start", "stop", "start"])
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, manifest = _write_and_render(project, tmp_path, "fig")
 
     region_axis = manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
@@ -576,7 +576,7 @@ def test_stems_are_captured_with_their_colour_and_baseline(tmp_path: Path) -> No
     assert second.x == "index"
 
     project = LimelightProject(title="T", authors=["Test"])
-    fig.add_to(project, id="fig", title="Fig")
+    project.add_figure(fig, id="fig", title="Fig")
     figure, manifest = _write_and_render(project, tmp_path, "fig")
     stems = [action for action in manifest["figures"][0]["axesSpecs"][0]["actions"] if "baseline" in action.get("AxesActionAddData", action)]
     assert len(stems) == 2

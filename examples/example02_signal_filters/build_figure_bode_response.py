@@ -1,9 +1,13 @@
-"""Figure: the Bode magnitude and phase of the filter the dropdown picks."""
+"""Figure: the Bode magnitude and phase of the filter the dropdown picks.
+
+Its view marks the input's component frequencies down both panels, so a
+component lines up across the magnitude and the phase.
+"""
 
 from __future__ import annotations
 
 from common import dataset_package, figure_package, run_here
-from signals import FILTER, FILTER_FORM, FILTERS
+from signals import COMPONENT_FREQUENCIES_HZ, FILTER, FILTER_FORM, FILTERS
 
 from limelight import mpl_subplots, read_dataset_package
 
@@ -39,7 +43,11 @@ def main() -> None:
         ),
         forms=[FILTER_FORM],
     )
-    print(fig.write_pfig(figure_package("bode-response"), overwrite=True))
+    view = fig.view(id="bode-response")
+    for frequency_hz in COMPONENT_FREQUENCIES_HZ:
+        for panel in (1, 2):
+            view.vline(frequency_hz, label=f"{frequency_hz:g} Hz", panel=panel)
+    print(fig.write_pfig(figure_package("bode-response"), views=[view], overwrite=True))
 
 
 if __name__ == "__main__":

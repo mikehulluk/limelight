@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from common import dataset_package, figure_package, run_here
 
-from limelight import AxisDataType, LimelightProject, ScatterArtist, figure_view_builder
+from limelight import AxisDataType, LimelightProject, ScatterArtist
 
 
 def main() -> None:
@@ -36,8 +36,7 @@ def main() -> None:
         x_axis=AxisDataType.continuous(label="Depth", unit="m"),
         y_axis=AxisDataType.continuous(label="Temperature", unit="C"),
     )
-    views = [figure_view_builder("categorical-color-by", id="categorical-color-by")]
-    print(project.write_figure_package("categorical-color-by", figure_package("categorical-color-by"), views=views, overwrite=True))
+    print(project.write_figure_package("categorical-color-by", figure_package("categorical-color-by"), overwrite=True))
 
 
 if __name__ == "__main__":

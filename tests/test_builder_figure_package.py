@@ -95,7 +95,7 @@ def test_a_builder_figure_refers_to_its_dataset_package_and_carries_its_own_data
     package = read_figure_package(figure)
     assert [view.id for view in package.views] == ["waves-zoom"]
 
-    output = _report(tmp_path, waves, figure).write_folder(tmp_path / "report.llf")
+    output = _report(tmp_path, waves, figure).write(tmp_path / "report.llf")
     manifest_json = open_limelight(output).manifest_json()
     validate_manifest_semantics(manifest_json)
     assert sorted(path.name for path in (output / "data").iterdir()) == ["marks.csv", "waves.csv"]

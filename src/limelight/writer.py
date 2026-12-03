@@ -10,8 +10,8 @@ import math
 import os
 import re
 import shutil
-import warnings
 from collections import Counter
+import dataclasses
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -38,11 +38,9 @@ from .geometry import (
 )
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .reader import (
-    DEPRECATED_FOLDER_SUFFIXES,
-    FOLDER_SUFFIXES,
-    LL_FOLDER_DEPRECATION,
     LOCAL_FOLDER_SUFFIX,
     PACKAGE_SUFFIXES,
+    ZIP_SUFFIXES,
     LimelightError,
 )
 from .remote_files import RemoteFile
@@ -1917,6 +1915,16 @@ class ControlParameter:
     ) -> "ControlParameter":
         return cls(id=id, label=label, data_type=ControlParameterDataType.time(default=default, min=min, max=max))
 
+    def dropdown(self, *, id: str | None = None, label: str | None = None) -> "DropdownCtrlSpec":
+        """A dropdown that sets this parameter, for a figure's form. The figure
+        brings the parameter with it; `id` is `<parameter id>-control` unless given."""
+        return DropdownCtrlSpec(id=id or f"{self.id}-control", control_parameter=self.id, label=label, parameter=self)
+
+    def slider(self, *, id: str | None = None, label: str | None = None) -> "SliderCtrlSpec":
+        """A slider that sets this parameter, for a figure's form. The figure
+        brings the parameter with it; `id` is `<parameter id>-control` unless given."""
+        return SliderCtrlSpec(id=id or f"{self.id}-control", control_parameter=self.id, label=label, parameter=self)
+
     def when(self, value: str) -> "TextControlParameterMatch":
         """The match `visible_when=` takes: shown while this parameter is `value`.
 
@@ -1956,6 +1964,9 @@ class DropdownCtrlSpec:
     id: str
     control_parameter: str
     label: str | None = None
+    # The parameter itself, when the control came from `ControlParameter.dropdown`:
+    # the figure it is on brings it to the project. Not part of the manifest.
+    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False, metadata={"package": False})
 
     def render(self) -> str:
         payload = _record(
@@ -1973,6 +1984,9 @@ class SliderCtrlSpec:
     id: str
     control_parameter: str
     label: str | None = None
+    # The parameter itself, when the control came from `ControlParameter.slider`:
+    # the figure it is on brings it to the project. Not part of the manifest.
+    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False, metadata={"package": False})
 
     def render(self) -> str:
         payload = _record(
@@ -2011,18 +2025,6 @@ class FormSpec:
                 ("controls", _list([control.render() for control in self.controls], "Limelight.FormCtrlSpec")),
             ]
         )
-
-
-def _one_form(
-    controls: Sequence[DropdownCtrlSpec | SliderCtrlSpec],
-    title: str | None,
-    caption: str | None,
-) -> list[FormSpec]:
-    """The single form a builder's `controls=` makes, or none when it names no controls."""
-
-    if not controls:
-        return []
-    return [FormSpec(controls=list(controls), title=title, caption=caption)]
 
 
 @dataclass
@@ -2222,6 +2224,9 @@ class FigureSpec:
 @dataclass(frozen=True)
 class MapAction:
     expression: str
+    # Files the action draws from, which the report copies in: each a path in
+    # the package, and the file on disk it is copied from.
+    files: tuple[tuple[str, Path], ...] = field(default=(), compare=False, repr=False, metadata={"package": False})
 
     def render(self) -> str:
         return self.expression
@@ -2279,12 +2284,16 @@ def map_action_add_dataset_scatter(
 def map_action_add_geojson_layer(
     *,
     id: str,
-    path: str,
+    file: str | Path,
     label: str | None = None,
     fill: str | None = "#eeeeee",
     stroke: str | None = "#888888",
     alpha: float | None = 0.75,
 ) -> MapAction:
+    """A layer of GeoJSON shapes drawn under the map's points. `file` is the
+    GeoJSON on disk; writing the report copies it in, as `data/<its name>`."""
+    source = Path(file)
+    path = f"data/{source.name}"
     layer = _record(
         [
             ("id", _quote(id)),
@@ -2295,7 +2304,7 @@ def map_action_add_geojson_layer(
             ("alpha", _optional_double(alpha)),
         ]
     )
-    return MapAction(_constructor("Limelight.MapAction.MapActionAddGeoJsonLayer", layer))
+    return MapAction(_constructor("Limelight.MapAction.MapActionAddGeoJsonLayer", layer), files=((path, source),))
 
 
 @dataclass(frozen=True)
@@ -2506,40 +2515,30 @@ def _axes_action_from_value(value: Any) -> AxesAction:
     raise ValueError(f"Unsupported axes action value {value!r}")
 
 
-def axes_action_set_x_float_limits(lower: float, upper: float) -> AxesAction:
-    limit = _constructor(
-        "Limelight.AxisLimit.AxisLimitXFloat",
-        _record([("xLower", _dhall_float(lower)), ("xUpper", _dhall_float(upper))]),
-    )
-    return AxesAction(_constructor("Limelight.AxesAction.AxesActionSetLimits", f"({limit})"))
+def axes_action_set_x_limits(lower: float | str, upper: float | str) -> AxesAction:
+    """Show x from `lower` to `upper`: numbers, or ISO dates on a time axis."""
+    return AxesAction(_constructor("Limelight.AxesAction.AxesActionSetLimits", f"({_axis_limit('x', lower, upper)})"))
 
 
-def axes_action_set_y_float_limits(lower: float, upper: float) -> AxesAction:
-    limit = _constructor(
-        "Limelight.AxisLimit.AxisLimitYFloat",
-        _record([("yLower", _dhall_float(lower)), ("yUpper", _dhall_float(upper))]),
-    )
-    return AxesAction(_constructor("Limelight.AxesAction.AxesActionSetLimits", f"({limit})"))
+def axes_action_set_y_limits(lower: float | str, upper: float | str) -> AxesAction:
+    """Show y from `lower` to `upper`: numbers, or ISO dates on a time axis."""
+    return AxesAction(_constructor("Limelight.AxesAction.AxesActionSetLimits", f"({_axis_limit('y', lower, upper)})"))
 
 
 def axes_action_add_axis_window_decorator(
     *,
-    lower: float,
-    upper: float,
+    lower: float | str,
+    upper: float | str,
     label: str | None = None,
     color: str | None = None,
     alpha: float | None = None,
     linewidth: float | None = None,
 ) -> AxesAction:
+    """A vertical line (`lower == upper`) or band between two x values: numbers,
+    or ISO dates on a time axis."""
     decorator = _record(
         [
-            (
-                "xLimit",
-                _constructor(
-                    "Limelight.AxisLimit.AxisLimitXFloat",
-                    _record([("xLower", _dhall_float(lower)), ("xUpper", _dhall_float(upper))]),
-                ),
-            ),
+            ("xLimit", _axis_limit("x", lower, upper)),
             ("floatingLabel", _optional_display_text(label)),
             ("color", _optional_text(color)),
             ("alpha", _optional_double(alpha)),
@@ -2556,8 +2555,8 @@ def axes_action_add_axis_window_decorator(
 
 def axes_action_add_y_axis_window_decorator(
     *,
-    lower: float,
-    upper: float,
+    lower: float | str,
+    upper: float | str,
     label: str | None = None,
     color: str | None = None,
     alpha: float | None = None,
@@ -2568,13 +2567,7 @@ def axes_action_add_y_axis_window_decorator(
 
     decorator = _record(
         [
-            (
-                "yLimit",
-                _constructor(
-                    "Limelight.AxisLimit.AxisLimitYFloat",
-                    _record([("yLower", _dhall_float(lower)), ("yUpper", _dhall_float(upper))]),
-                ),
-            ),
+            ("yLimit", _axis_limit("y", lower, upper)),
             ("floatingLabel", _optional_display_text(label)),
             ("color", _optional_text(color)),
             ("alpha", _optional_double(alpha)),
@@ -2585,54 +2578,6 @@ def axes_action_add_y_axis_window_decorator(
         _constructor(
             "Limelight.AxesAction.AxesActionAddDecorator",
             f"({_constructor('Limelight.AxesDecorator.AxesDecoratorHSpan', decorator)})",
-        )
-    )
-
-
-def axes_action_set_x_utc_time_limits(start: str, end: str) -> AxesAction:
-    limit = _constructor(
-        "Limelight.AxisLimit.AxisLimitXUtcTime",
-        _record([("xStart", _quote(start)), ("xEnd", _quote(end))]),
-    )
-    return AxesAction(_constructor("Limelight.AxesAction.AxesActionSetLimits", f"({limit})"))
-
-
-def axes_action_set_y_utc_time_limits(start: str, end: str) -> AxesAction:
-    limit = _constructor(
-        "Limelight.AxisLimit.AxisLimitYUtcTime",
-        _record([("yStart", _quote(start)), ("yEnd", _quote(end))]),
-    )
-    return AxesAction(_constructor("Limelight.AxesAction.AxesActionSetLimits", f"({limit})"))
-
-
-def axes_action_add_utc_time_window_decorator(
-    *,
-    start: str,
-    end: str,
-    label: str | None = None,
-    color: str | None = None,
-    alpha: float | None = None,
-    linewidth: float | None = None,
-) -> AxesAction:
-    decorator = _record(
-        [
-            (
-                "xLimit",
-                _constructor(
-                    "Limelight.AxisLimit.AxisLimitXUtcTime",
-                    _record([("xStart", _quote(start)), ("xEnd", _quote(end))]),
-                ),
-            ),
-            ("floatingLabel", _optional_display_text(label)),
-            ("color", _optional_text(color)),
-            ("alpha", _optional_double(alpha)),
-            ("linewidth", _optional_double(linewidth)),
-        ]
-    )
-    return AxesAction(
-        _constructor(
-            "Limelight.AxesAction.AxesActionAddDecorator",
-            f"({_constructor('Limelight.AxesDecorator.AxesDecoratorVSpan', decorator)})",
         )
     )
 
@@ -2665,9 +2610,8 @@ def axes_action_add_rect_decorator(
     alpha: float | None = None,
 ) -> AxesAction:
     """A shaded box between the given bounds, drawn over the data without
-    changing the axes' limits. Bounds on a time axis are ISO date strings, as
-    for `axes_action_add_utc_time_window_decorator`; anywhere else they are
-    numbers."""
+    changing the axes' limits. Bounds on a time axis are ISO date strings;
+    anywhere else they are numbers."""
 
     decorator = _record(
         [
@@ -2723,7 +2667,7 @@ def panel_axes_id(figure_id: str, panel: int = 1) -> str:
     return f"{figure_id}-plot{'' if panel == 1 else panel}"
 
 
-def figure_view_action(figure_id: str, action: AxesAction | str, *, panel: int = 1) -> FigureViewAction:
+def _figure_view_action(figure_id: str, action: AxesAction | str, *, panel: int = 1) -> FigureViewAction:
     """An action for one panel of a figure, the first unless `panel` says otherwise.
 
     A panel given an `id` of its own is aimed at by that id, which
@@ -2746,7 +2690,10 @@ class FigureViewBuilder:
             .xlim(1.5, 2.2) \\
             .shade_regions(regions, colors=STEP_COLORS, y=(0.0, y_max)) \\
             .hline(1.0, label="1.0s", color="#888888", alpha=0.5, linewidth=0.9)
-        markdown = view.story(project)
+
+    A figure package carries it (`views=[view]`), or a report adds it with
+    `project.add_figure_view(view)`; the story places it as
+    `@figure(dt-scatter-zoom-c1)`.
 
     `shade_regions`/`shade`/`vline`/`hline` all accept `panel=` for a
     multi-panel figure; `shade_regions` clips to whatever `xlim` last set on
@@ -2760,19 +2707,21 @@ class FigureViewBuilder:
         self._x_window: tuple[float, float] | None = None
 
     def _add(self, action: AxesAction, panel: int) -> "FigureViewBuilder":
-        self.actions.append(figure_view_action(self.figure_id, action, panel=panel))
+        self.actions.append(_figure_view_action(self.figure_id, action, panel=panel))
         return self
 
-    def xlim(self, lower: float, upper: float, *, panel: int = 1) -> "FigureViewBuilder":
-        self._x_window = (lower, upper)
-        return self._add(axes_action_set_x_float_limits(lower, upper), panel)
+    def xlim(self, lower: float | str, upper: float | str, *, panel: int = 1) -> "FigureViewBuilder":
+        """Show x from `lower` to `upper`: numbers, or ISO dates on a time axis."""
+        if not isinstance(lower, str):
+            self._x_window = (lower, upper)
+        return self._add(axes_action_set_x_limits(lower, upper), panel)
 
-    def ylim(self, lower: float, upper: float, *, panel: int = 1) -> "FigureViewBuilder":
-        return self._add(axes_action_set_y_float_limits(lower, upper), panel)
+    def ylim(self, lower: float | str, upper: float | str, *, panel: int = 1) -> "FigureViewBuilder":
+        return self._add(axes_action_set_y_limits(lower, upper), panel)
 
     def vline(
         self,
-        x: float,
+        x: float | str,
         *,
         label: str | None = None,
         color: str | None = None,
@@ -2787,7 +2736,7 @@ class FigureViewBuilder:
 
     def hline(
         self,
-        y: float,
+        y: float | str,
         *,
         label: str | None = None,
         color: str | None = None,
@@ -2802,8 +2751,8 @@ class FigureViewBuilder:
 
     def vspan(
         self,
-        lower: float,
-        upper: float,
+        lower: float | str,
+        upper: float | str,
         *,
         label: str | None = None,
         color: str | None = None,
@@ -2817,8 +2766,8 @@ class FigureViewBuilder:
 
     def hspan(
         self,
-        lower: float,
-        upper: float,
+        lower: float | str,
+        upper: float | str,
         *,
         label: str | None = None,
         color: str | None = None,
@@ -2833,8 +2782,8 @@ class FigureViewBuilder:
     def shade(
         self,
         *,
-        x: tuple[float, float],
-        y: tuple[float, float],
+        x: tuple[float | str, float | str],
+        y: tuple[float | str, float | str],
         color: str | None = None,
         alpha: float | None = None,
         label: str | None = None,
@@ -2891,8 +2840,6 @@ class FigureViewBuilder:
             self.shade(x=(clipped_start, clipped_end), y=y, color=color, alpha=alpha, panel=panel)
         return self
 
-    def story(self, project: "LimelightProject") -> str:
-        return project.story_figure(self.figure_id, id=self.id, actions=self.actions)
 
 
 def figure_view_builder(figure_id: str, *, id: str | None = None) -> FigureViewBuilder:
@@ -3029,7 +2976,7 @@ def hdf_source(
     path; the manifest names it relative to the folder holding the
     package, so the two can move together. The file's SHA-256 and size are
     recorded, and the file must still be those bytes when the package is
-    written and whenever it is read. `LL bundle` (or `write_archive`)
+    written and whenever it is read. `LL bundle` (or `write` to a `.limelight`)
     copies it into the package. A source has one residency, so `url` or
     `remote` with `local_path` is an error.
     """
@@ -3114,6 +3061,30 @@ def hdf_source(
     return dataset
 
 
+def carried_control_parameters(value: Any) -> list[ControlParameter]:
+    """The control parameters `value` (a figure, or any part of one) carries, in
+    the order met: those of its `parameter.when(...)` matches and of its
+    controls made with `parameter.dropdown()`/`.slider()`."""
+    found: dict[str, ControlParameter] = {}
+
+    def walk(item: Any) -> None:
+        if isinstance(item, (TextControlParameterMatch, DropdownCtrlSpec, SliderCtrlSpec)):
+            if item.parameter is not None:
+                found.setdefault(item.parameter.id, item.parameter)
+        elif dataclasses.is_dataclass(item) and not isinstance(item, type):
+            for item_field in dataclasses.fields(item):
+                walk(getattr(item, item_field.name))
+        elif isinstance(item, (list, tuple)):
+            for element in item:
+                walk(element)
+        elif isinstance(item, dict):
+            for element in item.values():
+                walk(element)
+
+    walk(value)
+    return list(found.values())
+
+
 class LimelightProject:
     def __init__(
         self,
@@ -3158,35 +3129,24 @@ class LimelightProject:
         self.figures: list[FigureSpec] = self.figure_specs
         self.figure_views: list[FigureView] = []
         self.story_markdown: str | None = None
-        self.story_base_dir = Path(".")
+        self.story_base_dir: Path | None = None
         self.story_signers: list[tuple[str, bytes]] = []
         self.image_assets: list[ImageAsset] = []
         self._declared_images: list[_DeclaredImage] = []
         self._resolved_story: ResolvedStory | None = None
-        self._story_figure_view_index = 0
         self.image_max_width = DEFAULT_MAX_WIDTH
         self.image_package_prefix = "assets/images"
 
-    def add_control_parameter(
-        self,
-        parameter: ControlParameter | None = None,
-        *,
-        id: str | None = None,
-        label: str | None = None,
-        data_type: ControlParameterDataType | None = None,
-    ) -> ControlParameter:
-        """Add a control parameter: `parameter`, one made with `ControlParameter.discrete(...)`
-        and the like, or one described by `id`, `label` and `data_type`.
+    def add_control_parameter(self, parameter: ControlParameter) -> ControlParameter:
+        """Add a control parameter, made with `ControlParameter.discrete(...)` and the like.
 
-        The same parameter added twice - by the report and by a figure package
-        that carries it - is added once; a different one under a taken id is refused.
+        A figure brings the parameters it uses - in a `visible_when=` match,
+        or set by a control made with `parameter.dropdown()`/`.slider()` -
+        so this is for one no figure brings. The same parameter added twice
+        is added once; a different one under a taken id is refused.
         """
-        if parameter is None:
-            if id is None or label is None or data_type is None:
-                raise TypeError("add_control_parameter needs a ControlParameter, or id=, label= and data_type=")
-            parameter = ControlParameter(id=id, label=label, data_type=data_type)
-        elif id is not None or label is not None or data_type is not None:
-            raise TypeError("add_control_parameter takes a ControlParameter or id=/label=/data_type=, not both")
+        if not isinstance(parameter, ControlParameter):
+            raise TypeError(f"add_control_parameter takes a ControlParameter, not {type(parameter).__name__}")
         existing = next((item for item in self.control_parameters if item.id == parameter.id), None)
         if existing is not None:
             if existing != parameter:
@@ -3198,72 +3158,35 @@ class LimelightProject:
         self.control_parameters.append(parameter)
         return parameter
 
-    def add_discrete_control_parameter(
-        self,
-        *,
-        id: str,
-        label: str,
-        options: Sequence[TextOption | tuple[str, str]],
-        default: str | None = None,
-    ) -> ControlParameter:
-        return self.add_control_parameter(
-            id=id,
-            label=label,
-            data_type=ControlParameterDataType.discrete(options=options, default=default),
-        )
-
-    def add_integer_control_parameter(
-        self,
-        *,
-        id: str,
-        label: str,
-        default: int | None = None,
-        min: int | None = None,
-        max: int | None = None,
-    ) -> ControlParameter:
-        return self.add_control_parameter(
-            id=id,
-            label=label,
-            data_type=ControlParameterDataType.integer(default=default, min=min, max=max),
-        )
-
-    def add_float_control_parameter(
-        self,
-        *,
-        id: str,
-        label: str,
-        default: float | None = None,
-        min: float | None = None,
-        max: float | None = None,
-    ) -> ControlParameter:
-        return self.add_control_parameter(
-            id=id,
-            label=label,
-            data_type=ControlParameterDataType.float(default=default, min=min, max=max),
-        )
-
-    def add_time_control_parameter(
-        self,
-        *,
-        id: str,
-        label: str,
-        default: str | None = None,
-        min: str | None = None,
-        max: str | None = None,
-    ) -> ControlParameter:
-        return self.add_control_parameter(
-            id=id,
-            label=label,
-            data_type=ControlParameterDataType.time(default=default, min=min, max=max),
-        )
-
     def add_figure_view(
         self,
+        view: "FigureView | FigureViewBuilder | None" = None,
         *,
-        id: str,
-        ref: str,
+        id: str | None = None,
+        ref: str | None = None,
         actions: Sequence[FigureViewAction | str] = (),
     ) -> FigureView:
+        """Add a view of a figure, which the story places as `@figure(id)`.
+
+        Give the view - `fig.view(id=...)`, `figure_view_builder(figure_id,
+        id=...)` or a `FigureView` - or its `id`, the figure it shows (`ref`)
+        and its `actions`. A figure package brings its own views; this is
+        for a view the report adds.
+        """
+
+        if view is not None:
+            if id is not None or ref is not None or actions:
+                raise TypeError("add_figure_view takes a view, or id= and ref=, not both")
+            if isinstance(view, FigureViewBuilder):
+                id, ref, actions = view.id, view.figure_id, view.actions
+            elif isinstance(view, FigureView):
+                id, ref, actions = view.id, view.ref, view.actions
+            else:
+                raise TypeError(f"add_figure_view takes a FigureView or a view builder, not {type(view).__name__}")
+        if id is None or ref is None:
+            raise TypeError("a figure view needs an id, which the story names, and the figure it shows (ref)")
+        if any(existing.id == id for existing in self.figure_views):
+            raise ValueError(f"this project already has a figure view {id!r}")
         figure_view = FigureView(
             id=id,
             ref=ref,
@@ -3272,36 +3195,23 @@ class LimelightProject:
         self.figure_views.append(figure_view)
         return figure_view
 
-    def story_figure(
-        self,
-        ref: str,
-        *,
-        id: str | None = None,
-        actions: Sequence[FigureViewAction | str] = (),
-    ) -> str:
-        figure_view_id = id or f"figure-view-{self._story_figure_view_index}"
-        self._story_figure_view_index += 1
-        # No number is given: a reader numbers views from the finished
-        # document, as they meet them, not from the order of these calls.
-        self.add_figure_view(id=figure_view_id, ref=ref, actions=actions)
-        return f"@figure({figure_view_id})"
-
     def set_story_markdown(
         self,
         markdown: str,
         *,
-        base_dir: str | Path,
+        base_dir: str | Path | None = None,
         signers: Sequence[tuple[str, bytes]] = (),
     ) -> None:
         """Set the story from a string.
 
-        ``base_dir`` is what relative image paths are resolved against. A story
-        read from a file gets that for free; one built in Python has to say,
-        since the working directory is whatever the script was run from.
+        ``base_dir`` is what relative image paths are resolved against, needed
+        only when the story has one. A story read from a file gets that for
+        free; one built in Python has to say, since the working directory is
+        whatever the script was run from.
         """
 
         self.story_markdown = markdown.strip() + "\n"
-        self.story_base_dir = Path(base_dir)
+        self.story_base_dir = Path(base_dir) if base_dir is not None else None
         self.story_signers = list(signers)
         self._resolved_story = None
 
@@ -3566,9 +3476,8 @@ class LimelightProject:
         Every panel is a Panel and every form a FormSpec; `add_line_figure`
         is the case of one of each, named on the call.
 
-        `source`, given instead, is an `mpl_capture.CapturingFigure` (or
-        anything else with a matching `.add_to(project, **overrides)`
-        method): `project.add_figure(cap_fig)` alone is enough once
+        `source`, given instead, is an `mpl_capture.CapturingFigure`:
+        `project.add_figure(cap_fig)` alone is enough once
         `cap_fig.configure(id=..., title=...)` has set what it needs; any
         `id`/`title`/`caption`/`size`/`dataset_id`/`provenance` given here
         too overrides what `configure()` set. `panels`/`map_specs`/
@@ -3577,7 +3486,7 @@ class LimelightProject:
         """
 
         if source is not None:
-            return source.add_to(
+            return source._add_to(
                 self, id=id, title=title, caption=caption, size=size, dataset_id=dataset_id, provenance=provenance
             )
 
@@ -3594,6 +3503,8 @@ class LimelightProject:
             table_views=list(table_views),
             forms=list(forms),
         )
+        for parameter in carried_control_parameters(figure_spec):
+            self.add_control_parameter(parameter)
         self.figure_specs.append(figure_spec)
         return figure_spec
 
@@ -3645,7 +3556,8 @@ class LimelightProject:
         This project is the figure script's own: the report adds the package
         with `add_figure_package`, as it adds a captured figure's. The
         package holds the figure, the `views` given (`figure_view_builder(
-        figure_id, id=...)`), and the datasets the figure draws from - except
+        figure_id, id=...)`; with none, one plain view with the figure's id),
+        and the datasets the figure draws from - except
         those from dataset packages, which it refers to, so the report must
         add those dataset packages, and the control parameters the figure
         uses, which the report adds with it. The preview is drawn as `LL pdf` draws the
@@ -3659,7 +3571,7 @@ class LimelightProject:
             self, figure_id, path, context=context, views=views, overwrite=overwrite
         )
 
-    def add_mpl_figure(
+    def _add_mpl_figure(
         self,
         *,
         id: str,
@@ -3697,7 +3609,7 @@ class LimelightProject:
         datasets = {builtins.id(panel.dataset): panel.dataset for panel in panels}
         if len(datasets) > 1:
             raise ValueError(
-                f"add_mpl_figure {id!r}: the panels capture into {len(datasets)} different CapturingDatasets; "
+                f"figure {id!r}: the panels capture into {len(datasets)} different CapturingDatasets; "
                 "build them with one subplots() call, or pass the same dataset= to each"
             )
         captured = next(iter(datasets.values()), None)
@@ -3787,12 +3699,10 @@ class LimelightProject:
         stem: Sequence[StemArtist] = (),
         time_series: Sequence[TimeSeriesArtist] = (),
         actions: Sequence[AxesAction] = (),
-        controls: Sequence[DropdownCtrlSpec | SliderCtrlSpec] = (),
+        forms: Sequence[FormSpec] = (),
         map_specs: Sequence[MapSpec] = (),
         table_views: Sequence[TableViewSpec] = (),
         size: FigureSize | None = None,
-        form_title: str | None = None,
-        form_caption: str | None = None,
     ) -> FigureSpec:
         """A figure of one panel, drawn from one dataset.
 
@@ -3827,7 +3737,7 @@ class LimelightProject:
             size=size,
             map_specs=map_specs,
             table_views=table_views,
-            forms=_one_form(controls, form_title, form_caption),
+            forms=list(forms),
         )
 
     def _index_is_absolute_time(self, dataset_id: str) -> bool:
@@ -3843,10 +3753,8 @@ class LimelightProject:
         title: str,
         map_specs: Sequence[MapSpec],
         caption: str | None = None,
-        controls: Sequence[DropdownCtrlSpec | SliderCtrlSpec] = (),
+        forms: Sequence[FormSpec] = (),
         table_views: Sequence[TableViewSpec] = (),
-        form_title: str | None = None,
-        form_caption: str | None = None,
     ) -> FigureSpec:
         return self.add_figure(
             id=id,
@@ -3854,14 +3762,12 @@ class LimelightProject:
             caption=caption,
             map_specs=map_specs,
             table_views=table_views,
-            forms=_one_form(controls, form_title, form_caption),
+            forms=list(forms),
         )
 
     def render_project_dhall(self, *, package_folder: Path | None = None, bundle_local: bool = False) -> str:
         """project.dhall. `package_folder` and `bundle_local` are for local
         sources: see `HdfDataset.render_source`."""
-        _, story_figure_views = self.render_story_markdown()
-        figure_views = [*self.figure_views, *story_figure_views]
         resolved = self.resolve_story()
 
         project = _record(
@@ -3906,7 +3812,7 @@ class LimelightProject:
                     "Limelight.Source",
                 )),
                 ("figures", _list([figure.render() for figure in self.figure_specs], "Limelight.FigureSpec")),
-                ("figureViews", _list([figure_view.render() for figure_view in figure_views], "Limelight.FigureView")),
+                ("figureViews", _list([figure_view.render() for figure_view in self.figure_views], "Limelight.FigureView")),
                 ("assets", _list([asset.render() for asset in resolved.assets], "Limelight.ImageAsset")),
                 ("codeTokens", _list(
                     [_record([("id", _quote(code_id)), ("path", _quote(_code_tokens_path(code_id)))])
@@ -3927,13 +3833,11 @@ class LimelightProject:
             ]
         )
 
-    def render_story_markdown(self) -> tuple[str, list[FigureView]]:
+    def render_story_markdown(self) -> str:
         """The authored story, or nothing: a package can be figures alone, and
         the app then shows no Story tab rather than a page with a title on it."""
 
-        if self.story_markdown is not None:
-            return self.story_markdown, []
-        return "", []
+        return self.story_markdown if self.story_markdown is not None else ""
 
     def resolve_story(self) -> ResolvedStory:
         """Package the story: convert its images, rewrite it, number it, sign it.
@@ -3947,7 +3851,7 @@ class LimelightProject:
         return self._resolved_story
 
     def _resolve_story(self) -> ResolvedStory:
-        authored, story_figure_views = self.render_story_markdown()
+        authored = self.render_story_markdown()
         assets, packaged_paths = self._package_story_images(authored)
         markdown = rewrite_image_destinations(authored, packaged_paths.get)
 
@@ -3958,7 +3862,7 @@ class LimelightProject:
         image_numbers: dict[str, int] = {}
         # Tables are numbered in a count of their own.
         table_spec_ids = {spec.id for spec in self.figure_specs if spec.table_views}
-        view_refs = {view.id: view.ref for view in [*self.figure_views, *story_figure_views] if view.id is not None}
+        view_refs = {view.id: view.ref for view in self.figure_views if view.id is not None}
         for item in numbered_story_items(markdown, is_table=lambda view_id: view_refs.get(view_id) in table_spec_ids):
             if item.kind == "figureView":
                 figure_view_numbers.setdefault(item.key, item.number)
@@ -4011,7 +3915,12 @@ class LimelightProject:
                     "signed, so images have to be bundled rather than fetched."
                 )
 
-            resolved_source = (self.story_base_dir / source).resolve()
+            if self.story_base_dir is None and not Path(source).is_absolute():
+                raise ImageConversionError(
+                    f"Story image {source!r} is a relative path, and the story was set without a base_dir "
+                    "to resolve it against: set_story_markdown(..., base_dir=...), or set_story_markdown_file"
+                )
+            resolved_source = (Path(source) if self.story_base_dir is None else self.story_base_dir / source).resolve()
             declared = declared_by_source.get(resolved_source)
             if declared is not None:
                 used_sources.add(resolved_source)
@@ -4082,29 +3991,37 @@ class LimelightProject:
         stem = _slugify_image_stem(source.stem)
         return f"{self.image_package_prefix}/{stem}-{digest}{converted.suffix}"
 
-    def write_folder(
-        self,
-        path: str | Path,
-        *,
-        overwrite: bool = False,
-        schema_dir: str | Path | None = None,
-        _bundle_local: bool = False,
-    ) -> Path:
-        """Write the package as a folder: `name.llf`, or `name.llf.local` if
-        it names local files (`add_hdf_dataset(local_path=...)`), which only
-        a `.llf.local` folder may. (`_bundle_local` is write_archive's: copy
-        local files in instead.)"""
+    def write(self, path: str | Path, *, overwrite: bool = False) -> Path:
+        """Write the report; return `path`. Its name says the form:
+
+        - `name.limelight` (or `name.ll`): one zip, always self-contained -
+          any local files are checked and copied in, as `LL bundle` would;
+        - `name.llf.local`: a folder that may name local files
+          (`add_hdf_dataset(local_path=...)`) rather than hold them;
+        - any other name, `name.llf` by convention: a folder holding everything.
+
+        A story that places a figure view the report does not have is
+        refused before anything is written.
+        """
+        target = Path(path)
+        if target.name.endswith(ZIP_SUFFIXES):
+            return self._write_archive(target, overwrite=overwrite)
+        return self._write_folder(target, overwrite=overwrite, bundle_local=False)
+
+    def _write_folder(self, path: str | Path, *, overwrite: bool, bundle_local: bool) -> Path:
+        """Write the package as a folder; `bundle_local` copies local files in."""
         package_root = Path(path)
+        # Checked before anything is written, so a bad report leaves the last one in place.
         self._check_story_figure_views()
+        map_files = self._map_files()
+        resolved = self.resolve_story()
         local_sources = [dataset for dataset in self.hdf_datasets if dataset.local_path is not None]
-        if local_sources and not _bundle_local and not package_root.name.endswith(LOCAL_FOLDER_SUFFIX):
+        if local_sources and not bundle_local and not package_root.name.endswith(LOCAL_FOLDER_SUFFIX):
             named = ", ".join(repr(dataset.id) for dataset in local_sources)
             raise ValueError(
                 f"{package_root.name}: this project references local files (sources {named}); "
-                f"write it as a *{LOCAL_FOLDER_SUFFIX} folder, or bundle them (write_archive, or LL bundle)"
+                f"write it as a *{LOCAL_FOLDER_SUFFIX} folder, or write a .limelight zip, which copies them in (or LL bundle)"
             )
-        if package_root.suffix in DEPRECATED_FOLDER_SUFFIXES:
-            warnings.warn(f"{package_root}: {LL_FOLDER_DEPRECATION}", DeprecationWarning, stacklevel=2)
         for dataset in local_sources:
             dataset.check_local_file_unchanged()
         if package_root.exists():
@@ -4123,11 +4040,14 @@ class LimelightProject:
         package_root.mkdir(parents=True, exist_ok=True)
         for dataset in self.datasets:
             dataset.write_csv(package_root)
+        for package_path, source in map_files.items():
+            target = package_root / package_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
         for hdf_dataset in self.hdf_datasets:
-            hdf_dataset.write_source_file(package_root, bundle_local=_bundle_local)
+            hdf_dataset.write_source_file(package_root, bundle_local=bundle_local)
 
-        self._copy_schema(package_root, schema_dir=schema_dir)
-        resolved = self.resolve_story()
+        self._copy_schema(package_root)
         for asset in resolved.assets:
             asset.write_asset_file(package_root)
         for font in self.fonts:
@@ -4140,28 +4060,14 @@ class LimelightProject:
         story_path.parent.mkdir(parents=True, exist_ok=True)
         story_path.write_text(resolved.markdown, encoding="utf-8", newline="\n")
         manifest = self.render_project_dhall(
-            package_folder=Path(os.path.abspath(package_root)).parent, bundle_local=_bundle_local
+            package_folder=Path(os.path.abspath(package_root)).parent, bundle_local=bundle_local
         )
         (package_root / "project.dhall").write_text(manifest, encoding="utf-8")
         return package_root
 
-    def write_archive(
-        self,
-        path: str | Path,
-        *,
-        overwrite: bool = False,
-        schema_dir: str | Path | None = None,
-    ) -> Path:
-        """Write the package as one zip: `name.limelight` or `name.ll`.
-
-        A zip is always self-contained: any local files are checked and
-        copied in, as `LL bundle` would."""
+    def _write_archive(self, path: Path, *, overwrite: bool) -> Path:
+        """Write the package as one self-contained zip."""
         archive_path = Path(path)
-        if archive_path.name.endswith((LOCAL_FOLDER_SUFFIX, *FOLDER_SUFFIXES)):
-            raise ValueError(
-                f"{archive_path.name}: {', '.join(FOLDER_SUFFIXES)} and {LOCAL_FOLDER_SUFFIX} are folder names; "
-                "a zip is .limelight or .ll (and there is no zip of a .local package)"
-            )
         if archive_path.exists():
             if not overwrite:
                 raise FileExistsError(f"{archive_path} already exists")
@@ -4171,9 +4077,7 @@ class LimelightProject:
 
         archive_path.parent.mkdir(parents=True, exist_ok=True)
         with TemporaryDirectory() as tmp:
-            folder = self.write_folder(
-                Path(tmp) / "package", overwrite=True, schema_dir=schema_dir, _bundle_local=True
-            )
+            folder = self._write_folder(Path(tmp) / "package", overwrite=True, bundle_local=True)
             # Sorted, with fixed times: the same project is the same bytes, so
             # a build tool that compares contents sees nothing changed.
             write_zip(
@@ -4182,21 +4086,39 @@ class LimelightProject:
             )
         return archive_path
 
+    def _map_files(self) -> dict[str, Path]:
+        """The files the maps' layers draw from, by their path in the package."""
+        files: dict[str, Path] = {}
+        taken = {dataset.path for dataset in [*self.datasets, *self.hdf_datasets]}
+        for figure in self.figure_specs:
+            for map_spec in figure.map_specs:
+                for action in map_spec.actions:
+                    for package_path, source in getattr(action, "files", ()):
+                        known = files.get(package_path)
+                        if package_path in taken or (known is not None and known.resolve() != source.resolve()):
+                            raise ValueError(
+                                f"figure {figure.id!r}: two files would be written at {package_path!r}; "
+                                "give one of them another name"
+                            )
+                        if not source.is_file():
+                            raise FileNotFoundError(f"figure {figure.id!r}: no GeoJSON file at {source}")
+                        files[package_path] = source
+        return files
+
     def _check_story_figure_views(self) -> None:
         """Refuse a story that places a figure view the project does not have."""
 
-        authored, story_figure_views = self.render_story_markdown()
         problem = unknown_story_figure_views(
-            authored,
-            [view.id for view in [*self.figure_views, *story_figure_views] if view.id is not None],
+            self.render_story_markdown(),
+            [view.id for view in self.figure_views if view.id is not None],
             [figure.id for figure in self.figure_specs],
         )
         if problem is not None:
             raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(id=..., ref=...)")
 
     @staticmethod
-    def _copy_schema(package_root: Path, schema_dir: str | Path | None = None) -> None:
-        source = Path(schema_dir) if schema_dir is not None else LANGUAGE_REFERENCE_DIR
+    def _copy_schema(package_root: Path) -> None:
+        source = LANGUAGE_REFERENCE_DIR
         if not source.exists():
             raise FileNotFoundError(f"Cannot find Limelight language reference at {source}")
 

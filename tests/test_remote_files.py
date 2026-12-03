@@ -49,7 +49,7 @@ def _package(tmp_path: Path, *, signers=()) -> tuple[Path, Path]:
         id="rec", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), url=URL, signers=signers
     )
     project.add_line_figure(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="v")])
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     return tmp_path / "pkg", h5
 
 
@@ -87,7 +87,7 @@ def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path
 def test_a_bundled_source_has_no_remote(tmp_path: Path) -> None:
     project = LimelightProject(title="local", authors=["Test"])
     project.add_hdf_dataset(id="rec", hdf5_path=_h5(tmp_path / "rec.h5"), y_arrays=[hdf_array("v", "/v")])
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         [source] = package.manifest_json()["sources"]
     assert "remote" not in source

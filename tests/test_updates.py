@@ -232,7 +232,7 @@ def test_window_has_the_help_action_and_reports_up_to_date(qt_app, tmp_path: Pat
     project.add_csv_dataset(id="src", arrays={"x": [1.0], "y": [2.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
     folder = tmp_path / "pkg.limelight"
-    project.write_folder(folder)
+    project.write(folder)
 
     shown: list[str] = []
     monkeypatch.setattr(QMessageBox, "information", lambda parent, title, text: shown.append(text))

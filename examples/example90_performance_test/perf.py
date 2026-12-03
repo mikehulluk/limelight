@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from limelight import CapturingFigure, ControlParameter, DatasetPackage, DropdownCtrlSpec, FormSpec, Index, array, csv_source, mpl_subplots
+from limelight import CapturingFigure, ControlParameter, DatasetPackage, FormSpec, Index, array, csv_source, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -25,9 +25,7 @@ SCENARIO = ControlParameter.discrete(
     options=SCENARIOS,
     default=SCENARIOS[0][0],
 )
-SCENARIO_FORM = FormSpec(
-    controls=[DropdownCtrlSpec(id="perf-scenario-control", control_parameter=SCENARIO.id, label="Scenario")]
-)
+SCENARIO_FORM = FormSpec(controls=[SCENARIO.dropdown(id="perf-scenario-control", label="Scenario")])
 
 
 def deterministic_jitter(point_index: int, figure_index: int, scenario_index: int) -> float:
@@ -124,6 +122,16 @@ def dataset_id(figure_number: int) -> str:
 
 def figure_id(figure_number: int) -> str:
     return f"performance-figure-{figure_number:02d}"
+
+
+# The story shows each figure twice, in its chapter and on its own detail
+# page, as two views: each placement gets a figure number of its own.
+def chapter_view_id(figure_id: str) -> str:
+    return f"{figure_id}-chapter"
+
+
+def detail_view_id(figure_id: str) -> str:
+    return f"{figure_id}-detail"
 
 
 def source(figure_number: int):

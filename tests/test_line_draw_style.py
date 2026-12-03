@@ -24,7 +24,7 @@ def _package_with_line(tmp_path: Path, **line: object) -> Path:
     project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=[LineArtist("y", **line)])
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     return folder
 
 
@@ -126,7 +126,7 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
     project.add_line_figure(
         id="fig", title="Fig", data="src", x="x", y=["y"], y_axis=AxisDataType.continuous(label="y", scale="Log")
     )
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     with open_limelight(tmp_path / "pkg") as package:
         runtime = LimelightRuntime(package, package.manifest_json())

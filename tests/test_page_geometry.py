@@ -111,7 +111,7 @@ def _built_page(tmp_path: Path, geometry: WrittenPageGeometry) -> dict[str, obje
     project = LimelightProject(title="Page", authors=["Test"], page=geometry)
     project.set_story_markdown("# Page\n\nProse.\n", base_dir=tmp_path)
     package = tmp_path / "page.limelight"
-    project.write_folder(package, overwrite=True)
+    project.write(package, overwrite=True)
     with open_limelight(package) as opened:
         return opened.manifest_json()["story"]["page"]
 
@@ -145,7 +145,7 @@ def test_a_project_that_says_nothing_is_paged_a4(tmp_path: Path) -> None:
     project = LimelightProject(title="Page", authors=["Test"])
     project.set_story_markdown("# Page\n\nProse.\n", base_dir=tmp_path)
     package = tmp_path / "default.limelight"
-    project.write_folder(package, overwrite=True)
+    project.write(package, overwrite=True)
 
     with open_limelight(package) as opened:
         page = opened.manifest_json()["story"]["page"]
@@ -157,7 +157,7 @@ def test_a_project_that_says_nothing_has_the_default_spacing(tmp_path: Path) -> 
     project = LimelightProject(title="Page", authors=["Test"])
     project.set_story_markdown("# Page\n\nProse.\n", base_dir=tmp_path)
     package = tmp_path / "default.limelight"
-    project.write_folder(package, overwrite=True)
+    project.write(package, overwrite=True)
 
     with open_limelight(package) as opened:
         spacing = opened.manifest_json()["story"]["spacing"]
@@ -178,7 +178,7 @@ def test_the_writer_records_the_story_spacing(tmp_path: Path) -> None:
     )
     project.set_story_markdown("# Page\n\nProse.\n", base_dir=tmp_path)
     package = tmp_path / "spaced.limelight"
-    project.write_folder(package, overwrite=True)
+    project.write(package, overwrite=True)
 
     with open_limelight(package) as opened:
         story = opened.manifest_json()["story"]

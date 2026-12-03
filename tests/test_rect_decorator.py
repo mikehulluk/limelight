@@ -17,7 +17,7 @@ from matplotlib.patches import Rectangle
 from limelight.app import LimelightRuntime
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
-from limelight.writer import LimelightProject, axes_action_add_rect_decorator, figure_view_action
+from limelight.writer import FigureViewAction, LimelightProject, axes_action_add_rect_decorator
 
 
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
@@ -26,9 +26,9 @@ def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)
-    project.add_figure_view(id="view", ref="fig", actions=[figure_view_action("fig", axes_action_add_rect_decorator(**bounds))])
+    project.add_figure_view(id="view", ref="fig", actions=[FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds))])
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     return folder
 
 
@@ -113,3 +113,14 @@ def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
     y_lower, y_upper = axes.get_ylim()
     assert x_lower > -10 and x_upper < 10
     assert y_lower > -10 and y_upper < 30
+
+
+def test_a_views_limits_and_bands_take_dates_or_numbers() -> None:
+    from limelight import figure_view_builder
+
+    dated = figure_view_builder("fig", id="v").xlim("2024-01-01", "2024-12-31").vspan("2024-04-01", "2024-06-30")
+    numbered = figure_view_builder("fig", id="v").xlim(1.0, 2.0).vspan(1.2, 1.4)
+    dated_text = " ".join(str(action.action) for action in dated.actions)
+    numbered_text = " ".join(str(action.action) for action in numbered.actions)
+    assert dated_text.count("AxisLimitXUtcTime") == 2 and "Float" not in dated_text
+    assert numbered_text.count("AxisLimitXFloat") == 2 and "UtcTime" not in numbered_text

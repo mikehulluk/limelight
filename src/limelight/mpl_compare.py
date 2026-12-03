@@ -190,9 +190,9 @@ def compare(
             )
             if figure.size is None:
                 figure.configure(size=FigureSize(aspect=float(height / width)))
-            figure.add_to(project)
-        package_dir = Path(tempfile.mkdtemp(prefix="limelight-mpl-compare-")) / "comparison.limelight"
-        project.write_folder(package_dir)
+            project.add_figure(figure)
+        package_dir = Path(tempfile.mkdtemp(prefix="limelight-mpl-compare-")) / "comparison.llf"
+        project.write(package_dir)
         plt.close("all")
 
         # C -> D: the package, drawn as the app draws a figure to an image.

@@ -25,7 +25,7 @@ def main() -> None:
     for package in FIGURE_PACKAGES:
         project.add_figure_package(package)
     project.set_story_markdown_file("story.md")
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

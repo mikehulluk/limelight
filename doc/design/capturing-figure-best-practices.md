@@ -86,7 +86,7 @@ need to end up pointing at one dataset, not two. The rule:
   dataset=...)` calls - deduping is by Python object identity, not by
   value;
 - whichever figure gets added to the project first decides the shared
-  `dataset_id` for both (see `CapturingFigure.add_to` for the exact
+  `dataset_id` for both (see `project.add_figure(fig)` for the exact
   mechanics);
 - the two figures still don't need a reference to each other, only to the
   same `CapturingDataset` object.
@@ -140,7 +140,7 @@ a module the figure scripts and the report both import, without a project:
 ```python
 # signals.py
 FILTER = ControlParameter.discrete(id="filter-design", label="Filter", options=[...], default="butterworth-8hz")
-FILTER_FORM = FormSpec(controls=[DropdownCtrlSpec(id="filter-design-control", control_parameter=FILTER.id)])
+FILTER_FORM = FormSpec(controls=[FILTER.dropdown(label="Filter")])
 
 # build_figure_filtered_output.py
 for config in FILTERS:
@@ -153,8 +153,9 @@ figure first shows: a call whose value is not the parameter's starting one
 draws hidden and out of the legend. The figure package carries the
 parameters its figure uses, and `add_figure_package` adds them to the
 report, so the report does not declare them again; it refuses a different
-parameter under the same id. A parameter only a form's control sets - a
-slider no `visible_when=` names - goes in `fig.configure(control_parameters=[...])`.
+parameter under the same id. A control made with `parameter.dropdown()` or
+`parameter.slider()` brings its parameter the same way, so a slider no
+`visible_when=` names needs nothing more.
 
 ## Dates on x
 

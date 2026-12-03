@@ -21,7 +21,7 @@ AWKWARD_TITLE = 'Results 😀 for "Q3" — cost ${total}\\n with \\ and \t tab'
 def _write(tmp_path: Path) -> Path:
     project = LimelightProject(title=AWKWARD_TITLE, authors=["Tést ${author}"], subtitle="é ")
     package_root = tmp_path / "pkg"
-    project.write_folder(package_root)
+    project.write(package_root)
     return package_root
 
 

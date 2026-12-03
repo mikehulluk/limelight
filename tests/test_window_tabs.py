@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from limelight.reader import open_limelight
-from limelight.writer import LimelightProject
+from limelight.writer import ControlParameter, LimelightProject
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -45,7 +45,7 @@ def test_a_figures_only_package_shows_just_the_figures_tab(qt_app, tmp_path: Pat
     project = LimelightProject(title="Figures only", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     # No story was set, so none is written: the package is its figures.
     assert (tmp_path / "pkg" / "story" / "index.md").read_text() == ""
@@ -63,9 +63,9 @@ def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path:
     project = LimelightProject(title="Everything", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
-    project.add_float_control_parameter(id="gain", label="Gain", default=1.0, min=0.0, max=2.0)
+    project.add_control_parameter(ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0))
     project.set_story_markdown("# A story\n\nWith a paragraph.\n", base_dir=tmp_path)
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     window = _open_window(qt_app, tmp_path / "pkg")
     try:
@@ -89,8 +89,9 @@ def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
         caption="Every value.",
         table_views=[TableViewSpec(id="tbl-view", data="src", columns=["x", "y"])],
     )
-    project.set_story_markdown(f"# Story\n\n{project.story_figure('tbl')}\n", base_dir=tmp_path)
-    project.write_folder(tmp_path / "pkg")
+    project.add_figure_view(id="tbl-view", ref="tbl")
+    project.set_story_markdown("# Story\n\n@figure(tbl-view)\n", base_dir=tmp_path)
+    project.write(tmp_path / "pkg")
     return tmp_path / "pkg"
 
 
@@ -159,7 +160,7 @@ def test_window_routes_cache_progress_to_its_status_bar(qt_app, tmp_path: Path) 
     project.add_csv_dataset(id="src", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
     folder = tmp_path / "pkg.limelight"
-    project.write_folder(folder)
+    project.write(folder)
 
     window = _open_window(qt_app, folder)
     try:
@@ -181,10 +182,11 @@ def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> Non
     project = LimelightProject(title="Zoom", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     project.add_line_figure(id="fig", title="Fig", data="src", x="x", y=["y"])
-    view = project.story_figure(ref="fig", id="fig-view", actions=[])
+    project.add_figure_view(id="fig-view", ref="fig")
+    view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\n{view}\n", base_dir=tmp_path)
     folder = tmp_path / "pkg.limelight"
-    project.write_folder(folder)
+    project.write(folder)
 
     window = _open_window(qt_app, folder)
     try:

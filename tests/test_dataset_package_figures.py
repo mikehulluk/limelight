@@ -52,7 +52,7 @@ def _report(*dataset_packages: Path) -> LimelightProject:
 
 
 def _written(project: LimelightProject, path: Path) -> dict:
-    with open_limelight(project.write_folder(path)) as package:
+    with open_limelight(project.write(path)) as package:
         manifest = package.manifest_json()
     validate_manifest_semantics(manifest)
     return manifest
@@ -341,6 +341,6 @@ def test_a_local_hdf_package_series_goes_through_a_figure_package(tmp_path: Path
 
     project = _report(recording.path)
     project.add_figure_package(figure_package)
-    report = project.write_folder(tmp_path / "out" / "report.llf.local")
+    report = project.write(tmp_path / "out" / "report.llf.local")
     with open_limelight(report) as package:
         validate_manifest_semantics(package.manifest_json())

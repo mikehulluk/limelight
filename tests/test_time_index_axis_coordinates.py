@@ -77,7 +77,7 @@ def test_hdf_source_spec_puts_an_absolute_index_in_days(tmp_path: Path) -> None:
     )
     project.add_line_figure(id="f1", title="f", data="reg", x="", y=[], time_series=[TimeSeriesArtist(data="reg", array="y")])
     project.add_line_figure(id="f2", title="f", data="irr", x="", y=[], time_series=[TimeSeriesArtist(data="irr", array="y")])
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest)
@@ -101,7 +101,7 @@ def test_a_relative_index_on_a_time_axis_is_refused(tmp_path: Path) -> None:
         id="f", title="f", data="src", x="", y=["y"],
         x_axis=AxisDataType.time_series(label="Time"),
     )
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         with pytest.raises(LimelightError, match="relative time index"):
             validate_manifest_semantics(package.manifest_json())
@@ -112,7 +112,7 @@ def test_an_absolute_index_infers_a_time_axis_and_a_relative_one_a_number_line(t
         project = _regular(origin)
         project.add_line_figure(id="f", title="f", data="src", x="", y=["y"])
         out = tmp_path / ("abs" if origin else "rel")
-        project.write_folder(out)
+        project.write(out)
         with open_limelight(out) as package:
             manifest = package.manifest_json()
             validate_manifest_semantics(manifest)

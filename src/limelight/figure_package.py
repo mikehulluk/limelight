@@ -219,7 +219,7 @@ def write_figure_package(
     for package in packages.values():
         scratch.add_source(package.dataset)
         scratch.dataset_packages[package.id] = AddedDatasetPackage(package.path, package.content_sha256, package.data_sha256)
-    figure_spec = _stable_share_groups(figure.add_to(scratch))
+    figure_spec = _stable_share_groups(scratch.add_figure(figure))
     package_views = _checked_views(views, figure_spec.id)
 
     return _write_package(
@@ -254,6 +254,11 @@ def write_builder_figure_package(
     figure_spec = next((spec for spec in project.figure_specs if spec.id == figure_id), None)
     if figure_spec is None:
         raise ValueError(f"this project has no figure {figure_id!r}")
+    if any(getattr(action, "files", ()) for map_spec in figure_spec.map_specs for action in map_spec.actions):
+        raise ValueError(
+            f"figure {figure_id!r} draws a GeoJSON layer, which a figure package cannot carry yet; "
+            "add the figure in the report"
+        )
     package_views = _checked_views(views, figure_id)
     used = _used_dataset_ids(figure_spec, [*project.datasets, *project.hdf_datasets])
     return _write_package(
@@ -317,7 +322,7 @@ def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpe
         folder = Path(scratch) / ("preview.llf.local" if has_local else "preview.llf")
         try:
             project.page, project.typography = context.page, context.typography
-            project.write_folder(folder)
+            project.write(folder)
         finally:
             project.page, project.typography = saved
         package = open_limelight(str(folder))
@@ -408,6 +413,10 @@ def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any
 
 
 def _checked_views(views: Sequence[FigureView | FigureViewBuilder], figure_id: str) -> list[FigureView]:
+    """The views a package holds: those given, or with none given, one plain
+    view with the figure's id, which a story places as `@figure(figure-id)`."""
+    if not views:
+        return [FigureView(id=figure_id, ref=figure_id)]
     package_views = [_as_view(view, figure_id) for view in views]
     seen_view_ids = set()
     for view in package_views:

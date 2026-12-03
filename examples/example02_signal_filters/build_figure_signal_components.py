@@ -9,7 +9,7 @@ from __future__ import annotations
 from common import dataset_package, figure_package, run_here
 from signals import REFERENCE_LINE_ALPHA
 
-from limelight import FormSpec, SliderCtrlSpec, mpl_subplots, read_dataset_package
+from limelight import FormSpec, mpl_subplots, read_dataset_package
 
 
 def main() -> None:
@@ -29,16 +29,9 @@ def main() -> None:
         caption="The input is the sum of low-, mid-, and high-frequency sinusoids.",
         forms=[
             FormSpec(
-                controls=[
-                    SliderCtrlSpec(
-                        id="reference-line-alpha-control",
-                        control_parameter=REFERENCE_LINE_ALPHA.id,
-                        label="Reference line opacity",
-                    )
-                ]
+                controls=[REFERENCE_LINE_ALPHA.slider(id="reference-line-alpha-control", label="Reference line opacity")]
             )
         ],
-        control_parameters=[REFERENCE_LINE_ALPHA],
     )
     print(fig.write_pfig(figure_package("signal-components"), overwrite=True))
 

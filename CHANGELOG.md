@@ -70,12 +70,13 @@ versions may break things.
   `ControlParameter.discrete(...)`, `.integer`, `.float`, `.time` - so the
   figure scripts and the report import one declaration. The preview draws
   what the figure first shows, the rest hidden and out of the legend.
-- **Figure packages carry their control parameters**: those the figure's
-  `visible_when=` matches name, those its forms' dropdowns and sliders set
-  (`fig.configure(control_parameters=[...])` for one no match names), and,
-  for a builder figure, those of its project it uses. `add_figure_package`
-  adds them; `add_control_parameter` takes a `ControlParameter`, adds the
-  same one once, and refuses a different one under a taken id.
+- **Figures bring their control parameters.** A control made with
+  `parameter.dropdown()` or `parameter.slider()` carries its parameter, as a
+  `parameter.when(...)` match does, and adding the figure - captured or
+  built - adds them to the project. Figure packages carry them (and, for a
+  builder figure, those of its project it uses); `add_figure_package` adds
+  them. `add_control_parameter` takes a `ControlParameter`, adds the same
+  one once, and refuses a different one under a taken id.
 - **Captured calendar axes.** Whole days on x - `datetime.date`s,
   `datetime64[D]`, a dataset package's `date` column - make a `CalendarDay`
   axis; whole months (`datetime64[M]`) a `monthOrdinal1970` one; instants
@@ -86,6 +87,38 @@ versions may break things.
   the report written as its bundle and proofed with `LL pdf`.
 
 ### Changed
+
+- **`project.write(path)` writes the report, in the form its name says**:
+  `.limelight` or `.ll` a self-contained zip, `.llf.local` a folder that may
+  name local files, any other name a folder. It replaces `write_folder` and
+  `write_archive`. Everything that can be checked - the story's figure
+  views, its images, the maps' files - is checked before anything is
+  written, so a failed write leaves the last report in place.
+- **A map's GeoJSON layer names the file on disk**:
+  `map_action_add_geojson_layer(file=...)` instead of a path in the
+  package; `write` copies it in as `data/<its name>`. Example 20 writes its
+  report in one call. A figure package refuses such a map, which it cannot
+  carry yet.
+- **`set_story_markdown`'s `base_dir` is needed only for relative image
+  paths**; a story without one is set without it.
+- **A view's limits and bands take numbers or ISO dates**: `fig.view()`'s
+  and `figure_view_builder()`'s `xlim`, `ylim`, `vline`, `vspan` and
+  `shade`, and the actions under them - `axes_action_set_x_limits` and
+  `axes_action_set_y_limits` (replacing the four `_float_`/`_utc_time_`
+  setters) and the window decorators, which absorb
+  `axes_action_add_utc_time_window_decorator`.
+- **A captured figure is added with `project.add_figure(fig)`** only;
+  `fig.add_to(project)` and `add_mpl_figure` are internal.
+- **A figure package written without views holds one with the figure's
+  id**, so a story places it as `@figure(figure-id)` with no `views=`.
+  `project.add_figure_view` also takes a built view (`fig.view(...)`,
+  `figure_view_builder(...)` or a `FigureView`), and refuses an id the
+  project already has.
+- **Every example's figures are figure steps and its story places views by
+  id.** Example 01's table and example 31's two builder figures moved out of
+  their report steps; example 02's frequency markers are the bode figure's
+  own view; examples 20 and 31 keep their story in `story.md`. The reports
+  are unchanged.
 
 - **Examples 02, 10, 11 and 90 capture their figures** with matplotlib
   instead of the builders, and every figure is its own build step: example
@@ -99,9 +132,8 @@ versions may break things.
   fingerprint, change once. A non-finite double is still refused: use `None`.
 - `add_csv_dataset` refuses an id the project already has a dataset under,
   as `add_source` does; before, it wrote a project with two.
-- **`.ll` folders are deprecated.** Writing or opening a `.ll` folder still
-  works, with a `DeprecationWarning`; from the next release `.ll` means a
-  zip only, like `.limelight`. Name folders `.llf` (or `.llf.local`).
+- **`.ll` means a zip**, like `.limelight`: `write` makes a zip of a `.ll`
+  name. Name folders `.llf` (or `.llf.local`).
 - `LL verify` refuses a `.local` package: bundle it first.
 - **`LL pdf` fails when a figure cannot be drawn.** The PDF is still
   written, with a notice where each such figure should be, but `LL pdf`
@@ -125,13 +157,31 @@ versions may break things.
 - `write_archive` writes the same bytes for the same project (sorted
   entries, fixed times), and makes its folder if it is missing.
 
+### Removed
+
+- `add_discrete_control_parameter`, `add_integer_control_parameter`,
+  `add_float_control_parameter`, `add_time_control_parameter`, and
+  `add_control_parameter(id=, label=, data_type=)`: make the parameter with
+  `ControlParameter.discrete(...)` and the like, and let the figure using it
+  bring it, or `add_control_parameter(parameter)`.
+- `add_line_figure`'s and `add_map_figure`'s `controls=`, `form_title=` and
+  `form_caption=`: they take `forms=[FormSpec(...)]`, as `add_figure` and
+  `fig.configure` do.
+- `figure_view_action`: build the view with `fig.view()` or
+  `figure_view_builder()`, whose methods take `panel=`.
+- `write_folder`, `write_archive` and their `schema_dir=`: `write`.
+- `project.story_figure(...)` and `FigureViewBuilder.story(project)`, which
+  added a view while the story's f-string was built, under ids like
+  `figure-view-3` that depended on call order. Let the figure package bring
+  the view, or add it with `add_figure_view`, and write `@figure(view-id)`
+  in the story - which can then be a plain Markdown file.
+
 ### Fixed
 
 - A story whose `@figure(...)` names no figure view - often a figure's id
-  where a view's belongs - is refused when the report is written
-  (`write_folder`, `write_archive`) and by `LL verify`, not first by `LL pdf`
-  or the app. The message says when the name is a figure's. The check runs
-  before anything is written, so the previous report is left in place.
+  where a view's belongs - is refused when the report is written and by
+  `LL verify`, not first by `LL pdf` or the app. The message says when the
+  name is a figure's.
 - A discrete control parameter without a default, or a number or time
   parameter without a minimum or maximum, no longer fails `verify` and the
   app with a `KeyError`: the manifest leaves an empty optional out, and

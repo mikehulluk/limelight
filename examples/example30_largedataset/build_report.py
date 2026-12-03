@@ -28,7 +28,7 @@ def main() -> None:
     project.add_dataset_package(SERIES_PACKAGE)
     project.add_figure_package(FIGURE_PACKAGE)
     project.set_story_markdown_file("story.md")
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

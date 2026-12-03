@@ -3,4 +3,4 @@
 Import("env")
 
 data = env.Step("build_data.py", ["_build/data/wiki-places.llds", "_build/data/countries.geojson"], ["places.py", "common.py"])
-env.Report("example20-wiki", ["common.py", data])
+env.Report("example20-wiki", ["common.py", "story.md", data])

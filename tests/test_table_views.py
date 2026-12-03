@@ -31,7 +31,7 @@ def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     spec.update(table_view)
     project.add_figure(id="table", title="Income", table_views=[TableViewSpec(**spec)])
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     return folder
 
 

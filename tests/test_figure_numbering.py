@@ -27,7 +27,7 @@ def _project() -> LimelightProject:
 def _numbers(tmp_path: Path, project: LimelightProject) -> dict[str, int | None]:
     """Each figure view's number, as the runtime reading the written package gives it."""
 
-    project.write_folder(tmp_path / "pkg", overwrite=True)
+    project.write(tmp_path / "pkg", overwrite=True)
     with open_limelight(tmp_path / "pkg") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
         return {view_id: runtime.figure_view_number(view) for view_id, view in runtime.figure_views.items()}
@@ -35,8 +35,10 @@ def _numbers(tmp_path: Path, project: LimelightProject) -> dict[str, int | None]
 
 def test_story_figures_are_numbered_from_one(tmp_path: Path) -> None:
     project = _project()
-    first = project.story_figure("prey", id="view-prey")
-    second = project.story_figure("predator", id="view-predator")
+    project.add_figure_view(id="view-prey", ref="prey")
+    first = "@figure(view-prey)"
+    project.add_figure_view(id="view-predator", ref="predator")
+    second = "@figure(view-predator)"
     project.set_story_markdown(f"# Numbering\n\n{first}\n\n{second}\n", base_dir=tmp_path)
 
     assert _numbers(tmp_path, project) == {"view-prey": 1, "view-predator": 2}
@@ -44,8 +46,10 @@ def test_story_figures_are_numbered_from_one(tmp_path: Path) -> None:
 
 def test_numbering_follows_the_document_not_the_call_order(tmp_path: Path) -> None:
     project = _project()
-    first = project.story_figure("prey", id="view-prey")
-    second = project.story_figure("predator", id="view-predator")
+    project.add_figure_view(id="view-prey", ref="prey")
+    first = "@figure(view-prey)"
+    project.add_figure_view(id="view-predator", ref="predator")
+    second = "@figure(view-predator)"
     # Written into the story the other way round.
     project.set_story_markdown(f"# Numbering\n\n{second}\n\n{first}\n", base_dir=tmp_path)
 
@@ -54,8 +58,10 @@ def test_numbering_follows_the_document_not_the_call_order(tmp_path: Path) -> No
 
 def test_a_repeated_figure_keeps_its_first_number(tmp_path: Path) -> None:
     project = _project()
-    first = project.story_figure("prey", id="view-prey")
-    second = project.story_figure("predator", id="view-predator")
+    project.add_figure_view(id="view-prey", ref="prey")
+    first = "@figure(view-prey)"
+    project.add_figure_view(id="view-predator", ref="predator")
+    second = "@figure(view-predator)"
     project.set_story_markdown(f"# Numbering\n\n{first}\n\n{second}\n\n{first}\n", base_dir=tmp_path)
 
     assert _numbers(tmp_path, project) == {"view-prey": 1, "view-predator": 2}
@@ -64,7 +70,8 @@ def test_a_repeated_figure_keeps_its_first_number(tmp_path: Path) -> None:
 def test_a_view_the_story_never_shows_has_no_number(tmp_path: Path) -> None:
     project = _project()
     project.add_figure_view(id="view-unused", ref="predator")
-    shown = project.story_figure("prey", id="view-prey")
+    project.add_figure_view(id="view-prey", ref="prey")
+    shown = "@figure(view-prey)"
     project.set_story_markdown(f"# Numbering\n\n{shown}\n", base_dir=tmp_path)
 
     assert _numbers(tmp_path, project) == {"view-unused": None, "view-prey": 1}
@@ -72,9 +79,10 @@ def test_a_view_the_story_never_shows_has_no_number(tmp_path: Path) -> None:
 
 def test_the_manifest_stores_no_number(tmp_path: Path) -> None:
     project = _project()
-    shown = project.story_figure("prey")
+    project.add_figure_view(id="view-prey", ref="prey")
+    shown = "@figure(view-prey)"
     project.set_story_markdown(f"# Numbering\n\n{shown}\n", base_dir=tmp_path)
-    project.write_folder(tmp_path / "pkg")
+    project.write(tmp_path / "pkg")
 
     manifest = (tmp_path / "pkg" / "project.dhall").read_text()
     assert "storyNumber" not in manifest
@@ -87,13 +95,13 @@ def _story_with_figures_and_tables(tmp_path: Path) -> LimelightProject:
     project = _project()
     for spec_id in ("table-a", "table-b"):
         project.add_figure(id=spec_id, title=spec_id, table_views=[TableViewSpec(id=f"{spec_id}-view", data="src")])
+    placed = [("view-plot-a", "prey"), ("view-table-a", "table-a"), ("view-plot-b", "predator"), ("view-table-b", "table-b")]
+    for view_id, ref in placed:
+        project.add_figure_view(id=view_id, ref=ref)
     story = "\n\n".join(
         [
             "# Counts",
-            project.story_figure("prey", id="view-plot-a"),
-            project.story_figure("table-a", id="view-table-a"),
-            project.story_figure("predator", id="view-plot-b"),
-            project.story_figure("table-b", id="view-table-b"),
+            *[f"@figure({view_id})" for view_id, _ in placed],
             "See [Table](#view-table-b) and [Figure](#view-plot-b).",
         ]
     )

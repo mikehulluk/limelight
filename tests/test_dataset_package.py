@@ -76,7 +76,7 @@ def _manifest(package: Path) -> dict:
 
 
 def _written_manifest(project: LimelightProject, path: Path) -> dict:
-    with open_limelight(project.write_folder(path)) as package:
+    with open_limelight(project.write(path)) as package:
         manifest = package.manifest_json()
     validate_manifest_semantics(manifest)
     return manifest
@@ -301,8 +301,8 @@ def test_a_local_dataset_package_stays_local_in_the_project(tmp_path: Path) -> N
     package = write_dataset_package(_hdf(local_path="data/rec.h5"), tmp_path / "build" / "rec.lldsf.local")
     project = LimelightProject(title="report", authors=["Test"])
     project.add_dataset_package(package)
-    report = project.write_folder(tmp_path / "out" / "report.llf.local")
+    report = project.write(tmp_path / "out" / "report.llf.local")
     text = (report / "project.dhall").read_text()
     assert "../data/rec.h5" in text
     with pytest.raises(ValueError, match="local"):
-        project.write_folder(tmp_path / "out" / "report.llf")
+        project.write(tmp_path / "out" / "report.llf")

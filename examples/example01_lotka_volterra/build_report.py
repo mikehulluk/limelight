@@ -162,7 +162,7 @@ The prey population time series above can be summarized with a few descriptive s
 @figure(prey-summary-table)
 """,
     )
-    print(project.write_archive(report_output(), overwrite=True))
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

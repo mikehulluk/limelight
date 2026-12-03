@@ -34,7 +34,7 @@ def _hdf_package(tmp_path: Path, **artist_fields: object) -> Path:
     )
 
     out_dir = tmp_path / "pkg"
-    project.write_folder(out_dir)
+    project.write(out_dir)
     return out_dir
 
 
@@ -44,7 +44,7 @@ def _csv_package(tmp_path: Path) -> Path:
     project.add_line_figure(id="fig2", title="CSV Fig", data="csvsrc", x="x", y=["y"])
 
     out_dir = tmp_path / "pkg"
-    project.write_folder(out_dir)
+    project.write(out_dir)
     return out_dir
 
 

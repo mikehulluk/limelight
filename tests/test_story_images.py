@@ -33,8 +33,8 @@ def _story_source(tmp_path: Path, markdown: str) -> Path:
 
 
 def _build(tmp_path: Path, project: LimelightProject) -> Path:
-    package = tmp_path / "out.limelight"
-    project.write_folder(package, overwrite=True)
+    package = tmp_path / "out.llf"
+    project.write(package, overwrite=True)
     return package
 
 
@@ -147,7 +147,7 @@ def test_a_remote_image_is_refused(tmp_path: Path) -> None:
     project.set_story_markdown_file(story)
 
     with pytest.raises(ImageConversionError, match="self-contained"):
-        project.write_folder(tmp_path / "out.limelight", overwrite=True)
+        project.write(tmp_path / "out.llf", overwrite=True)
 
 
 def test_a_missing_image_fails_the_build_naming_the_file(tmp_path: Path) -> None:
@@ -156,7 +156,7 @@ def test_a_missing_image_fails_the_build_naming_the_file(tmp_path: Path) -> None
     project.set_story_markdown_file(story)
 
     with pytest.raises(ImageConversionError, match="absent.png"):
-        project.write_folder(tmp_path / "out.limelight", overwrite=True)
+        project.write(tmp_path / "out.llf", overwrite=True)
 
 
 def test_an_undeclared_image_is_caught_when_the_package_is_opened(tmp_path: Path) -> None:
@@ -227,4 +227,21 @@ def test_a_cross_reference_to_nothing_fails_the_build(tmp_path: Path) -> None:
     project.set_story_markdown_file(story)
 
     with pytest.raises(CrossReferenceError, match="#missing"):
-        project.write_folder(tmp_path / "out.limelight", overwrite=True)
+        project.write(tmp_path / "out.llf", overwrite=True)
+
+
+def test_a_story_without_images_needs_no_base_dir(tmp_path: Path) -> None:
+    project = LimelightProject(title="t", authors=["tests"])
+    project.set_story_markdown("# Prose only\n")
+    with open_limelight(project.write(tmp_path / "r.llf")) as package:
+        assert package.read_text("story/index.md") == "# Prose only\n"
+
+
+def test_a_relative_image_needs_a_base_dir(tmp_path: Path) -> None:
+    _write_image(tmp_path / "rig.png")
+    project = LimelightProject(title="t", authors=["tests"])
+    project.set_story_markdown("![Rig](rig.png)\n")
+    with pytest.raises(ImageConversionError, match="without a base_dir"):
+        project.write(tmp_path / "r.llf")
+    project.set_story_markdown(f"![Rig]({tmp_path / 'rig.png'})\n")
+    project.write(tmp_path / "r.llf")

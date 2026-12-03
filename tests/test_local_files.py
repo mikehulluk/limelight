@@ -13,7 +13,6 @@ import hashlib
 import os
 import shutil
 import sys
-import warnings
 import zipfile
 from pathlib import Path
 
@@ -58,7 +57,7 @@ def _project(**source) -> LimelightProject:
 
 def _local_package(tmp_path: Path, *, data: str = "data/rec.h5", name: str = "build/report.llf.local") -> Path:
     _h5(tmp_path / data)
-    return _project(local_path=data).write_folder(tmp_path / name)
+    return _project(local_path=data).write(tmp_path / name)
 
 
 def _manifest(package_path: Path) -> dict:
@@ -87,41 +86,31 @@ def _resolve(package_path: Path) -> Path:
 
 def test_a_llf_folder_and_a_llf_local_folder_open(tmp_path: Path) -> None:
     _h5(tmp_path / "rec.h5")
-    plain = _project(hdf5_path="rec.h5").write_folder(tmp_path / "plain.llf")
-    local = _project(local_path="rec.h5").write_folder(tmp_path / "local.llf.local")
+    plain = _project(hdf5_path="rec.h5").write(tmp_path / "plain.llf")
+    local = _project(local_path="rec.h5").write(tmp_path / "local.llf.local")
     for package_path in (plain, local):
         validate_manifest_semantics(_manifest(package_path))
 
 
-def test_a_ll_folder_still_works_but_is_deprecated(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["r.limelight", "r.ll"])
+def test_write_makes_a_zip_of_a_zip_name(tmp_path: Path, name: str) -> None:
     _h5(tmp_path / "rec.h5")
-    with pytest.warns(DeprecationWarning, match=r"\.ll folder is deprecated"):
-        folder = _project(hdf5_path="rec.h5").write_folder(tmp_path / "old.ll")
-    with pytest.warns(DeprecationWarning, match=r"\.ll folder is deprecated"):
-        package = open_limelight(folder)
-    package.close()
+    archive = _project(hdf5_path="rec.h5").write(tmp_path / name)
+    assert zipfile.is_zipfile(archive)
+    open_limelight(archive).close()
 
 
-def test_a_ll_zip_is_not_deprecated(tmp_path: Path) -> None:
+@pytest.mark.parametrize("name", ["r.llf", "r.llf.local"])
+def test_write_makes_a_folder_of_a_folder_name(tmp_path: Path, name: str) -> None:
     _h5(tmp_path / "rec.h5")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        archive = _project(hdf5_path="rec.h5").write_archive(tmp_path / "new.ll")
-        open_limelight(archive).close()
-
-
-@pytest.mark.parametrize("name", ["x.llf", "x.llf.local"])
-def test_write_archive_refuses_a_folder_name(tmp_path: Path, name: str) -> None:
-    _h5(tmp_path / "rec.h5")
-    with pytest.raises(ValueError, match="folder names"):
-        _project(hdf5_path="rec.h5").write_archive(tmp_path / name)
+    assert _project(hdf5_path="rec.h5").write(tmp_path / name).is_dir()
 
 
 def test_a_llf_local_folder_can_be_overwritten(tmp_path: Path) -> None:
     _h5(tmp_path / "rec.h5")
     project = _project(local_path="rec.h5")
-    project.write_folder(tmp_path / "r.llf.local")
-    project.write_folder(tmp_path / "r.llf.local", overwrite=True)
+    project.write(tmp_path / "r.llf.local")
+    project.write(tmp_path / "r.llf.local", overwrite=True)
 
 
 # --- writing ----------------------------------------------------------------
@@ -139,15 +128,15 @@ def test_the_manifest_names_the_file_rather_than_holding_it(tmp_path: Path) -> N
 
 def test_an_absolute_local_path_is_stored_as_given(tmp_path: Path) -> None:
     data = _h5(tmp_path / "rec.h5")
-    package_path = _project(local_path=data).write_folder(tmp_path / "r.llf.local")
+    package_path = _project(local_path=data).write(tmp_path / "r.llf.local")
     assert _source(_manifest(package_path))["local"]["path"] == str(data)
 
 
-@pytest.mark.parametrize("name", ["report.llf", "report", "report.limelight"])
+@pytest.mark.parametrize("name", ["report.llf", "report"])
 def test_only_a_llf_local_folder_may_name_local_files(tmp_path: Path, name: str) -> None:
     _h5(tmp_path / "rec.h5")
     with pytest.raises(ValueError, match=r"references local files.*\.llf\.local"):
-        _project(local_path="rec.h5").write_folder(tmp_path / name)
+        _project(local_path="rec.h5").write(tmp_path / name)
 
 
 def test_a_source_is_either_local_or_remote(tmp_path: Path) -> None:
@@ -173,12 +162,12 @@ def test_a_file_changed_after_it_was_added_is_refused_at_write(tmp_path: Path) -
     project = _project(local_path=data)
     _h5(data, offset=1.0)
     with pytest.raises(LimelightError, match="changed since it was added"):
-        project.write_folder(tmp_path / "r.llf.local")
+        project.write(tmp_path / "r.llf.local")
 
 
 def test_a_plain_llf_may_still_name_remote_files(tmp_path: Path) -> None:
     data = _h5(tmp_path / "rec.h5")
-    package_path = _project(hdf5_path=data, url=URL).write_folder(tmp_path / "r.llf")
+    package_path = _project(hdf5_path=data, url=URL).write(tmp_path / "r.llf")
     assert _source(_manifest(package_path))["remote"]["url"] == URL
 
 
@@ -195,12 +184,12 @@ def test_the_digest_cache_saves_hashing_an_unchanged_file_again(
 
     monkeypatch.setattr(local_files, "open", counting_open, raising=False)
     project = _project(local_path=data)
-    project.write_folder(tmp_path / "a.llf.local")
-    project.write_folder(tmp_path / "b.llf.local")
+    project.write(tmp_path / "a.llf.local")
+    project.write(tmp_path / "b.llf.local")
     assert opened == [str(data)]
 
     os.utime(data, ns=(data.stat().st_atime_ns, data.stat().st_mtime_ns + 1_000_000_000))
-    project.write_folder(tmp_path / "c.llf.local")
+    project.write(tmp_path / "c.llf.local")
     assert len(opened) == 2
 
 
@@ -403,7 +392,7 @@ def test_ll_bundle_leaves_remote_files_remote(tmp_path: Path) -> None:
     project.add_hdf_dataset(
         id="far", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), hdf5_path=remote_data, url=URL
     )
-    package_path = project.write_folder(tmp_path / "build" / "report.llf.local")
+    package_path = project.write(tmp_path / "build" / "report.llf.local")
     bundled = bundle(package_path)
     far = next(source for source in _manifest(bundled)["sources"] if source["id"] == "far")
     assert far["remote"]["url"] == URL
@@ -412,7 +401,7 @@ def test_ll_bundle_leaves_remote_files_remote(tmp_path: Path) -> None:
 
 def test_ll_bundle_zips_a_plain_folder(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _h5(tmp_path / "rec.h5")
-    plain = _project(hdf5_path="rec.h5").write_folder(tmp_path / "r.llf")
+    plain = _project(hdf5_path="rec.h5").write(tmp_path / "r.llf")
     assert cli.main(["bundle", str(plain)]) == 0
     archive = tmp_path / "r.limelight"
     with open_limelight(archive) as package:
@@ -424,7 +413,7 @@ def test_ll_bundle_zips_a_plain_folder(tmp_path: Path, capsys: pytest.CaptureFix
 
 def test_ll_bundle_only_bundles_a_folder_and_not_onto_itself(tmp_path: Path) -> None:
     _h5(tmp_path / "rec.h5")
-    plain = _project(hdf5_path="rec.h5").write_folder(tmp_path / "r.llf")
+    plain = _project(hdf5_path="rec.h5").write(tmp_path / "r.llf")
     archive = bundle(plain)
     with pytest.raises(LimelightError, match="only a"):
         bundle(archive, tmp_path / "again.llf")
@@ -432,9 +421,9 @@ def test_ll_bundle_only_bundles_a_folder_and_not_onto_itself(tmp_path: Path) -> 
         bundle(plain, plain, overwrite=True)
 
 
-def test_write_archive_bundles_local_files(tmp_path: Path) -> None:
+def test_a_zip_bundles_local_files(tmp_path: Path) -> None:
     data = _h5(tmp_path / "rec.h5")
-    archive = _project(local_path="rec.h5").write_archive(tmp_path / "r.limelight")
+    archive = _project(local_path="rec.h5").write(tmp_path / "r.limelight")
     with open_limelight(archive) as package:
         source = _source(package.manifest_json())
         assert source.get("local") is None
@@ -458,7 +447,7 @@ def _figure_package(tmp_path: Path) -> Path:
     )
     project.add_figure_view(id="view", ref="fig")
     project.set_story_markdown("# Report\n\n@figure(view)\n", base_dir=tmp_path)
-    return project.write_folder(tmp_path / "build" / "report.llf.local")
+    return project.write(tmp_path / "build" / "report.llf.local")
 
 
 def test_ll_pdf_proofs_a_local_package(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

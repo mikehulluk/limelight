@@ -105,10 +105,10 @@ def test_the_manifest_is_the_one_a_writer_holding_the_file_writes(tmp_path: Path
     without = _project(remote=_remote_of(h5), shapes=SHAPES, signers=signers)
     assert without.render_project_dhall() == with_file.render_project_dhall()
 
-    with_file.write_folder(tmp_path / "a.ll")
-    without.write_folder(tmp_path / "b.ll")
-    assert (tmp_path / "b.ll" / "project.dhall").read_bytes() == (tmp_path / "a.ll" / "project.dhall").read_bytes()
-    assert not (tmp_path / "b.ll" / "data").exists()
+    with_file.write(tmp_path / "a.llf")
+    without.write(tmp_path / "b.llf")
+    assert (tmp_path / "b.llf" / "project.dhall").read_bytes() == (tmp_path / "a.llf" / "project.dhall").read_bytes()
+    assert not (tmp_path / "b.llf" / "data").exists()
 
 
 def test_a_package_written_without_the_file_verifies_against_the_downloaded_file(
@@ -117,8 +117,8 @@ def test_a_package_written_without_the_file_verifies_against_the_downloaded_file
     h5 = _h5(tmp_path / "rec.h5")
     remote = _remote_of(h5)
     _, private_key = generate_ed25519_keypair()
-    _project(remote=remote, shapes=SHAPES, signers=[("lab", private_key)]).write_folder(tmp_path / "pkg.ll")
-    with open_limelight(tmp_path / "pkg.ll") as package:
+    _project(remote=remote, shapes=SHAPES, signers=[("lab", private_key)]).write(tmp_path / "pkg.llf")
+    with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest)
         [check] = verify_manifest_signatures(package, manifest)
@@ -127,9 +127,9 @@ def test_a_package_written_without_the_file_verifies_against_the_downloaded_file
     assert source["remote"] == {"url": URL, "sha256": remote.sha256, "sizeBytes": remote.size_bytes}
 
     _seed_cache(h5, remote)
-    assert cli.main(["verify", str(tmp_path / "pkg.ll")]) == 0
+    assert cli.main(["verify", str(tmp_path / "pkg.llf")]) == 0
     out = capsys.readouterr().out
-    assert f"OK {tmp_path / 'pkg.ll'}" in out
+    assert f"OK {tmp_path / 'pkg.llf'}" in out
     assert "UNCHECKED" not in out and "INVALID" not in out
 
 
@@ -147,11 +147,11 @@ def test_verify_fails_when_the_real_file_is_not_what_was_declared(
 ) -> None:
     h5 = make_file(tmp_path / "rec.h5")
     remote = _remote_of(h5)
-    _project(remote=remote, shapes=SHAPES).write_folder(tmp_path / "pkg.ll")
+    _project(remote=remote, shapes=SHAPES).write(tmp_path / "pkg.llf")
     _seed_cache(h5, remote)
-    assert cli.main(["verify", str(tmp_path / "pkg.ll")]) == 1
+    assert cli.main(["verify", str(tmp_path / "pkg.llf")]) == 1
     out = capsys.readouterr().out
-    assert out.startswith(f"INVALID {tmp_path / 'pkg.ll'}: Source 'rec': array 's")
+    assert out.startswith(f"INVALID {tmp_path / 'pkg.llf'}: Source 'rec': array 's")
     assert re.search(match, out)
 
 

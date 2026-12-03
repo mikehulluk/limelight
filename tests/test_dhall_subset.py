@@ -96,7 +96,7 @@ def test_matches_dhall_to_json_on_written_package(tmp_path: Path) -> None:
         index=Index.no_index(),
     )
     package_root = tmp_path / "pkg"
-    project.write_folder(package_root)
+    project.write(package_root)
 
     manifest = package_root / "project.dhall"
     _assert_identical(load(manifest), _reference_json(tool, manifest))
@@ -105,7 +105,7 @@ def test_matches_dhall_to_json_on_written_package(tmp_path: Path) -> None:
 def test_reader_uses_the_evaluator_without_a_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project = LimelightProject(title="No Tool", authors=["Test"])
     package_root = tmp_path / "pkg"
-    project.write_folder(package_root)
+    project.write(package_root)
 
     # Point the tool lookup at nothing so a fallback would fail loudly.
     monkeypatch.setenv("LIMELIGHT_DHALL_TO_JSON", str(tmp_path / "missing-dhall-to-json"))

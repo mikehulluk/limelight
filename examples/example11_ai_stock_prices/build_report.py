@@ -5,7 +5,7 @@ Every number the story quotes is computed here, from the saved prices.
 
 from __future__ import annotations
 
-from common import DATASETS, HERE, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, dataset_package, figure_package, report_output, run_here
 from prices import CHIPS, PLATFORMS, read_prices, summary
 
 from limelight import LimelightProject
@@ -46,25 +46,25 @@ its New York-listed ADR. The data is from Yahoo Finance, fetched on
 
 ## Prices
 
-{project.story_figure("share-prices", id="view-share-prices")}
+@figure(share-prices)
 
 ## Growth
 
-Prices start at very different levels, so [Figure](#view-indexed-prices) puts every
+Prices start at very different levels, so [Figure](#indexed-prices) puts every
 company on the same footing: each close is divided by that company's first close.
 On a log scale, the same height means the same percentage change.
 
-{project.story_figure("indexed-prices", id="view-indexed-prices")}
+@figure(indexed-prices)
 
 Over the five years {best['company']} changed most, {best['change']:+,.0f}%, and
-{worst['company']} least, {worst['change']:+,.0f}%. [Table](#view-summary) has every company.
+{worst['company']} least, {worst['change']:+,.0f}%. [Table](#summary) has every company.
 
 ## Summary
 
-{project.story_figure("summary", id="view-summary")}
+@figure(summary)
 """
-    project.set_story_markdown(story, base_dir=HERE)
-    print(project.write_archive(report_output(), overwrite=True))
+    project.set_story_markdown(story)
+    print(project.write(report_output(), overwrite=True))
 
 
 if __name__ == "__main__":

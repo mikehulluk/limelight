@@ -7,16 +7,16 @@ from pathlib import Path
 from limelight.app import LimelightRuntime, figure_controls
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
-from limelight.writer import DropdownCtrlSpec, FormSpec, LimelightProject, Panel, SliderCtrlSpec
+from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, LimelightProject, Panel, SliderCtrlSpec
 
 
 def _project() -> LimelightProject:
     project = LimelightProject(title="Forms", authors=["Test"])
     project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]})
-    project.add_discrete_control_parameter(
-        id="pick", label="Pick", options=[("one", "One"), ("two", "Two")], default="one"
+    project.add_control_parameter(
+        ControlParameter.discrete(id="pick", label="Pick", options=[("one", "One"), ("two", "Two")], default="one")
     )
-    project.add_float_control_parameter(id="level", label="Level", default=1.0, min=0.0, max=2.0)
+    project.add_control_parameter(ControlParameter.float(id="level", label="Level", default=1.0, min=0.0, max=2.0))
     return project
 
 
@@ -37,7 +37,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
         ],
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
@@ -70,7 +70,7 @@ def test_a_form_can_be_placed_by_a_frame(tmp_path: Path) -> None:
         ],
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
@@ -89,12 +89,11 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
         data="src",
         x="t",
         y=["a"],
-        controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")],
-        form_title="Controls",
+        forms=[FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Controls")],
     )
     project.add_line_figure(id="without", title="Without", data="src", x="t", y=["a"])
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()

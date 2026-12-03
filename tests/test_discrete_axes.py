@@ -38,7 +38,7 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
         y_axis=AxisDataType.discrete(label="Event", categories=categories),
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     return folder
 
 
@@ -145,7 +145,7 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
         )],
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
 
     with pytest.raises(LimelightError, match="discrete y-axis"):
         validate_manifest_semantics(_manifest(folder))
@@ -160,7 +160,7 @@ def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> Non
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     validate_manifest_semantics(_manifest(folder))
 
     [line] = _drawn_axes(folder).get_lines()
@@ -182,7 +182,7 @@ def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDa
         ],
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
     return folder
 
 
@@ -250,7 +250,7 @@ def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
         )],
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
 
     assert [label for _, label in _y_ticks(_drawn_axes(folder))] == ["pay"]
 
@@ -264,7 +264,7 @@ def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
     )
     folder = tmp_path / "pkg"
-    project.write_folder(folder)
+    project.write(folder)
 
     with pytest.raises(LimelightError, match="no marker"):
         validate_manifest_semantics(_manifest(folder))
