@@ -2,7 +2,7 @@
 
 The figures plot these packages' columns, so their figure packages refer to
 the datasets rather than copying them, and the report adds each dataset once
-- which is also what the report's own builder figures plot.
+- the builder figures' steps included.
 """
 
 from __future__ import annotations
@@ -10,11 +10,10 @@ from __future__ import annotations
 import math
 import random
 
-from common import dataset_package, run_here
+from common import REGIONS, dataset_package, run_here
 
 from limelight import Index, array, csv_source, write_dataset_package
 
-REGIONS = ["North", "South", "East", "West"]
 MONTH_2024_ORDINAL = (2024 - 1) * 12  # months since the proleptic-Gregorian epoch, 0-based
 
 

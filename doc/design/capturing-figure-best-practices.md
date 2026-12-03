@@ -98,7 +98,7 @@ Instead, shared data becomes a **dataset package** (`.lldsf`, see
 reads it and plots its columns, and the figure package records a reference
 to it rather than a copy. The report adds the dataset package, then the
 figure packages. `examples/example01_lotka_volterra/` is the pattern: one
-data rule writes each simulation once, and eight figure rules plot them.
+data rule writes each simulation once, and a rule per figure plots them.
 
 ## Dev-preview images are a convenience, never a requirement
 

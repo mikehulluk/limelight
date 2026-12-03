@@ -1,12 +1,12 @@
 """Figure: three damped oscillations, in an explicit named colour, an explicit hex colour and the default cycle.
 
-Its form names the report's control parameter `highlight-region`, which the
-report declares.
+Its form's dropdown sets `highlight-region`, which the package carries to
+the report.
 """
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import HIGHLIGHT_REGION, dataset_package, figure_package, run_here
 
 from limelight import DropdownCtrlSpec, FormSpec, mpl_subplots, read_dataset_package
 
@@ -31,13 +31,15 @@ def main() -> None:
         ),
         forms=[
             FormSpec(
-                controls=[DropdownCtrlSpec(id="highlight-region-control", control_parameter="highlight-region")],
+                controls=[DropdownCtrlSpec(id="highlight-region-control", control_parameter=HIGHLIGHT_REGION.id)],
                 title="Controls",
                 caption="Not wired to the plot; demonstrates a titled control panel.",
             )
         ],
+        control_parameters=[HIGHLIGHT_REGION],
     )
-    print(fig.write_pfig(figure_package("explicit-styling"), overwrite=True))
+    views = [fig.view(id="explicit-styling")]
+    print(fig.write_pfig(figure_package("explicit-styling"), views=views, overwrite=True))
 
 
 if __name__ == "__main__":

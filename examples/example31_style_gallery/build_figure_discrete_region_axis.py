@@ -23,7 +23,8 @@ def main() -> None:
             "instead of a numeric coordinate."
         ),
     )
-    print(fig.write_pfig(figure_package("discrete-region-axis"), overwrite=True))
+    views = [fig.view(id="discrete-region-axis")]
+    print(fig.write_pfig(figure_package("discrete-region-axis"), views=views, overwrite=True))
 
 
 if __name__ == "__main__":

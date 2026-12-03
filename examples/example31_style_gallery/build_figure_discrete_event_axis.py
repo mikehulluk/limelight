@@ -35,7 +35,8 @@ def main() -> None:
             "a declared category nothing draws keeps its row. The lines draw their markers alone."
         ),
     )
-    print(fig.write_pfig(figure_package("discrete-event-axis"), overwrite=True))
+    views = [fig.view(id="discrete-event-axis")]
+    print(fig.write_pfig(figure_package("discrete-event-axis"), views=views, overwrite=True))
 
 
 if __name__ == "__main__":

@@ -20,6 +20,7 @@ FIGURES = {
     "input-phase-comparison": "build_figure_input_phase_comparison.py",
     "noisy-populations-over-time": "build_figure_noisy_populations.py",
     "noisy-phase-plot": "build_figure_noisy_phase.py",
+    "prey-summary-table": "build_figure_prey_summary_table.py",
 }
 
 data = env.Step("build_data.py", [f"_build/data/{name}.llds" for name in DATASETS], ["model.py", "common.py"])

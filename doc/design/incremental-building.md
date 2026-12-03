@@ -354,9 +354,11 @@ instead:
 It holds the figure, the views given and the datasets the figure draws
 from, except those from dataset packages, which it refers to. Its preview
 is drawn as `LL pdf` draws the figure (a table as a matplotlib table), so it
-needs the `gui` extra. Either way, the package carries the control
-parameters its figure uses (in a `visible_when=` match, or set by its
-form's dropdowns and sliders), and the report adds them with the figure. A
+needs the `gui` extra. Examples 01 and 11 package their tables this way,
+and example 31 its categorical colorBy and calendar-month figures. Either
+way, the package carries the control parameters its figure uses (in a
+`visible_when=` match, or set by its form's dropdowns and sliders), and the
+report adds them with the figure. A
 map whose GeoJSON layer names a file in the package cannot be packaged yet:
 no manifest lists that file, so there is nothing to carry it in.
 

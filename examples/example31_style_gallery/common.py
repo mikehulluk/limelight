@@ -13,14 +13,33 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "src"))
 
+from limelight import ControlParameter  # noqa: E402  (after the path above)
+
 DATA = "_build/data"
 FIGURES = "_build/figures"
 REPORT = "_build/report.limelight"
 
 # The datasets the data step writes, each a dataset package, by id.
 DATASETS = ["damped-oscillations", "depth-measurements", "region-mean-temperature", "monthly-revenue"]
-# The figures drawn with matplotlib, each a figure package of its own.
-CAPTURED_FIGURES = ["explicit-styling", "continuous-color-by", "discrete-region-axis", "discrete-event-axis"]
+# Every figure, each a figure package of its own, in the gallery's order. Each
+# package's one view has the figure's id, which is what the story places.
+FIGURE_IDS = [
+    "explicit-styling",
+    "continuous-color-by",
+    "categorical-color-by",
+    "discrete-region-axis",
+    "discrete-event-axis",
+    "monthly-revenue-over-time",
+]
+
+REGIONS = ["North", "South", "East", "West"]
+# The dropdown on the first figure sets this; its figure package carries it to the report.
+HIGHLIGHT_REGION = ControlParameter.discrete(
+    id="highlight-region",
+    label="Highlighted region",
+    options=[(region, region) for region in REGIONS],
+    default=REGIONS[0],
+)
 
 
 def dataset_package(dataset_id: str) -> str:

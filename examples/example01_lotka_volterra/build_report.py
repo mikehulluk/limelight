@@ -3,7 +3,6 @@
 The figures arrive compiled, each from its own build step, with the views the
 story shows. The numbers the story quotes are computed here from the
 deterministic simulation's dataset package - the same data the figures plot.
-The summary table is written here with the builders.
 """
 
 from __future__ import annotations
@@ -11,15 +10,7 @@ from __future__ import annotations
 from common import DATASETS, HERE, dataset_package, figure_package, report_output, run_here
 from model import CONSTANT_PREDATOR, CONSTANT_PREY, LARGE_PREY_PULSE, PREY_PULSE, PULSE_TIME, seasons
 
-from limelight import (
-    AxisDataType,
-    CellStyleRule,
-    ColumnFormat,
-    LimelightProject,
-    PageGeometry,
-    TableViewSpec,
-    read_dataset_package,
-)
+from limelight import LimelightProject, PageGeometry, read_dataset_package
 
 
 def main() -> None:
@@ -42,28 +33,10 @@ def main() -> None:
     for dataset_id in DATASETS:
         project.add_dataset_package(dataset_package(dataset_id))
 
-    project.add_figure_package(figure_package("populations-over-time"))
-    project.add_figure_package(figure_package("phase-plot"))
-    project.add_line_figure(
-        id="prey-summary-table",
-        title="Prey population summary statistics",
-        caption="Min/max/mean/sd of the prey population, computed at example-build time.",
-        data="prey-summary-stats",
-        x="statistic",
-        y=[],
-        x_axis=AxisDataType.continuous(label="Statistic"),
-        y_axis=AxisDataType.continuous(label="Prey population"),
-        table_views=[
-            TableViewSpec(
-                id="prey-summary-table-view",
-                data="prey-summary-stats",
-                column_formats=[ColumnFormat(column="prey", format=".2f")],
-                header_style=["Bold"],
-                cell_styles=[CellStyleRule(styles=["Italic"], column=0)],
-            )
-        ],
-    )
     for figure_id in (
+        "populations-over-time",
+        "phase-plot",
+        "prey-summary-table",
         "pulse-populations-over-time",
         "pulse-phase-plot",
         "large-pulse-populations-over-time",
@@ -186,7 +159,7 @@ The phase comparison makes the difference clearer: both inputs are one-time puls
 
 The prey population time series above can be summarized with a few descriptive statistics, computed once at example-build time and shown here as a read-only table:
 
-{project.story_figure("prey-summary-table")}
+@figure(prey-summary-table)
 """,
     )
     print(project.write_archive(report_output(), overwrite=True))
