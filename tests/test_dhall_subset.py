@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from limelight import dhall_subset
+from limelight import csv_dataset, dhall_subset
 from limelight.dhall_subset import (
     DhallEvaluationError,
     DhallSyntaxError,
@@ -90,11 +90,11 @@ def test_matches_dhall_to_json_on_written_package(tmp_path: Path) -> None:
         title="Evaluator Test", authors=["Test"], subtitle="With a subtitle", typography=Typography(syntax=syntax)
     )
     project.add_code_tokens("source", [(0, 0, 5, "keyword")])
-    project.add_csv_dataset(
+    project.add_dataset(csv_dataset(
         id="readings",
         arrays={"value": [1.5, 2.0, 3.25], "count": [1, 2, 3]},
         index=Index.no_index(),
-    )
+    ))
     package_root = tmp_path / "pkg"
     project.write(package_root)
 

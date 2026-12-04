@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from limelight import Figure
-from limelight import LimelightProject, MapSpec, map_action_add_geojson_layer
+from limelight import Figure, LimelightProject, map_action_add_geojson_layer, MapSpec
 from limelight.reader import open_limelight
 
 SHAPES = {"type": "FeatureCollection", "features": []}

@@ -396,7 +396,7 @@ check, but as a confusing error.
 A project assembled entirely from `.pfigf.local` figures is itself,
 naturally, a `.llf.local` - `add_figure_package` doesn't need to know or
 care that a source arrived via a figure package rather than a direct
-`add_hdf_dataset(local_path=...)` call; it just becomes one more entry in
+`hdf_dataset(local_path=...)` call; it just becomes one more entry in
 the project's own source list.
 
 **Deliberately not done:** `add_figure_package` does not carry a `.pfig`'s

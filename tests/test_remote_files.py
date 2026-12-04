@@ -15,8 +15,7 @@ import h5py
 import numpy as np
 import pytest
 
-from limelight import Figure
-from limelight import remote_files, settings
+from limelight import Figure, hdf_dataset, remote_files, settings
 from limelight.app import LimelightRuntime
 from limelight.hdf_sources import verify_hdf_sources
 from limelight.reader import LimelightError, open_limelight
@@ -46,9 +45,9 @@ def _h5(path: Path) -> Path:
 def _package(tmp_path: Path, *, signers=()) -> tuple[Path, Path]:
     h5 = _h5(tmp_path / "rec.h5")
     project = LimelightProject(title="remote", authors=["Test"])
-    project.add_hdf_dataset(
+    project.add_dataset(hdf_dataset(
         id="rec", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), url=URL, signers=signers
-    )
+    ))
     project.add_figure(Figure.line(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="v")]))
     project.write(tmp_path / "pkg")
     return tmp_path / "pkg", h5
@@ -87,7 +86,7 @@ def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path
 
 def test_a_bundled_source_has_no_remote(tmp_path: Path) -> None:
     project = LimelightProject(title="local", authors=["Test"])
-    project.add_hdf_dataset(id="rec", hdf5_path=_h5(tmp_path / "rec.h5"), y_arrays=[hdf_array("v", "/v")])
+    project.add_dataset(hdf_dataset(id="rec", hdf5_path=_h5(tmp_path / "rec.h5"), y_arrays=[hdf_array("v", "/v")]))
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         [source] = package.manifest_json()["sources"]
@@ -97,9 +96,9 @@ def test_a_bundled_source_has_no_remote(tmp_path: Path) -> None:
 def test_only_an_https_url_is_accepted(tmp_path: Path) -> None:
     project = LimelightProject(title="x", authors=["Test"])
     with pytest.raises(LimelightError, match="https"):
-        project.add_hdf_dataset(
+        project.add_dataset(hdf_dataset(
             id="rec", hdf5_path=_h5(tmp_path / "rec.h5"), y_arrays=[hdf_array("v", "/v")], url="http://example.org/a.h5"
-        )
+        ))
 
 
 def test_a_download_is_kept_by_digest_and_fetched_once(tmp_path: Path) -> None:

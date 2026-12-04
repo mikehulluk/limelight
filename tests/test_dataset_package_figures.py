@@ -21,9 +21,9 @@ from limelight.writer import (
     Index,
     LimelightProject,
     array,
-    csv_source,
+    csv_dataset,
     hdf_array,
-    hdf_source,
+    hdf_dataset,
 )
 
 N = 40
@@ -31,7 +31,7 @@ N = 40
 
 def _package(tmp_path: Path, *, dataset_id: str = "simulation", scale: float = 1.0, name: str | None = None) -> Path:
     time = np.linspace(0.0, 10.0, N)
-    source = csv_source(
+    source = csv_dataset(
         id=dataset_id,
         arrays={
             "time": array(time.tolist(), dtype="double", label="Time", unit="cycles"),
@@ -98,7 +98,7 @@ def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path:
 
 
 def test_a_regular_index_column_plots_against_its_index(tmp_path: Path) -> None:
-    source = csv_source(id="monthly", arrays={"v": array([1.0, 4.0, 2.0], dtype="double")}, index=Index.regular_int(0, 1))
+    source = csv_dataset(id="monthly", arrays={"v": array([1.0, 4.0, 2.0], dtype="double")}, index=Index.regular_int(0, 1))
     monthly = read_dataset_package(write_dataset_package(source, tmp_path / "monthly.lldsf"))
     fig, ax = mpl_capture.subplots()
     ax.plot(monthly["v"])
@@ -113,7 +113,7 @@ def test_an_hdf_package_is_plotted_as_a_series(tmp_path: Path) -> None:
     h5 = tmp_path / "rec.h5"
     with h5py.File(h5, "w") as handle:
         handle["/v"] = np.arange(N, dtype=float)
-    source = hdf_source(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     recording = read_dataset_package(write_dataset_package(source, tmp_path / "rec.lldsf"))
     _, ax = mpl_capture.subplots()
     with pytest.raises(ValueError, match=r"ax.series\(package.source, 'v'\)"):
@@ -193,7 +193,7 @@ def test_a_package_column_cannot_be_renamed(tmp_path: Path) -> None:
 
 def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path) -> None:
     count = mpl_capture.LARGE_SERIES_POINTS
-    source = csv_source(id="big", arrays={"v": array(np.arange(count, dtype=float).tolist(), dtype="double")})
+    source = csv_dataset(id="big", arrays={"v": array(np.arange(count, dtype=float).tolist(), dtype="double")})
     big = read_dataset_package(write_dataset_package(source, tmp_path / "big.lldsf"))
     fig, ax = mpl_capture.subplots()
     ax.plot(big["v"])
@@ -204,7 +204,7 @@ def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path)
 
 
 def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
-    source = csv_source(
+    source = csv_dataset(
         id="days",
         arrays={"day": array(["2024-01-01", "2024-01-02", "2024-01-03"], dtype="date"), "v": [1.0, 3.0, 2.0]},
         index=Index.irregular_index_array(coordinate_array="day"),
@@ -281,7 +281,7 @@ def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:
         LimelightProject(title="r", authors=["a"]).add_figure_package(figure_package)
 
     declared = LimelightProject(title="r", authors=["a"])
-    declared.add_csv_dataset(id="simulation", arrays={"time": [1.0], "prey": [1.0], "predator": [1.0]})
+    declared.add_dataset(csv_dataset(id="simulation", arrays={"time": [1.0], "prey": [1.0], "predator": [1.0]}))
     with pytest.raises(ValueError, match="declares a dataset of that id itself"):
         declared.add_figure_package(figure_package)
 
@@ -326,7 +326,7 @@ def test_a_local_hdf_package_series_goes_through_a_figure_package(tmp_path: Path
     h5.parent.mkdir()
     with h5py.File(h5, "w") as handle:
         handle["/v"] = np.arange(N, dtype=float)
-    source = hdf_source(id="recording", local_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="recording", local_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     recording = read_dataset_package(write_dataset_package(source, tmp_path / "build" / "rec.lldsf.local"))
     fig, ax = mpl_capture.subplots()
     ax.series(recording.source, "v", label="Recording")

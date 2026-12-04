@@ -14,8 +14,7 @@ import h5py
 import numpy as np
 import pytest
 
-from limelight import Figure
-from limelight import cli, remote_files
+from limelight import cli, Figure, hdf_dataset, remote_files
 from limelight.reader import LimelightError, open_limelight
 from limelight.remote_files import RemoteFile
 from limelight.semantic import validate_manifest_semantics
@@ -76,7 +75,7 @@ def _recording_index() -> Index:
 
 def _project(*, columns: int = R, signers=(), **source) -> LimelightProject:
     project = LimelightProject(title="recording", authors=["Test"])
-    project.add_hdf_dataset(
+    project.add_dataset(hdf_dataset(
         id="rec",
         y_arrays=_recording_arrays(columns),
         index=_recording_index(),
@@ -85,7 +84,7 @@ def _project(*, columns: int = R, signers=(), **source) -> LimelightProject:
         title="Recording",
         signers=signers,
         **source,
-    )
+    ))
     project.add_figure(Figure.line(
         id="f", title="f", data="rec", x="", y=[],
         time_series=[TimeSeriesArtist(data="rec", array=f"s{c}") for c in range(columns)],
@@ -217,10 +216,10 @@ def test_bindings_are_checked_against_the_declared_shapes(tmp_path: Path, shapes
     remote = RemoteFile(URL, GOOD_SHA, 1000)
     project = LimelightProject(title="x", authors=["Test"])
     with pytest.raises(LimelightError, match=match):
-        project.add_hdf_dataset(
+        project.add_dataset(hdf_dataset(
             id="rec", remote=remote, shapes=shapes, y_arrays=arrays or _recording_arrays(), index=_recording_index(),
             status_codes=CODES,
-        )
+        ))
 
 
 def test_a_declared_mistake_reads_as_the_same_mistake_in_a_file(tmp_path: Path) -> None:
@@ -248,7 +247,7 @@ def test_a_regular_1d_source_matches_too(tmp_path: Path) -> None:
 
     def build(**source) -> str:
         project = LimelightProject(title="remote", authors=["Test"])
-        project.add_hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), **source)
+        project.add_dataset(hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), **source))
         return project.render_project_dhall()
 
     assert build(remote=_remote_of(h5), shapes={"/v": ("f8", 1000)}) == build(hdf5_path=h5, url=URL)

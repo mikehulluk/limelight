@@ -21,8 +21,7 @@ from lightspeed.status import StatusMap
 from lightspeed.view import MissingStyle
 from matplotlib.figure import Figure
 
-from limelight import Index, LimelightProject, MplCaptureWarning, hdf_array, hdf_source, mpl_capture, mpl_subplots, open_limelight
-from limelight import mpl_capture as capture_module
+from limelight import hdf_array, hdf_dataset, Index, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning, open_limelight
 from limelight.app import LimelightRuntime
 from limelight.semantic import validate_manifest_semantics
 
@@ -64,7 +63,7 @@ def _envelope_points(axes) -> int:
 
 
 def test_a_declared_source_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Path) -> None:
-    source = hdf_source(
+    source = hdf_dataset(
         id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v"), hdf_array("t", "/t")],
         index=Index.irregular_index_array("t"),
     )
@@ -84,7 +83,7 @@ def test_a_declared_source_is_plotted_as_a_series_and_added_with_the_figure(tmp_
 
 
 def test_two_figures_plotting_one_source_add_it_once(tmp_path: Path) -> None:
-    source = hdf_source(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     project = LimelightProject(title="T", authors=["Test"])
     for figure_id in ("a", "b"):
         fig, ax = mpl_subplots()
@@ -231,7 +230,7 @@ def test_zoomsync_on_a_capturing_axes_points_to_plot_series(tmp_path: Path) -> N
 
 
 def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None:
-    source = hdf_source(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [0.0, 1.0])
     project = LimelightProject(title="T", authors=["Test"])

@@ -91,12 +91,12 @@ Both are full SHA-256 digests.
 
 ## Writing one
 
-A dataset is made without a project - `csv_source(...)`, new, beside the
-existing `hdf_source(...)` - and written:
+A dataset is made without a project - `csv_dataset(...)`, new, beside the
+existing `hdf_dataset(...)` - and written:
 
 ```python
 # build_data.py: the data rule
-simulation = csv_source(
+simulation = csv_dataset(
     id="population-simulation",
     arrays={"time": array(times, label="Time", unit="cycles"), "prey": ..., "predator": ...},
     index=Index.irregular_index_array(coordinate_array="time", unit="cycles"),
@@ -105,10 +105,9 @@ simulation = csv_source(
 write_dataset_package(simulation, "_build/data/population-simulation.lldsf")
 ```
 
-`project.add_csv_dataset(...)` becomes `csv_source(...)` added to the
-project (`project.add_source`), as `add_hdf_dataset` already is
-`hdf_source(...)` added. Signing stays where it is: `csv_source(...,
-signers=)` and `hdf_source(..., signers=)`. Signatures are Ed25519, which is
+A dataset is made with `csv_dataset(...)` or `hdf_dataset(...)`, without a
+project, and added with `project.add_dataset(...)`. Signing stays where it is: `csv_dataset(...,
+signers=)` and `hdf_dataset(..., signers=)`. Signatures are Ed25519, which is
 deterministic, so a signed dataset still writes the same bytes every time.
 
 Writing the same dataset twice writes the same bytes (sorted JSON keys, fixed
@@ -234,7 +233,7 @@ project.add_figure_package("_build/figures/phase-plot.pfigf")
   the project is written, or carried as a local reference), remembering both
   digests. Adding a package with the same `contentSha256` again is a no-op;
   another dataset under the same id - a different package, or one declared
-  with `add_csv_dataset` - is an error.
+  with `add_dataset` - is an error.
 - `add_figure_package(path)` checks each reference: the project must have a
   dataset of that id from a package with that `dataSha256`, and every column
   the reference lists must be in its schema. If the dataset is missing, the
@@ -284,7 +283,7 @@ compares contents (see "Writing one").
 ## Order of work
 
 1. Lossless CSV floats (`repr`), its own commit.
-2. `csv_source(...)`; `add_csv_dataset` built on it.
+2. `csv_dataset(...)`; `add_csv_dataset` built on it.
 3. The shared package module, moved out of `figure_package.py`.
 4. Dataset packages: write, read, check, `add_dataset_package`, `LL bundle`
    of a `.lldsf.local`.
@@ -301,7 +300,7 @@ compares contents (see "Writing one").
 - One dataset per package; `contentSha256` is its identity, `dataSha256`
   what a figure's reference checks. Full SHA-256 for both.
 - The report adds dataset packages explicitly, before their figures.
-- `csv_source(...)`, a CSV dataset made without a project; signing stays
+- `csv_dataset(...)`, a CSV dataset made without a project; signing stays
   on the source constructors.
 - CSV doubles written losslessly, first.
 
@@ -326,8 +325,8 @@ differently:
   came back in alphabetical order instead of its CSV's. A dict is now written
   as a list of `[key, value]` pairs. This fixed the same bug in figure
   packages (unreleased, so no format version change).
-- **`add_csv_dataset` refuses a taken id.** It is now `csv_source(...)`
-  added with `add_source`, which refuses a second dataset under an id
+- **`add_csv_dataset` refuses a taken id.** It is now `csv_dataset(...)`
+  added with `add_dataset`, which refuses a second dataset under an id
   already in the project; before, it wrote a project with two.
 - **Reading a figure package does not take its datasets.** The design's
   `read_figure_package(path, datasets=[...])` is not needed yet: reading lists

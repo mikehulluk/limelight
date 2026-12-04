@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from limelight import Figure
+from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_view_caption_markup
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject, TableViewSpec
@@ -19,7 +19,7 @@ from limelight.writer import LimelightProject, TableViewSpec
 
 def _project() -> LimelightProject:
     project = LimelightProject(title="Numbering", authors=["Test"])
-    project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]})
+    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     for spec_id in ("prey", "predator"):
         project.add_figure(Figure.line(id=spec_id, title=spec_id, data="src", x="x", y=["y"]))
     return project

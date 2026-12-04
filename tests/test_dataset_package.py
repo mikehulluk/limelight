@@ -26,9 +26,9 @@ from limelight.writer import (
     LimelightProject,
     SourceProvenance,
     array,
-    csv_source,
+    csv_dataset,
     hdf_array,
-    hdf_source,
+    hdf_dataset,
 )
 
 TIMES = [0.0, 0.05, 0.1, 1.0 / 3.0, 1234567.000001]
@@ -36,7 +36,7 @@ PREY = [10.0, 10.123456789012345, 0.1, 2.0**-30, 1e-300]
 
 
 def _simulation(*, title: str = "Population simulation", prey: list[float] = PREY) -> object:
-    return csv_source(
+    return csv_dataset(
         id="population-simulation",
         title=title,
         arrays={
@@ -63,7 +63,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 
 def _hdf(**kwargs: object) -> object:
-    return hdf_source(
+    return hdf_dataset(
         id="recording",
         y_arrays=[hdf_array("v", "/v"), hdf_array("second", "/m", column=1)],
         index=Index.regular_int(0, 1),
@@ -82,25 +82,25 @@ def _written_manifest(project: LimelightProject, path: Path) -> dict:
     return manifest
 
 
-# --- csv_source -------------------------------------------------------------
+# --- csv_dataset -------------------------------------------------------------
 
 
 def test_csv_source_is_a_dataset_no_project_holds_yet() -> None:
     source = _simulation()
     project = LimelightProject(title="t", authors=["a"])
     assert project.datasets == []
-    assert project.add_source(source) is source
-    assert project.add_source(source) is source
+    assert project.add_dataset(source) is source
+    assert project.add_dataset(source) is source
     assert project.datasets == [source]
 
 
 def test_a_second_dataset_under_a_taken_id_is_refused() -> None:
     project = LimelightProject(title="t", authors=["a"])
-    project.add_source(_simulation())
+    project.add_dataset(_simulation())
     with pytest.raises(ValueError, match="already has a dataset 'population-simulation'"):
-        project.add_source(_simulation())
+        project.add_dataset(_simulation())
     with pytest.raises(ValueError, match="already has a dataset"):
-        project.add_csv_dataset(id="population-simulation", arrays={"x": [1.0]})
+        project.add_dataset(csv_dataset(id="population-simulation", arrays={"x": [1.0]}))
 
 
 # --- writing and reading ----------------------------------------------------
@@ -135,7 +135,7 @@ def test_a_column_is_the_same_read_only_array_every_time(tmp_path: Path) -> None
 
 
 def test_dates_come_back_as_dates(tmp_path: Path) -> None:
-    source = csv_source(id="days", arrays={"day": array(["2024-01-01", "2024-02-29"], dtype="date"), "v": [1.0, 2.0]})
+    source = csv_dataset(id="days", arrays={"day": array(["2024-01-01", "2024-02-29"], dtype="date"), "v": [1.0, 2.0]})
     package = read_dataset_package(write_dataset_package(source, tmp_path / "days.lldsf"))
     assert package["day"].dtype == np.dtype("datetime64[D]")
     assert package["day"].tolist()[1].isoformat() == "2024-02-29"
@@ -290,7 +290,7 @@ def test_another_dataset_under_the_same_id_is_refused(tmp_path: Path) -> None:
         project.add_dataset_package(other)
 
     declared = LimelightProject(title="report", authors=["Test"])
-    declared.add_source(_simulation())
+    declared.add_dataset(_simulation())
     with pytest.raises(ValueError, match="declared by the project itself"):
         declared.add_dataset_package(first)
 

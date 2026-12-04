@@ -6,7 +6,7 @@ from typing import Any, Sequence
 
 import pytest
 
-from limelight import Figure
+from limelight import csv_dataset, Figure
 from limelight.app import PageGeometry, StorySpacing, TablePreview, TimingProbe
 from limelight.typography import Typography, resolve_fonts
 from limelight.pdf_export import (
@@ -518,7 +518,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     from limelight.writer import LimelightProject
 
     project = LimelightProject(title="Window", authors=["Test"])
-    project.add_csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]})
+    project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
     project.add_figure_view(id="fig-view", ref="fig")
     view = "@figure(fig-view)"

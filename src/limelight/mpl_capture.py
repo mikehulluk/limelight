@@ -41,7 +41,7 @@ handles well - go through lightspeed instead: drawn as its zoomable min/max
 envelope in the preview, through the same code the app uses, and recorded as
 a `TimeSeriesArtist` over an HDF5 source. Three ways in, one result:
 
-    ax.series(source, "voltage")     # a `limelight.hdf_source(...)` the script declared
+    ax.series(source, "voltage")     # a `limelight.hdf_dataset(...)` the script declared
     ax.plot(t, v)                    # LARGE_SERIES_POINTS or more: written to HDF5 for you
     lightspeed.mpl.plot_series(ax, spec)   # an unmodified lightspeed script (the hook)
 
@@ -98,7 +98,7 @@ from .writer import (
     StemArtist,
     TextControlParameterMatch,
     TimeSeriesArtist,
-    hdf_source,
+    hdf_dataset,
 )
 
 # A plot() of at least this many points is drawn as a large series - written
@@ -426,7 +426,7 @@ def _source_from_spec(spec: Any, missing_styles: Any, chunk_size: int, uncapture
                     color=style.color if style is not None else None,
                 )
             )
-    return hdf_source(
+    return hdf_dataset(
         id="series", hdf5_path=spec.hdf5_path, y_arrays=arrays, index=index, chunk_size=chunk_size, status_codes=status_codes
     )
 
@@ -1162,7 +1162,7 @@ class CapturingAxes:
         target_buckets: int | None = None,
         missing_marker: str | None = None,
     ) -> Any:
-        """Plots `column` of an hdf source (`limelight.hdf_source(...)`) as a
+        """Plots `column` of an hdf source (`limelight.hdf_dataset(...)`) as a
         large series: lightspeed's zoomable min/max envelope, drawn in the
         preview through the same code the app uses, and recorded as a
         `TimeSeriesArtist`. Adding the figure adds the source to the
@@ -1348,7 +1348,7 @@ class CapturingAxes:
             lightspeed.write_series(path, y_values, x_values)
             arrays = [HdfArraySpec("y", "/y"), HdfArraySpec("x", "/x")]
             index = Index.irregular_index_array("x")
-        source = hdf_source(id=key, hdf5_path=path, y_arrays=arrays, index=index)
+        source = hdf_dataset(id=key, hdf5_path=path, y_arrays=arrays, index=index)
 
         zoom = self._draw_series(source, "y", missing_marker=None, label=label, color=color)
         self.dataset.add_series_source(key, source)

@@ -7,8 +7,7 @@ import h5py
 import numpy as np
 import pytest
 
-from limelight import Figure
-from limelight import semantic
+from limelight import csv_dataset, Figure, hdf_dataset, semantic
 from limelight.reader import LimelightError, LimelightPackage
 from limelight.writer import Index, LimelightProject, TimeSeriesArtist, hdf_array
 
@@ -19,12 +18,12 @@ def _hdf_package(tmp_path: Path, **artist_fields: object) -> Path:
         handle.create_dataset("/y", data=np.arange(1000, dtype=np.float64))
 
     project = LimelightProject(title="HDF Test", authors=["Test"])
-    project.add_hdf_dataset(
+    project.add_dataset(hdf_dataset(
         id="bigseries",
         hdf5_path=h5_path,
         y_arrays=[hdf_array("value", "/y")],
         index=Index.no_index(),
-    )
+    ))
     project.add_figure(Figure.line(
         id="fig1",
         title="Big Series",
@@ -41,7 +40,7 @@ def _hdf_package(tmp_path: Path, **artist_fields: object) -> Path:
 
 def _csv_package(tmp_path: Path) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
-    project.add_csv_dataset(id="csvsrc", arrays={"x": [1, 3], "y": [2, 4]})
+    project.add_dataset(csv_dataset(id="csvsrc", arrays={"x": [1, 3], "y": [2, 4]}))
     project.add_figure(Figure.line(id="fig2", title="CSV Fig", data="csvsrc", x="x", y=["y"]))
 
     out_dir = tmp_path / "pkg"

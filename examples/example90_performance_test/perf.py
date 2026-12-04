@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from limelight import CapturingFigure, ControlParameter, DatasetPackage, FormSpec, Index, array, csv_source, mpl_subplots
+from limelight import CapturingFigure, ControlParameter, DatasetPackage, FormSpec, Index, array, csv_dataset, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -137,7 +137,7 @@ def detail_view_id(figure_id: str) -> str:
 def source(figure_number: int):
     """Figure `figure_number`'s 10,000 generated rows."""
     generated = build_series(figure_number - 1)
-    return csv_source(
+    return csv_dataset(
         id=dataset_id(figure_number),
         title=f"Performance series {figure_number:02d}",
         arrays={

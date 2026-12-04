@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from limelight import Figure
+from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -20,14 +20,14 @@ from limelight.writer import ColumnFormat, LimelightProject, TableViewSpec, arra
 
 def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     project = LimelightProject(title="Tables", authors=["Test"])
-    project.add_csv_dataset(
+    project.add_dataset(csv_dataset(
         id="income",
         arrays={
             "date": array([f"2026-04-{6 + day:02d}" for day in range(rows)], dtype="date", label="Date"),
             "amount": array([1234.5 * day for day in range(rows)], dtype="double", label="Income", unit="GBP"),
             "count": array(list(range(rows)), dtype="natural"),
         },
-    )
+    ))
     spec = {"id": "income-table", "data": "income"}
     spec.update(table_view)
     project.add_figure(Figure(id="table", title="Income", table_views=[TableViewSpec(**spec)]))

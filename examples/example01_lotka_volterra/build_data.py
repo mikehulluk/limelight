@@ -10,7 +10,7 @@ from __future__ import annotations
 from common import dataset_package, run_here
 from model import simulations
 
-from limelight import Index, SourceProvenance, array, csv_source, summary_statistics, write_dataset_package
+from limelight import Index, SourceProvenance, array, csv_dataset, summary_statistics, write_dataset_package
 
 TITLES = {
     "population-simulation": ("Population simulation", "Prey population", "Predator population"),
@@ -28,7 +28,7 @@ def main() -> None:
     for dataset_id, (times, prey, predator) in runs.items():
         title, prey_label, predator_label = TITLES[dataset_id]
         sources.append(
-            csv_source(
+            csv_dataset(
                 id=dataset_id,
                 title=title,
                 index=Index.irregular_index_array(coordinate_array="time", unit="cycles"),
@@ -48,7 +48,7 @@ def main() -> None:
         )
     prey_stats = summary_statistics(runs["population-simulation"][1])
     sources.append(
-        csv_source(
+        csv_dataset(
             id="prey-summary-stats",
             title="Prey population summary statistics",
             index=Index.irregular_index_array(coordinate_array="statistic"),

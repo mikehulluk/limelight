@@ -17,7 +17,7 @@ import numpy as np
 
 from common import SERIES, SERIES_PACKAGE, run_here
 
-from limelight import Index, SourceProvenance, hdf_array, hdf_source, write_dataset_package
+from limelight import Index, SourceProvenance, hdf_array, hdf_dataset, write_dataset_package
 
 POINT_COUNT = 50_000_000
 BLOCK_SIZE = 1_000_000
@@ -47,7 +47,7 @@ def main() -> None:
     if not series.exists():
         print(f"Generating {POINT_COUNT:,}-point HDF5 source at {series} ...")
         write_series(series)
-    source = hdf_source(
+    source = hdf_dataset(
         id="bigseries",
         local_path=SERIES,
         y_arrays=[hdf_array("y", "/y")],

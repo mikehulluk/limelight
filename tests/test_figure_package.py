@@ -36,7 +36,7 @@ from limelight.writer import (
     LimelightProject,
     PageGeometry,
     hdf_array,
-    hdf_source,
+    hdf_dataset,
 )
 
 N = 1000
@@ -74,7 +74,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 
 def _local_figure(data: str, figure_id: str = "rec") -> mpl_capture.CapturingFigure:
-    source = hdf_source(id=f"{figure_id}-src", local_path=data, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id=f"{figure_id}-src", local_path=data, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     fig, ax = mpl_capture.subplots()
     ax.series(source, "v")
     return fig.configure(id=figure_id, title="Recording")

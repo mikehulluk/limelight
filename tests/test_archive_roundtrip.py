@@ -12,17 +12,18 @@ from pathlib import Path
 
 import pytest
 
+from limelight import csv_dataset
 from limelight.reader import LimelightError, open_limelight
 from limelight.writer import Index, LimelightProject
 
 
 def build_project() -> LimelightProject:
     project = LimelightProject(title="Archive Round Trip", authors=["Test"])
-    project.add_csv_dataset(
+    project.add_dataset(csv_dataset(
         id="prices",
         arrays={"value": [1, 2, 3]},
         index=Index.no_index(),
-    )
+    ))
     return project
 
 

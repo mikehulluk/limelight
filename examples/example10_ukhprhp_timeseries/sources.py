@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from limelight import Index, array, csv_source
+from limelight import Index, array, csv_dataset
 
 SOURCE_CSV = Path("raw/gov.uk - Private rent and house prices/fig1_hp.csv")
 BANK_RATE_CSV = Path("raw/bank of england interest rates/data.csv")
@@ -245,7 +245,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
     """The house price and rent inflation, the Bank Rate history (as changes and as steps) and the RPI."""
     bank_rate_steps = bank_rate_step_rows(bank_rate_rows)
     return [
-        csv_source(
+        csv_dataset(
             id="uk-house-price-rent-inflation",
             title="Private rent and house price annual inflation",
             arrays={
@@ -286,7 +286,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
             },
             index=Index.irregular_index_array(coordinate_array="month-ordinal"),
         ),
-        csv_source(
+        csv_dataset(
             id="bank-rate-history",
             title="Bank of England Bank Rate history",
             arrays={
@@ -318,7 +318,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
             },
             index=Index.irregular_index_array(coordinate_array="calendar-day"),
         ),
-        csv_source(
+        csv_dataset(
             id="bank-rate-history-step",
             title="Bank of England Bank Rate history as steps",
             arrays={
@@ -344,7 +344,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
             },
             index=Index.irregular_index_array(coordinate_array="calendar-day"),
         ),
-        csv_source(
+        csv_dataset(
             id="uk-rpi-index",
             title="UK Retail Prices Index year-on-year change",
             arrays={

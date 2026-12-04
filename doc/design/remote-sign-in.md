@@ -231,7 +231,7 @@ take the same injectable `opener` / SSL context as `download()`.
 already written keep working.
 
 **Also in this release:** a writer mode with no local file,
-`add_hdf_dataset(remote=RemoteFile(url, sha256, size_bytes), shapes={dataset: (dtype, shape)}, …)`.
+`hdf_dataset(remote=RemoteFile(url, sha256, size_bytes), shapes={dataset: (dtype, shape)}, …)`.
 Bindings are checked against the declared shapes; `LL verify` checks them against the real file
 once it is downloaded.
 

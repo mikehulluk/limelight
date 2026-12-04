@@ -12,7 +12,7 @@ import random
 
 from common import REGIONS, dataset_package, run_here
 
-from limelight import Index, array, csv_source, write_dataset_package
+from limelight import Index, array, csv_dataset, write_dataset_package
 
 MONTH_2024_ORDINAL = (2024 - 1) * 12  # months since the proleptic-Gregorian epoch, 0-based
 
@@ -31,7 +31,7 @@ def damped_oscillations():
             math.exp(-decay * t) * math.sin(2.0 * math.pi * frequency_hz * t) + rng.gauss(0.0, noise_sd)
             for t in time
         ]
-    return csv_source(
+    return csv_dataset(
         id="damped-oscillations",
         title="Damped oscillations",
         arrays={name: array(values, dtype="double") for name, values in signals.items()},
@@ -46,7 +46,7 @@ def depth_measurements() -> tuple[object, dict[str, list]]:
     temperature_c = [round(22.0 - 0.15 * depth + rng.gauss(0.0, 0.6), 2) for depth in depth_m]
     sample_volume_ml = [round(rng.uniform(5.0, 45.0), 1) for _ in range(point_count)]
     region = [REGIONS[index % len(REGIONS)] for index in range(point_count)]
-    source = csv_source(
+    source = csv_dataset(
         id="depth-measurements",
         title="Depth measurements",
         arrays={
@@ -64,7 +64,7 @@ def region_mean_temperature(measurements: dict[str, list]):
     totals: dict[str, list[float]] = {region: [] for region in REGIONS}
     for region, temperature in zip(measurements["region"], measurements["temperature-c"]):
         totals[region].append(temperature)
-    return csv_source(
+    return csv_dataset(
         id="region-mean-temperature",
         title="Region mean temperature",
         arrays={
@@ -83,7 +83,7 @@ def region_mean_temperature(measurements: dict[str, list]):
 def monthly_revenue():
     rng = random.Random(3)
     revenue = [round(100.0 + 8.0 * month + rng.gauss(0.0, 4.0), 1) for month in range(12)]
-    return csv_source(
+    return csv_dataset(
         id="monthly-revenue",
         title="Monthly revenue",
         arrays={"revenue": array(revenue, dtype="double", label="Revenue", unit="USD")},

@@ -65,13 +65,13 @@ change have no `remote` field and still read.
 ### 2.2 Writer
 
 ```python
-project.add_hdf_dataset(
+project.add_dataset(hdf_dataset(
     id="recording",
     hdf5_path=input,                 # local copy: bindings are checked against it
     y_arrays=[...],
     index=...,
     url="https://<cloud>/…/recording.h5",
-)
+))
 ```
 
 The writer hashes and sizes the local file and records both. It does not copy
@@ -363,11 +363,11 @@ codes = [
     StatusCode(2, "skip",    "Not scheduled"),
     StatusCode(3, "absent",  "Row gap",       marker="none"),
 ]
-project.add_hdf_dataset(
+project.add_dataset(hdf_dataset(
     id="recording", …, status_codes=codes,
     y_arrays=[hdf_array(f"sensor_{s16}", "/values", column=j,
                         status=hdf_status("/status", column=j)) for j, s16 in …],
-)
+))
 ```
 
 **Semantics.** Status is authoritative: the value under a non-`valid` code is
@@ -502,8 +502,8 @@ let HdfStatusBinding = { dataset : Text, column : Optional Natural }
 - **Writer:**
   - `StatusCode(code, meaning, label, marker=None, color=None)`
   - `hdf_array(..., status="/status", status_column=j)`
-  - `add_hdf_dataset(..., status_codes=[...])`
-- **When the writer checks.** `add_hdf_dataset` checks each status binding
+  - `hdf_dataset(..., status_codes=[...])`
+- **When the writer checks.** `hdf_dataset` checks each status binding
   against the file, in the same place the value bindings are checked.
 
 **Open (D4-a).** The table is declared per source and the binding per array.
@@ -578,10 +578,10 @@ sources over the same file.
 ```python
 gps = [StatusCode(0, "valid", "Fix"), StatusCode(1, "absent", "No fix"), StatusCode(2, "skip", "Stale")]
 adc = [StatusCode(0, "valid", "OK"),  StatusCode(1, "absent", "Clipped", marker="triangle")]
-project.add_hdf_dataset(id="gps", hdf5_path=h5, path="data/log.h5", status_codes=gps,
-    y_arrays=[hdf_array("lat", "/gps", column=0, status="/gps_status"), …])
-project.add_hdf_dataset(id="adc", hdf5_path=h5, path="data/log.h5", status_codes=adc,
-    y_arrays=[hdf_array("v0", "/adc", column=0, status="/adc_status", status_column=0), …])
+project.add_dataset(hdf_dataset(id="gps", hdf5_path=h5, path="data/log.h5", status_codes=gps,
+    y_arrays=[hdf_array("lat", "/gps", column=0, status="/gps_status"), …]))
+project.add_dataset(hdf_dataset(id="adc", hdf5_path=h5, path="data/log.h5", status_codes=adc,
+    y_arrays=[hdf_array("v0", "/adc", column=0, status="/adc_status", status_column=0), …]))
 ```
 
 | | |
@@ -592,10 +592,10 @@ project.add_hdf_dataset(id="adc", hdf5_path=h5, path="data/log.h5", status_codes
 **(B) Named tables in a source.** Each status binding names the table it uses.
 
 ```python
-project.add_hdf_dataset(id="log", hdf5_path=h5,
+project.add_dataset(hdf_dataset(id="log", hdf5_path=h5,
     status_tables={"gps": gps, "adc": adc},
     y_arrays=[hdf_array("lat", "/gps", column=0, status="/gps_status", status_table="gps"),
-              hdf_array("v0",  "/adc", column=0, status="/adc_status", status_column=0, status_table="adc"), …])
+              hdf_array("v0",  "/adc", column=0, status="/adc_status", status_column=0, status_table="adc"), …]))
 ```
 
 ```dhall

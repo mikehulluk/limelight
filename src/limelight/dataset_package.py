@@ -121,17 +121,17 @@ def write_dataset_package(
     overwrite: bool = False,
     _copy_local: bool = False,
 ) -> Path:
-    """Write the dataset `source` (from `csv_source` or `hdf_source`) as the dataset package `path`; return `path`.
+    """Write the dataset `source` (from `csv_dataset` or `hdf_dataset`) as the dataset package `path`; return `path`.
 
     A `.lldsf.local` folder names the source's local HDF5 file rather than
-    holding it, so it is for an `hdf_source(local_path=...)` only; a `.llds`
+    holding it, so it is for an `hdf_dataset(local_path=...)` only; a `.llds`
     zip copies a local file in. A CSV dataset has no file to name, so it is
     written as a `.lldsf` or `.llds`.
     """
     target = Path(path)
     kind = package_kind(target)
     if not isinstance(source, (Dataset, HdfDataset)):
-        raise TypeError(f"a dataset package holds a csv_source or an hdf_source, not a {type(source).__name__}")
+        raise TypeError(f"a dataset package holds a csv_dataset or an hdf_dataset, not a {type(source).__name__}")
     if target.exists() and not overwrite:
         raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
     is_local = isinstance(source, HdfDataset) and source.local_path is not None
@@ -423,7 +423,7 @@ def add_dataset_package(project: Any, path: str | os.PathLike[str]) -> Dataset |
         raise ValueError(f"{path}: this project already has a dataset {package.id!r}, declared by the project itself")
     if any(item.path == package.dataset.path for item in [*project.datasets, *project.hdf_datasets]):
         raise ValueError(f"{path}: this project already writes a file at {package.dataset.path!r}")
-    project.add_source(package.dataset)
+    project.add_dataset(package.dataset)
     project.dataset_packages[package.id] = AddedDatasetPackage(Path(path), package.content_sha256, package.data_sha256)
     return package.dataset
 

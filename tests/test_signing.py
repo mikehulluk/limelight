@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from limelight import csv_dataset
 from limelight.reader import open_limelight
 from limelight.signing import (
     generate_ed25519_keypair,
@@ -55,12 +56,12 @@ def test_end_to_end_signed_dataset(tmp_path: Path) -> None:
     private_key, _ = generate_ed25519_keypair()
 
     project = LimelightProject(title="Signing Test", authors=["Test"])
-    project.add_csv_dataset(
+    project.add_dataset(csv_dataset(
         id="prices",
         arrays={"value": [1, 2, 3]},
         index=Index.no_index(),
         signers=[("alice", private_key)],
-    )
+    ))
 
     out_dir = tmp_path / "pkg"
     project.write(out_dir)

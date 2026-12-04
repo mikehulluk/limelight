@@ -12,8 +12,7 @@ import h5py
 import numpy as np
 import pytest
 
-from limelight import Figure
-from limelight import refs
+from limelight import csv_dataset, Figure, hdf_dataset, refs
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import AxisDataType, EpochOffset, Index, LimelightProject, TimeSeriesArtist, hdf_array
@@ -25,10 +24,10 @@ _T0_DAYS = _T0_S / 86_400
 
 def _regular(origin: EpochOffset | None) -> dict:
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_csv_dataset(
+    project.add_dataset(csv_dataset(
         id="src", arrays={"y": [1.0, 2.0, 3.0]},
         index=Index.regular_time(step_nom=1, step_denom=1000, step_unit="s", epoch_offset=origin),
-    )
+    ))
     return project
 
 
@@ -68,14 +67,14 @@ def test_hdf_source_spec_puts_an_absolute_index_in_days(tmp_path: Path) -> None:
         f["/y"] = np.zeros(10)
         f["/t"] = np.arange(10, dtype=np.int64) * 1000  # µs
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_hdf_dataset(
+    project.add_dataset(hdf_dataset(
         id="reg", hdf5_path=h5, y_arrays=[hdf_array("y", "/y")],
         index=Index.regular_time(step_nom=1, step_denom=1, step_unit="us", epoch_offset=EpochOffset.from_unix_s(_T0_S)),
-    )
-    project.add_hdf_dataset(
+    ))
+    project.add_dataset(hdf_dataset(
         id="irr", hdf5_path=h5, y_arrays=[hdf_array("y", "/y"), hdf_array("t", "/t", dtype="integer")],
         index=Index.irregular_index_time("t", origin=EpochOffset.from_unix_s(_T0_S), unit="us"),
-    )
+    ))
     project.add_figure(Figure.line(id="f1", title="f", data="reg", x="", y=[], time_series=[TimeSeriesArtist(data="reg", array="y")]))
     project.add_figure(Figure.line(id="f2", title="f", data="irr", x="", y=[], time_series=[TimeSeriesArtist(data="irr", array="y")]))
     project.write(tmp_path / "pkg")

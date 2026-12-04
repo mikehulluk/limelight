@@ -10,7 +10,7 @@ versions may break things.
 ### Added
 
 - **Local data: a `.llf.local` package names its HDF5 files rather than
-  holding them.** `add_hdf_dataset(local_path=...)` records the file's path,
+  holding them.** `hdf_dataset(local_path=...)` records the file's path,
   SHA-256 and size; only a package written as a `*.llf.local` folder may
   have one, and the file is read where it is - so a long report can be
   rebuilt and proofed (`LL pdf`) over and over without copying its data in
@@ -46,8 +46,8 @@ versions may break things.
   spec, and no Dhall imports.
 - **Dataset packages: data several figures share, written once.**
   `write_dataset_package(source, path)` writes one dataset - a
-  `csv_source(...)` (new: a CSV dataset made without a project) or an
-  `hdf_source(...)` - as a `.llds` (zip), `.lldsf` (folder) or
+  `csv_dataset(...)` (new: a CSV dataset made without a project) or an
+  `hdf_dataset(...)` - as a `.llds` (zip), `.lldsf` (folder) or
   `.lldsf.local` (folder naming a local HDF5 file).
   `read_dataset_package(path)` hands out its columns as read-only numpy
   arrays; a figure that plots them (`plot`, `scatter`, `stem`, or
@@ -113,6 +113,11 @@ versions may break things.
   packages (or sources) it draws from. `fig.write_pfig(path)` writes it as a
   figure package, as for a captured figure, and `fig.view(id)` builds its
   views. A figure step no longer makes a throwaway `LimelightProject`.
+- **Datasets are made, then added, like figures.** `hdf_source` is now
+  `hdf_dataset`, beside the new `csv_dataset`, each made without a
+  project; `project.add_dataset(dataset)` adds one (it was `add_source`),
+  and `add_dataset_package(path)` a dataset package. `add_csv_dataset` and
+  `add_hdf_dataset` are gone: `project.add_dataset(csv_dataset(...))`.
 - **`project.add_figure(fig)` is the one way to add a figure** in a
   report, built or captured; it adds a built figure's datasets too, and
   refuses an id the report already has. It replaces `add_figure`'s keyword
@@ -140,8 +145,6 @@ versions may break things.
   digits; each is now the shortest text that reads back to the same value
   (`0.1`, `1.0`, `1234567890.1234567`). Every CSV's bytes, and so its
   fingerprint, change once. A non-finite double is still refused: use `None`.
-- `add_csv_dataset` refuses an id the project already has a dataset under,
-  as `add_source` does; before, it wrote a project with two.
 - **`.ll` means a zip**, like `.limelight`: `write` makes a zip of a `.ll`
   name. Name folders `.llf` (or `.llf.local`).
 - `LL verify` refuses a `.local` package: bundle it first.

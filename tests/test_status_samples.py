@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 
-from limelight import Figure
+from limelight import Figure, hdf_dataset
 from limelight import largeseries_bridge  # noqa: E402
 from limelight.app import LimelightRuntime  # noqa: E402
 from limelight.hdf_sources import verify_hdf_sources  # noqa: E402
@@ -69,7 +69,7 @@ def _recording(path: Path) -> Path:
 
 def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
     project = LimelightProject(title="status", authors=["Test"])
-    project.add_hdf_dataset(
+    project.add_dataset(hdf_dataset(
         id="rec",
         hdf5_path=h5,
         index=Index.regular_int(0, 1),
@@ -78,7 +78,7 @@ def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
             hdf_array(f"ch{j}", "/values", column=j, status=status_kw.get("status", "/status"), status_column=j)
             for j in range(3)
         ],
-    )
+    ))
     return project
 
 
@@ -214,7 +214,7 @@ def test_status_round_trips_through_the_manifest(tmp_path: Path) -> None:
 
 def test_a_package_without_status_reads_as_before(tmp_path: Path) -> None:
     project = LimelightProject(title="plain", authors=["Test"])
-    project.add_hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), y_arrays=[hdf_array("ch0", "/values", column=0)])
+    project.add_dataset(hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), y_arrays=[hdf_array("ch0", "/values", column=0)]))
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         [source] = package.manifest_json()["sources"]

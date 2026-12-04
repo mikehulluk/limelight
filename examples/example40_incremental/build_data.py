@@ -21,7 +21,7 @@ import numpy as np
 
 from common import RAW, READINGS_PACKAGE, SERIES, run_here
 
-from limelight import Index, hdf_array, hdf_source, write_dataset_package
+from limelight import Index, hdf_array, hdf_dataset, write_dataset_package
 
 
 def main() -> None:
@@ -44,7 +44,7 @@ def main() -> None:
     os.replace(partial, target)
     print(target)
 
-    readings = hdf_source(
+    readings = hdf_dataset(
         id="readings",
         local_path=SERIES,
         y_arrays=[

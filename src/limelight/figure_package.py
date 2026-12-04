@@ -217,7 +217,7 @@ def write_figure_package(
 
     packages = dict(figure.dataset.packages)
     for package in packages.values():
-        scratch.add_source(package.dataset)
+        scratch.add_dataset(package.dataset)
         scratch.dataset_packages[package.id] = AddedDatasetPackage(package.path, package.content_sha256, package.data_sha256)
     figure_spec = _stable_share_groups(scratch.add_figure(figure))
     package_views = _checked_views(views, figure_spec.id)

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from limelight import Figure
+from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject
 
@@ -26,7 +26,7 @@ def qt_app():
 
 def _package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Debug", authors=["Test"])
-    project.add_csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]})
+    project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
     project.add_figure_view(id="fig-view", ref="fig")
     view = "@figure(fig-view)"

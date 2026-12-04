@@ -20,8 +20,7 @@ import h5py
 import numpy as np
 import pytest
 
-from limelight import Figure
-from limelight import cli, local_files, remote_files
+from limelight import cli, Figure, hdf_dataset, local_files, remote_files
 from limelight.bundle import bundle
 from limelight.hdf_sources import hdf_file_path, verify_hdf_sources
 from limelight.local_files import LocalFileError, is_network_path
@@ -52,7 +51,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 def _project(**source) -> LimelightProject:
     project = LimelightProject(title="local", authors=["Test"])
-    project.add_hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), **source)
+    project.add_dataset(hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), **source))
     return project
 
 
@@ -390,9 +389,9 @@ def test_ll_bundle_leaves_remote_files_remote(tmp_path: Path) -> None:
     _h5(tmp_path / "data" / "rec.h5")
     remote_data = _h5(tmp_path / "remote.h5", offset=2.0)
     project = _project(local_path="data/rec.h5")
-    project.add_hdf_dataset(
+    project.add_dataset(hdf_dataset(
         id="far", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1), hdf5_path=remote_data, url=URL
-    )
+    ))
     package_path = project.write(tmp_path / "build" / "report.llf.local")
     bundled = bundle(package_path)
     far = next(source for source in _manifest(bundled)["sources"] if source["id"] == "far")

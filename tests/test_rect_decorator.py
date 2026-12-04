@@ -14,7 +14,7 @@ import pytest
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
-from limelight import Figure as BuiltFigure
+from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -23,7 +23,7 @@ from limelight.writer import FigureViewAction, LimelightProject, axes_action_add
 
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     project = LimelightProject(title="Rect", authors=["Test"])
-    project.add_csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]})
+    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)

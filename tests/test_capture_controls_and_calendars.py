@@ -21,7 +21,7 @@ from limelight import (
     LineArtist,
     TextControlParameterMatch,
     array,
-    csv_source,
+    csv_dataset,
     mpl_subplots,
     read_dataset_package,
     write_dataset_package,
@@ -139,7 +139,7 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
 
 def test_a_builder_figure_added_to_a_report_brings_its_parameters():
     project = _project()
-    project.add_csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")})
+    project.add_dataset(csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")}))
     project.add_figure(Figure.line(
         id="built",
         title="Built",
@@ -153,7 +153,7 @@ def test_a_builder_figure_added_to_a_report_brings_its_parameters():
 
 def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
     pytest.importorskip("PySide6")
-    source = csv_source(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array((T * 2).tolist(), dtype="double")})
+    source = csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array((T * 2).tolist(), dtype="double")})
     fig = Figure.line(
         id="built",
         title="Built",
@@ -226,7 +226,7 @@ def test_one_axis_holds_one_kind_of_date():
 
 
 def _dated_package(tmp_path: Path):
-    source = csv_source(
+    source = csv_dataset(
         id="dated",
         arrays={"date": array(DAYS, dtype="date"), "v": array([float(index) for index in range(20)], dtype="double")},
         index=Index.no_index(),

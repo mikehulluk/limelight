@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from limelight import cli, metadata
+from limelight import cli, csv_dataset, metadata
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import LimelightProject
@@ -54,7 +54,7 @@ def test_values_that_do_not_read_are_refused(type_name: str, text: str) -> None:
 
 def _package(tmp_path: Path, **entries: object) -> Path:
     project = LimelightProject(title="Meta", authors=["Test"])
-    project.add_csv_dataset(id="src", arrays={"x": [1.0], "y": [2.0]})
+    project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0], "y": [2.0]}))
     for name, value in entries.items():
         if isinstance(value, tuple):
             project.add_metadata(name, value[0], type=value[1])

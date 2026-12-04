@@ -67,16 +67,16 @@ written against; the writer copies them into every package it builds.
 ## Data on the web
 
 A large HDF5 source need not travel inside its package. Given a `url`,
-`add_hdf_dataset` leaves the file out and records the URL with the file's
+`hdf_dataset` leaves the file out and records the URL with the file's
 SHA-256 and size in bytes instead:
 
 ```python
-project.add_hdf_dataset(
+project.add_dataset(hdf_dataset(
     id="recording",
     hdf5_path="recording.h5",  # checked against the bindings, then left out
     y_arrays=[hdf_array("voltage", "/v")],
     url="https://data.example.org/recording.h5",
-)
+))
 ```
 
 The file at the URL must be byte for byte that local copy: a download is kept
@@ -116,7 +116,7 @@ a 2-D one), and the source declares what each code means:
 ```python
 from limelight import StatusCode
 
-project.add_hdf_dataset(
+project.add_dataset(hdf_dataset(
     id="recording",
     hdf5_path="recording.h5",
     status_codes=[
@@ -126,7 +126,7 @@ project.add_hdf_dataset(
         StatusCode(3, "absent", "Row gap", marker="none"),
     ],
     y_arrays=[hdf_array(f"ch{j}", "/values", column=j, status="/status", status_column=j) for j in range(3)],
-)
+))
 ```
 
 - `valid`: the sample is its value. A NaN is still drawn as missing.

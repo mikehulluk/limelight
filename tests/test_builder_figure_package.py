@@ -26,7 +26,7 @@ from limelight.writer import (
     Panel,
     ScatterArtist,
     array,
-    csv_source,
+    csv_dataset,
     figure_view_builder,
     map_action_add_dataset_scatter,
 )
@@ -36,7 +36,7 @@ N = 30
 
 def _waves(tmp_path: Path, *, scale: float = 1.0) -> Path:
     time = np.linspace(0.0, 10.0, N)
-    source = csv_source(
+    source = csv_dataset(
         id="waves",
         arrays={
             "time": array(time.tolist(), dtype="double"),
@@ -48,7 +48,7 @@ def _waves(tmp_path: Path, *, scale: float = 1.0) -> Path:
     return write_dataset_package(source, tmp_path / ("waves.lldsf" if scale == 1.0 else "waves-other.lldsf"))
 
 
-MARKS = csv_source(
+MARKS = csv_dataset(
     id="marks",
     arrays={"time": array([1.0, 5.0], dtype="double"), "y": array([0.5, -0.5], dtype="double")},
     index=Index.irregular_index_array(coordinate_array="time"),
@@ -129,7 +129,7 @@ def test_only_the_figures_own_views(tmp_path: Path) -> None:
 
 
 def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> None:
-    elsewhere = csv_source(id="elsewhere", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
+    elsewhere = csv_dataset(id="elsewhere", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
     figure = _figure(_waves(tmp_path), elsewhere).write_pfig(tmp_path / "waves.pfigf")
     manifest = json.loads((figure / "manifest.json").read_text())
     assert [entry["path"] for entry in manifest["files"]] == ["data/marks.csv"]
@@ -137,13 +137,13 @@ def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> N
 
 def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
     project = LimelightProject(title="map", authors=["tests"])
-    project.add_csv_dataset(
+    project.add_dataset(csv_dataset(
         id="places",
         arrays={"lon": array([0.0], dtype="double"), "lat": array([51.0], dtype="double")},
         index=Index.no_index(),
-    )
+    ))
     # Its name ends another's, which the map does not use.
-    project.add_csv_dataset(id="aces", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
+    project.add_dataset(csv_dataset(id="aces", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index()))
     spec = project.add_figure(Figure(
         id="places-map",
         title="Places",

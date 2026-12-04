@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from limelight import Figure
+from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_controls
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -13,7 +13,7 @@ from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, Limel
 
 def _project() -> LimelightProject:
     project = LimelightProject(title="Forms", authors=["Test"])
-    project.add_csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]})
+    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     project.add_control_parameter(
         ControlParameter.discrete(id="pick", label="Pick", options=[("one", "One"), ("two", "Two")], default="one")
     )

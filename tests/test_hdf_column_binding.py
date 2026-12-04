@@ -12,8 +12,7 @@ import numpy as np
 import lightspeed
 import pytest
 
-from limelight import Figure
-from limelight import largeseries_bridge
+from limelight import Figure, hdf_dataset, largeseries_bridge
 from limelight.hdf_sources import verify_hdf_sources
 from limelight.reader import LimelightError, open_limelight
 from limelight.writer import Index, LimelightProject, TimeSeriesArtist, hdf_array
@@ -29,7 +28,7 @@ def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:
 
 def _project(h5: Path, arrays) -> LimelightProject:
     project = LimelightProject(title="wide", authors=["Test"])
-    project.add_hdf_dataset(id="rec", hdf5_path=h5, y_arrays=arrays, index=Index.regular_int(0, 1))
+    project.add_dataset(hdf_dataset(id="rec", hdf5_path=h5, y_arrays=arrays, index=Index.regular_int(0, 1)))
     return project
 
 

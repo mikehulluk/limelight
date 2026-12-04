@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 
-from limelight import Index, SourceProvenance, array, csv_source
+from limelight import Index, SourceProvenance, array, csv_dataset
 
 PRICES_CSV = "raw/ai_stock_prices.csv"
 SOURCE_JSON = "raw/source.json"
@@ -78,7 +78,7 @@ def sources(prices: Prices) -> list:
     index = Index.irregular_index_array(coordinate_array="calendar-day")
     rows = summary(prices)
     return [
-        csv_source(
+        csv_dataset(
             id="share-prices",
             title="Daily closing share prices",
             arrays={
@@ -91,7 +91,7 @@ def sources(prices: Prices) -> list:
             index=index,
             provenance=provenance,
         ),
-        csv_source(
+        csv_dataset(
             id="indexed-prices",
             title="Closing share prices, first day = 100",
             arrays={
@@ -108,7 +108,7 @@ def sources(prices: Prices) -> list:
             },
             index=index,
         ),
-        csv_source(
+        csv_dataset(
             id="summary",
             title="Five-year summary",
             arrays={
