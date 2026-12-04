@@ -2,8 +2,8 @@
 
 It plots the readings' dataset package, so its figure package refers to
 that package (by id and a digest of its data) and holds no data at all; the
-report adds the dataset package, and `LL bundle` copies the HDF5 file in,
-once, when the report has to leave this computer.
+report adds the dataset package, and the report's bundle copies the HDF5
+file in, once.
 """
 
 from __future__ import annotations
