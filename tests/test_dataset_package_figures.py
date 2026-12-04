@@ -200,7 +200,7 @@ def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path)
     project = _report(big.path)
     panel = project.add_figure(fig.configure(id="big-figure", title="Big")).panels[0]
     assert panel.time_series == [] and panel.lines[0].data == "big"
-    assert project.hdf_datasets == []
+    assert project.hdf_datasets == ()
 
 
 def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:

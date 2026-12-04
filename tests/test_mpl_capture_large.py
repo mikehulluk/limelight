@@ -21,7 +21,8 @@ from lightspeed.status import StatusMap
 from lightspeed.view import MissingStyle
 from matplotlib.figure import Figure
 
-from limelight import hdf_array, hdf_dataset, Index, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning, open_limelight
+from limelight import hdf_array, hdf_dataset, Index, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning
+from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
 from limelight.semantic import validate_manifest_semantics
 
@@ -104,7 +105,7 @@ def test_a_big_plot_becomes_a_series_on_a_float_index(tmp_path: Path) -> None:
     assert source.id == "fig-data-wave"
     assert source.index.manifest["floatOrigin"] == 0.0
     assert source.index.manifest["floatStep"] == pytest.approx(2.0 / (N - 1))
-    assert project.datasets == []  # nothing went to CSV
+    assert project.datasets == ()  # nothing went to CSV
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
@@ -237,7 +238,7 @@ def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None
     project.add_figure(fig.configure(id="fig", title="Fig"))
     with pytest.warns(MplCaptureWarning, match="already added"):
         ax.series(source, "v")
-    assert project.hdf_datasets == []
+    assert project.hdf_datasets == ()
 
 
 def test_a_regular_float_index_places_csv_rows(tmp_path: Path) -> None:

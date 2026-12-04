@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 from prices import CHIPS, PLATFORMS
 
 from limelight import mpl_subplots, read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     package = read_dataset_package(dataset_package("indexed-prices"))
     columns = package.dataset.arrays
     fig, ax = mpl_subplots(share_x="trading-days", figsize=(8, 4.5))

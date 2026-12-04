@@ -1,13 +1,12 @@
 """What the build steps of this example share: where things are.
 
-Every step runs from this folder (each script changes into it first), so the
+Every step runs from this folder (each calls `run_here(__file__)` first), so the
 paths here are relative to it, and so are the local paths the packages
 record - which is what lets the folder be moved or checked out elsewhere.
 """
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -21,13 +20,3 @@ TRACE_PACKAGE = "_build/figures/trace.pfig"
 SCATTER_PACKAGE = "_build/figures/scatter.pfig"
 FIGURE_PACKAGES = [TRACE_PACKAGE, SCATTER_PACKAGE]
 REPORT = "_build/report.limelight"
-
-
-def run_here() -> None:
-    """Work from this folder, wherever the step was started from."""
-    os.chdir(HERE)
-
-
-def report_output() -> str:
-    """Where the report step writes its bundle: the path the build gives it, else REPORT."""
-    return sys.argv[1] if len(sys.argv) > 1 else REPORT

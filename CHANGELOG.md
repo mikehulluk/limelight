@@ -118,6 +118,20 @@ versions may break things.
   project; `project.add_dataset(dataset)` adds one (it was `add_source`),
   and `add_dataset_package(path)` a dataset package. `add_csv_dataset` and
   `add_hdf_dataset` are gone: `project.add_dataset(csv_dataset(...))`.
+- **A project's contents are read-only from outside.** `project.datasets`,
+  `hdf_datasets`, `figures`, `figure_views`, `control_parameters`,
+  `metadata`, `fonts` and `image_assets` are tuples, and `dataset_packages`
+  and `code_tokens` read-only mappings: each is added to with its `add_*`,
+  which checks it. `project.figure_specs` is gone: use `project.figures`.
+- **`limelight` exports what a report's build scripts use.** Reading a
+  package (`open_limelight`, `LimelightPackage`) is in `limelight.reader`,
+  signing in `limelight.signing`, and the manifest's own types, which the
+  builders make (`FigureSpec`, `FigureView`, `ArraySpec`, the
+  `axes_action_*` functions and the like), in `limelight.writer`.
+- **`limelight.build` for a report's build steps**: `run_here(__file__)`
+  works from the step's folder, and `output_path(default)` is where it
+  writes, the path the build gives it or the default. The examples'
+  `common.py` files no longer each define them.
 - **`project.add_figure(fig)` is the one way to add a figure** in a
   report, built or captured; it adds a built figure's datasets too, and
   refuses an id the report already has. It replaces `add_figure`'s keyword

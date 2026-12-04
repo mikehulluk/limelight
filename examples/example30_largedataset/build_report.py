@@ -6,13 +6,14 @@ copied in from where its dataset package names it.
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGE, SERIES_PACKAGE, report_output, run_here
+from common import FIGURE_PACKAGE, REPORT, SERIES_PACKAGE
 
 from limelight import LimelightProject, PageGeometry
+from limelight.build import output_path, run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     project = LimelightProject(
         title="Large dataset envelope rendering",
         subtitle="50,000,000-point HDF5 series rendered via the largeseries LOD cache",
@@ -28,7 +29,7 @@ def main() -> None:
     project.add_dataset_package(SERIES_PACKAGE)
     project.add_figure_package(FIGURE_PACKAGE)
     project.set_story_markdown_file("story.md")
-    print(project.write(report_output(), overwrite=True))
+    print(project.write(output_path(REPORT), overwrite=True))
 
 
 if __name__ == "__main__":

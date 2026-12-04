@@ -19,7 +19,8 @@ import pytest
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 
-from limelight import LimelightProject, MplCaptureWarning, mpl_capture, mpl_subplots, open_limelight
+from limelight import LimelightProject, MplCaptureWarning, mpl_capture, mpl_subplots
+from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
 from limelight.mpl_capture import CapturingAxes, CapturingDataset
 from limelight.semantic import validate_manifest_semantics

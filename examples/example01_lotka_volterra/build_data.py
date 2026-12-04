@@ -7,10 +7,11 @@ refers to it.
 
 from __future__ import annotations
 
-from common import dataset_package, run_here
+from common import dataset_package
 from model import simulations
 
 from limelight import Index, SourceProvenance, array, csv_dataset, summary_statistics, write_dataset_package
+from limelight.build import run_here
 
 TITLES = {
     "population-simulation": ("Population simulation", "Prey population", "Predator population"),
@@ -22,7 +23,7 @@ STATISTICS = ["min", "max", "mean", "sd"]
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     sources = []
     runs = simulations()
     for dataset_id, (times, prey, predator) in runs.items():

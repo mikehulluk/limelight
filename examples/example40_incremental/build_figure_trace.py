@@ -8,13 +8,14 @@ once, when the report has to leave this computer.
 
 from __future__ import annotations
 
-from common import READINGS_PACKAGE, TRACE_PACKAGE, run_here
+from common import READINGS_PACKAGE, TRACE_PACKAGE
 
 from limelight import mpl_subplots, read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     source = read_dataset_package(READINGS_PACKAGE).source
     fig, (top, bottom) = mpl_subplots(2, 1, sharex=True, figsize=(8, 5))
     top.series(source, "temperature", color="#c0392b")

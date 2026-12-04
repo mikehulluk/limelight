@@ -19,13 +19,14 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from common import RAW, READINGS_PACKAGE, SERIES, run_here
+from common import RAW, READINGS_PACKAGE, SERIES
 
 from limelight import Index, hdf_array, hdf_dataset, write_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     with open(RAW, newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     temperature = np.array([float(row["temperature_c"]) for row in rows])

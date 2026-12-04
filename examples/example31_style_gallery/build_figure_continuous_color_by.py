@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 
 from limelight import mpl_subplots, read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     measurements = read_dataset_package(dataset_package("depth-measurements"))
     temperature = measurements["temperature-c"]
     fig, ax = mpl_subplots()

@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_package, run_here
+from common import dataset_package
 from signals import build_bode, build_input_bode, build_signal
 
 from limelight import Index, array, csv_dataset, write_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     signal = build_signal()
     sources = [
         csv_dataset(

@@ -424,7 +424,7 @@ def add_dataset_package(project: Any, path: str | os.PathLike[str]) -> Dataset |
     if any(item.path == package.dataset.path for item in [*project.datasets, *project.hdf_datasets]):
         raise ValueError(f"{path}: this project already writes a file at {package.dataset.path!r}")
     project.add_dataset(package.dataset)
-    project.dataset_packages[package.id] = AddedDatasetPackage(Path(path), package.content_sha256, package.data_sha256)
+    project._record_dataset_package(package.id, AddedDatasetPackage(Path(path), package.content_sha256, package.data_sha256))
     return package.dataset
 
 

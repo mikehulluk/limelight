@@ -6,14 +6,15 @@ signals.py; the figure package carries it into the report.
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 from signals import REFERENCE_LINE_ALPHA
 
 from limelight import FormSpec, mpl_subplots, read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     signal = read_dataset_package(dataset_package("composite-signal"))
     time = signal["time"]
     fig, ax = mpl_subplots()

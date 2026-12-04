@@ -10,14 +10,15 @@ from __future__ import annotations
 
 import sys
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 from perf import chapter_view_id, dataset_id, detail_view_id, draw_figure, figure_id
 
 from limelight import read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     figure_number = int(sys.argv[1])
     package = read_dataset_package(dataset_package(dataset_id(figure_number)))
     fig = draw_figure(figure_number, package)

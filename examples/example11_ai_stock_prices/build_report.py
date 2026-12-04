@@ -5,14 +5,15 @@ Every number the story quotes is computed here, from the saved prices.
 
 from __future__ import annotations
 
-from common import DATASETS, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, REPORT, dataset_package, figure_package
 from prices import CHIPS, PLATFORMS, read_prices, summary
 
 from limelight import LimelightProject
+from limelight.build import output_path, run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     prices = read_prices()
     first, last = prices.days[0], prices.days[-1]
     project = LimelightProject(
@@ -64,7 +65,7 @@ Over the five years {best['company']} changed most, {best['change']:+,.0f}%, and
 @figure(summary)
 """
     project.set_story_markdown(story)
-    print(project.write(report_output(), overwrite=True))
+    print(project.write(output_path(REPORT), overwrite=True))
 
 
 if __name__ == "__main__":

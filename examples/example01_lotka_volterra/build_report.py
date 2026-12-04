@@ -7,14 +7,15 @@ deterministic simulation's dataset package - the same data the figures plot.
 
 from __future__ import annotations
 
-from common import DATASETS, HERE, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, HERE, REPORT, dataset_package, figure_package
 from model import CONSTANT_PREDATOR, CONSTANT_PREY, LARGE_PREY_PULSE, PREY_PULSE, PULSE_TIME, seasons
 
 from limelight import LimelightProject, PageGeometry, read_dataset_package
+from limelight.build import output_path, run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     run = read_dataset_package(dataset_package("population-simulation"))
     s = seasons(run["time"], run["prey"], run["predator"])
 
@@ -162,7 +163,7 @@ The prey population time series above can be summarized with a few descriptive s
 @figure(prey-summary-table)
 """,
     )
-    print(project.write(report_output(), overwrite=True))
+    print(project.write(output_path(REPORT), overwrite=True))
 
 
 if __name__ == "__main__":

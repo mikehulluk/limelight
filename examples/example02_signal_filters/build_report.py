@@ -9,14 +9,15 @@ from __future__ import annotations
 
 import inspect
 
-from common import DATASETS, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, REPORT, dataset_package, figure_package
 from signals import SYNTAX, lowpass_response, python_tokens
 
 from limelight import LimelightProject, PageGeometry, Typography
+from limelight.build import output_path, run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     project = LimelightProject(
         title="Signal filtering walkthrough",
         subtitle="Dropdown-controlled low-pass filter comparisons",
@@ -79,7 +80,7 @@ Each filter's response is a function of `frequencies_hz`{{role="parameter"}}, th
 {listing}```
 """,
     )
-    print(project.write(report_output(), overwrite=True))
+    print(project.write(output_path(REPORT), overwrite=True))
 
 
 if __name__ == "__main__":

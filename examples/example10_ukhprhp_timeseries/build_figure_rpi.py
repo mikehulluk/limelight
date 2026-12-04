@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 
 from limelight import mpl_subplots, read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     package = read_dataset_package(dataset_package("uk-rpi-index"))
     fig, ax = mpl_subplots(share_x="rpi-calendar-day", figsize=(8, 4))
     ax.plot(package["date"], package["annual-yoy-change"], label="Annual RPI YoY")

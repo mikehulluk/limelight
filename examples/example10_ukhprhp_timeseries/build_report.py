@@ -5,14 +5,15 @@ The ranges the story quotes are read here from the raw CSVs, as the data step re
 
 from __future__ import annotations
 
-from common import DATASETS, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, REPORT, dataset_package, figure_package
 from sources import read_bank_rate_history, read_fig1_hp, read_rpi_index
 
 from limelight import LimelightProject, PageGeometry
+from limelight.build import output_path, run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     rows = read_fig1_hp()
     bank_rate_rows = read_bank_rate_history()
     rpi_rows = read_rpi_index()
@@ -71,7 +72,7 @@ The import normalizes each source period to `CalendarDay` and calculates year-on
 @figure(uk-rpi-yoy-change)
 """,
     )
-    print(project.write(report_output(), overwrite=True))
+    print(project.write(output_path(REPORT), overwrite=True))
 
 
 if __name__ == "__main__":

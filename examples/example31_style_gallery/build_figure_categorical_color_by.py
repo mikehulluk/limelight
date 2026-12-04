@@ -6,13 +6,14 @@ equivalent to capture.
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 
 from limelight import AxisDataType, Figure, ScatterArtist
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     fig = Figure.line(
         id="categorical-color-by",
         title="Categorical colorBy with markers",

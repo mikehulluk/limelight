@@ -218,7 +218,7 @@ def write_figure_package(
     packages = dict(figure.dataset.packages)
     for package in packages.values():
         scratch.add_dataset(package.dataset)
-        scratch.dataset_packages[package.id] = AddedDatasetPackage(package.path, package.content_sha256, package.data_sha256)
+        scratch._record_dataset_package(package.id, AddedDatasetPackage(package.path, package.content_sha256, package.data_sha256))
     figure_spec = _stable_share_groups(scratch.add_figure(figure))
     package_views = _checked_views(views, figure_spec.id)
 
@@ -771,7 +771,7 @@ def _dhall_fragments(
 def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec:
     """See `LimelightProject.add_figure_package`."""
     package = read_figure_package(path)
-    if any(spec.id == package.figure.id for spec in project.figure_specs):
+    if any(spec.id == package.figure.id for spec in project.figures):
         raise ValueError(f"{path}: this project already has a figure {package.figure.id!r}")
     view_ids = {view.id for view in project.figure_views if view.id is not None}
     for view in package.views:
@@ -803,10 +803,11 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
     for parameter in package.control_parameters:
         project.add_control_parameter(parameter)
 
-    project.datasets.extend(package.datasets)
-    project.hdf_datasets.extend(package.hdf_datasets)
-    project.figure_specs.append(package.figure)
-    project.figure_views.extend(package.views)
+    for dataset in [*package.datasets, *package.hdf_datasets]:
+        project.add_dataset(dataset)
+    project._add_figure_spec(package.figure)
+    for view in package.views:
+        project.add_figure_view(view)
     return package.figure
 
 

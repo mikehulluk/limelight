@@ -59,7 +59,7 @@ def test_the_writer_emits_both_fields() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", y=[LineArtist("y", linewidth=4.0, draw_style="stepsPre")]))
-    [figure] = project.figure_specs
+    [figure] = project.figures
     text = figure.render()
 
     assert "linewidth = Some 4.0" in text
@@ -70,7 +70,7 @@ def test_left_unset_both_fields_are_none() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
-    [figure] = project.figure_specs
+    [figure] = project.figures
     text = figure.render()
 
     assert "linewidth = None Double" in text
@@ -81,7 +81,7 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", y=[LineArtist("y", draw_style="steps-pre")]))
-    [figure] = project.figure_specs
+    [figure] = project.figures
 
     with pytest.raises(ValueError, match="Unsupported DrawStyle"):
         figure.render()

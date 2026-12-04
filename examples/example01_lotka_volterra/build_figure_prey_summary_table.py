@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 
 from limelight import CellStyleRule, ColumnFormat, Figure, TableViewSpec
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     fig = Figure(
         id="prey-summary-table",
         title="Prey population summary statistics",

@@ -10,9 +10,9 @@ package.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
+from limelight.build import output_path
 from limelight.writer import ImageWidth, LimelightProject, PageGeometry, SourceProvenance
 
 HERE = Path(__file__).resolve().parent
@@ -50,7 +50,7 @@ def build_project() -> LimelightProject:
 
 def main() -> None:
     # The path the build gives, else beside the story.
-    output = sys.argv[1] if len(sys.argv) > 1 else HERE / "_build" / "report.limelight"
+    output = output_path(HERE / "_build" / "report.limelight")
     build_project().write(output, overwrite=True)
     print(output)
 

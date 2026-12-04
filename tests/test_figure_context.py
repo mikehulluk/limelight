@@ -60,4 +60,4 @@ def test_the_preview_dpi_must_be_positive(dpi: int) -> None:
 
 def test_it_is_exported_from_the_package() -> None:
     assert limelight.FigureContext is FigureContext
-    assert limelight.DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI == 150
+    assert FigureContext().preview_dpi == 150

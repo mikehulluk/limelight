@@ -6,14 +6,15 @@ both packages and copies neither.
 
 from __future__ import annotations
 
-from common import figure_package, run_here
+from common import figure_package
 from figures import simulation
 
 from limelight import mpl_subplots
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     pulse = simulation("pulse-input-constant-state")
     large_pulse = simulation("large-pulse-input-constant-state")
     fig, ax = mpl_subplots()

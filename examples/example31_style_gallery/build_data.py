@@ -10,9 +10,10 @@ from __future__ import annotations
 import math
 import random
 
-from common import REGIONS, dataset_package, run_here
+from common import REGIONS, dataset_package
 
 from limelight import Index, array, csv_dataset, write_dataset_package
+from limelight.build import run_here
 
 MONTH_2024_ORDINAL = (2024 - 1) * 12  # months since the proleptic-Gregorian epoch, 0-based
 
@@ -98,7 +99,7 @@ def monthly_revenue():
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     depth, measurements = depth_measurements()
     for source in (damped_oscillations(), depth, region_mean_temperature(measurements), monthly_revenue()):
         print(write_dataset_package(source, dataset_package(source.id), overwrite=True))

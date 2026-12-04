@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_package, run_here
+from common import dataset_package
 from prices import read_prices, sources
 
 from limelight import write_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     for source in sources(read_prices()):
         print(write_dataset_package(source, dataset_package(source.id), overwrite=True))
 

@@ -109,7 +109,7 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
     direct_spec = direct.add_figure(_small_figure())
     via_package = _project(package)
 
-    (packaged_spec,) = via_package.figure_specs
+    (packaged_spec,) = via_package.figures
     assert [panel.lines for panel in packaged_spec.panels] == [panel.lines for panel in direct_spec.panels]
     assert [dataset.csv_bytes() for dataset in via_package.datasets] == [d.csv_bytes() for d in direct.datasets]
     assert packaged_spec.panels[0].x_axis.share_group == "sine-share-1"

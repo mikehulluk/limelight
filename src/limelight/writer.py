@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
+from types import MappingProxyType
 from typing import Any, Iterable, Mapping, Sequence, TypeVar
 from urllib.parse import urlsplit
 
@@ -3242,9 +3243,9 @@ class LimelightProject:
         # declared for it, so a project that says nothing gets a complete
         # `fonts` list, and one that adds its own extends it.
         self.typography = typography if typography is not None else Typography()
-        self.fonts: list[Font] = []
+        self._fonts: list[Font] = []
         # A labelled code block's tokens by id: (line, start, length, label).
-        self.code_tokens: dict[str, list[tuple[int, int, int, str]]] = {}
+        self._code_tokens: dict[str, list[tuple[int, int, int, str]]] = {}
         for font_id in self.typography.font_ids():
             if font_id in builtin_fonts():
                 self.add_builtin_font(font_id)
@@ -3255,23 +3256,74 @@ class LimelightProject:
         self.created = created
         self.updated = updated
         self.document_version = document_version
-        self.control_parameters: list[ControlParameter] = []
-        self.metadata: list[MetadataEntry] = []
-        self.datasets: list[Dataset] = []
-        self.hdf_datasets: list[HdfDataset] = []
+        self._control_parameters: list[ControlParameter] = []
+        self._metadata: list[MetadataEntry] = []
+        self._datasets: list[Dataset] = []
+        self._hdf_datasets: list[HdfDataset] = []
         # Dataset packages added, by dataset id (dataset_package.AddedDatasetPackage).
-        self.dataset_packages: dict[str, Any] = {}
-        self.figure_specs: list[FigureSpec] = []
-        self.figures: list[FigureSpec] = self.figure_specs
-        self.figure_views: list[FigureView] = []
-        self.story_markdown: str | None = None
-        self.story_base_dir: Path | None = None
-        self.story_signers: list[tuple[str, bytes]] = []
-        self.image_assets: list[ImageAsset] = []
+        self._dataset_packages: dict[str, Any] = {}
+        self._figures: list[FigureSpec] = []
+        self._figure_views: list[FigureView] = []
+        self._story_markdown: str | None = None
+        self._story_base_dir: Path | None = None
+        self._story_signers: list[tuple[str, bytes]] = []
+        self._image_assets: list[ImageAsset] = []
         self._declared_images: list[_DeclaredImage] = []
         self._resolved_story: ResolvedStory | None = None
         self.image_max_width = DEFAULT_MAX_WIDTH
         self.image_package_prefix = "assets/images"
+
+    # What the project holds, to read: each is added with its `add_*` (or
+    # `set_story_markdown`), which checks it.
+
+    @property
+    def datasets(self) -> tuple[Dataset, ...]:
+        """The CSV datasets, the project's own and those its packages brought."""
+        return tuple(self._datasets)
+
+    @property
+    def hdf_datasets(self) -> tuple[HdfDataset, ...]:
+        return tuple(self._hdf_datasets)
+
+    @property
+    def dataset_packages(self) -> Mapping[str, Any]:
+        """The dataset packages added, by dataset id."""
+        return MappingProxyType(self._dataset_packages)
+
+    @property
+    def figures(self) -> tuple[FigureSpec, ...]:
+        return tuple(self._figures)
+
+    @property
+    def figure_views(self) -> tuple[FigureView, ...]:
+        return tuple(self._figure_views)
+
+    @property
+    def control_parameters(self) -> tuple[ControlParameter, ...]:
+        return tuple(self._control_parameters)
+
+    @property
+    def metadata(self) -> tuple[MetadataEntry, ...]:
+        return tuple(self._metadata)
+
+    @property
+    def fonts(self) -> tuple[Font, ...]:
+        return tuple(self._fonts)
+
+    @property
+    def code_tokens(self) -> Mapping[str, list[tuple[int, int, int, str]]]:
+        return MappingProxyType(self._code_tokens)
+
+    @property
+    def image_assets(self) -> tuple[ImageAsset, ...]:
+        return tuple(self._image_assets)
+
+    @property
+    def story_markdown(self) -> str | None:
+        return self._story_markdown
+
+    def _record_dataset_package(self, dataset_id: str, added: Any) -> None:
+        self._dataset_packages[dataset_id] = added
 
     def add_control_parameter(self, parameter: ControlParameter) -> ControlParameter:
         """Add a control parameter, made with `ControlParameter.discrete(...)` and the like.
@@ -3283,7 +3335,7 @@ class LimelightProject:
         """
         if not isinstance(parameter, ControlParameter):
             raise TypeError(f"add_control_parameter takes a ControlParameter, not {type(parameter).__name__}")
-        existing = next((item for item in self.control_parameters if item.id == parameter.id), None)
+        existing = next((item for item in self._control_parameters if item.id == parameter.id), None)
         if existing is not None:
             if existing != parameter:
                 raise ValueError(
@@ -3291,7 +3343,7 @@ class LimelightProject:
                     f"({existing.label!r}); declare it once and import it where it is used"
                 )
             return existing
-        self.control_parameters.append(parameter)
+        self._control_parameters.append(parameter)
         return parameter
 
     def add_figure_view(
@@ -3321,14 +3373,14 @@ class LimelightProject:
                 raise TypeError(f"add_figure_view takes a FigureView or a view builder, not {type(view).__name__}")
         if id is None or ref is None:
             raise TypeError("a figure view needs an id, which the story names, and the figure it shows (ref)")
-        if any(existing.id == id for existing in self.figure_views):
+        if any(existing.id == id for existing in self._figure_views):
             raise ValueError(f"this project already has a figure view {id!r}")
         figure_view = FigureView(
             id=id,
             ref=ref,
             actions=[_figure_view_action_from_value(value) for value in actions],
         )
-        self.figure_views.append(figure_view)
+        self._figure_views.append(figure_view)
         return figure_view
 
     def set_story_markdown(
@@ -3346,9 +3398,9 @@ class LimelightProject:
         whatever the script was run from.
         """
 
-        self.story_markdown = markdown.strip() + "\n"
-        self.story_base_dir = Path(base_dir) if base_dir is not None else None
-        self.story_signers = list(signers)
+        self._story_markdown = markdown.strip() + "\n"
+        self._story_base_dir = Path(base_dir) if base_dir is not None else None
+        self._story_signers = list(signers)
         self._resolved_story = None
 
     def set_story_markdown_file(
@@ -3414,7 +3466,7 @@ class LimelightProject:
             raise ValueError(f"no builtin font {font_id!r}; there are {', '.join(sorted(builtin_fonts()))}")
         self._require_new_font_id(font_id)
         font = Font(id=font_id, family=builtin.family, source="builtin")
-        self.fonts.append(font)
+        self._fonts.append(font)
         return font
 
     def add_system_font(self, font_id: str, family: str) -> Font:
@@ -3427,7 +3479,7 @@ class LimelightProject:
 
         self._require_new_font_id(font_id)
         font = Font(id=font_id, family=family, source="system")
-        self.fonts.append(font)
+        self._fonts.append(font)
         return font
 
     def add_bundled_font(
@@ -3469,7 +3521,7 @@ class LimelightProject:
         if not licence_path.is_file():
             raise FileNotFoundError(licence_path)
         font = Font(id=font_id, family=family, source="bundled", faces=resolved_faces, licence_path=licence_path)
-        self.fonts.append(font)
+        self._fonts.append(font)
         return font
 
     def add_code_tokens(self, code_id: str, tokens: Iterable[tuple[int, int, int, str]]) -> str:
@@ -3486,15 +3538,15 @@ class LimelightProject:
 
         if not CODE_TOKENS_ID.fullmatch(code_id):
             raise ValueError(f"code tokens id {code_id!r} must be a letter then letters, digits, _ or -")
-        if code_id in self.code_tokens:
+        if code_id in self._code_tokens:
             raise ValueError(f"code tokens {code_id!r} are already declared")
         rows = [(int(line), int(start), int(length), str(label)) for (line, start, length, label) in tokens]
         parse_code_tokens(code_tokens_json(rows).encode("utf-8"), f"code tokens {code_id!r}")
-        self.code_tokens[code_id] = rows
+        self._code_tokens[code_id] = rows
         return code_id
 
     def _require_new_font_id(self, font_id: str) -> None:
-        if any(font.id == font_id for font in self.fonts):
+        if any(font.id == font_id for font in self._fonts):
             raise ValueError(f"font {font_id!r} is already declared")
 
     def add_metadata(
@@ -3522,10 +3574,10 @@ class LimelightProject:
             else:
                 type = "string"
         text = value.isoformat() if isinstance(value, (datetime, date)) else str(value)
-        if any(entry.name == name for entry in self.metadata):
+        if any(entry.name == name for entry in self._metadata):
             raise ValueError(f"metadata {name!r} is already declared")
         entry = MetadataEntry(name=name, type=type, value=text)
-        self.metadata.append(entry)
+        self._metadata.append(entry)
         return entry
 
     def add_dataset(self, dataset: _SourceT) -> _SourceT:
@@ -3533,16 +3585,16 @@ class LimelightProject:
         same one again is a no-op; another under an id already taken is an
         error. A dataset package is added with `add_dataset_package`."""
 
-        for existing in (*self.datasets, *self.hdf_datasets):
+        for existing in (*self._datasets, *self._hdf_datasets):
             if existing.id != dataset.id:
                 continue
             if existing is dataset:
                 return dataset
             raise ValueError(f"this project already has a dataset {dataset.id!r}; give the new one another id")
         if isinstance(dataset, HdfDataset):
-            self.hdf_datasets.append(dataset)
+            self._hdf_datasets.append(dataset)
         else:
-            self.datasets.append(dataset)
+            self._datasets.append(dataset)
         return dataset
 
     def add_figure(self, figure: Any) -> FigureSpec:
@@ -3577,11 +3629,11 @@ class LimelightProject:
         return self._add_figure_spec(spec)
 
     def _add_figure_spec(self, figure_spec: FigureSpec) -> FigureSpec:
-        if any(existing.id == figure_spec.id for existing in self.figure_specs):
+        if any(existing.id == figure_spec.id for existing in self._figures):
             raise ValueError(f"this project already has a figure {figure_spec.id!r}")
         for parameter in carried_control_parameters(figure_spec):
             self.add_control_parameter(parameter)
-        self.figure_specs.append(figure_spec)
+        self._figures.append(figure_spec)
         return figure_spec
 
     def add_dataset_package(self, path: str | Path) -> "Dataset | HdfDataset":
@@ -3685,9 +3737,9 @@ class LimelightProject:
 
     def _check_dataset_package_added(self, package: Any, what: str) -> None:
         """A dataset package a figure plots from must be in this project, the same data."""
-        added = self.dataset_packages.get(package.id)
+        added = self._dataset_packages.get(package.id)
         if added is None:
-            if any(item.id == package.id for item in [*self.datasets, *self.hdf_datasets]):
+            if any(item.id == package.id for item in [*self._datasets, *self._hdf_datasets]):
                 raise ValueError(
                     f"{what} plots dataset {package.id!r} from a dataset package ({package.path}), but this "
                     "project declares a dataset of that id itself; add the package instead"
@@ -3705,11 +3757,11 @@ class LimelightProject:
     def _add_or_extend_csv_dataset(
         self, dataset_id: str, columns: Mapping[str, Any], *, provenance: "SourceProvenance | None"
     ) -> None:
-        if any(dataset.id == dataset_id for dataset in self.hdf_datasets):
+        if any(dataset.id == dataset_id for dataset in self._hdf_datasets):
             # An hdf dataset is the caller's own, bound to by name: its
             # columns are trusted to be the ones these panels refer to.
             return
-        existing = next((dataset for dataset in self.datasets if dataset.id == dataset_id), None)
+        existing = next((dataset for dataset in self._datasets if dataset.id == dataset_id), None)
         if existing is None:
             self.add_dataset(csv_dataset(id=dataset_id, arrays=columns, provenance=provenance))
             return
@@ -3733,7 +3785,7 @@ class LimelightProject:
         existing.sample_count()
 
     def _index_is_absolute_time(self, dataset_id: str) -> bool:
-        for dataset in [*self.datasets, *self.hdf_datasets]:
+        for dataset in [*self._datasets, *self._hdf_datasets]:
             if dataset.id == dataset_id:
                 return dataset.index.absolute_time
         return False
@@ -3768,31 +3820,31 @@ class LimelightProject:
             [
                 ("limelightVersion", _quote("1.0")),
                 ("project", project),
-                ("metadata", _list([entry.render() for entry in self.metadata], "Limelight.Metadata")),
+                ("metadata", _list([entry.render() for entry in self._metadata], "Limelight.Metadata")),
                 (
                     "controlParameters",
                     _list(
-                        [control_parameter.render() for control_parameter in self.control_parameters],
+                        [control_parameter.render() for control_parameter in self._control_parameters],
                         "Limelight.ControlParameter",
                     ),
                 ),
                 ("sources", _list(
-                    [dataset.render_source() for dataset in self.datasets]
+                    [dataset.render_source() for dataset in self._datasets]
                     + [
                         dataset.render_source(package_folder=package_folder, bundle_local=bundle_local)
-                        for dataset in self.hdf_datasets
+                        for dataset in self._hdf_datasets
                     ],
                     "Limelight.Source",
                 )),
-                ("figures", _list([figure.render() for figure in self.figure_specs], "Limelight.FigureSpec")),
-                ("figureViews", _list([figure_view.render() for figure_view in self.figure_views], "Limelight.FigureView")),
+                ("figures", _list([figure.render() for figure in self._figures], "Limelight.FigureSpec")),
+                ("figureViews", _list([figure_view.render() for figure_view in self._figure_views], "Limelight.FigureView")),
                 ("assets", _list([asset.render() for asset in resolved.assets], "Limelight.ImageAsset")),
                 ("codeTokens", _list(
                     [_record([("id", _quote(code_id)), ("path", _quote(_code_tokens_path(code_id)))])
-                     for code_id in self.code_tokens],
+                     for code_id in self._code_tokens],
                     "Limelight.CodeTokens",
                 )),
-                ("fonts", _list([font.render() for font in self.fonts], "Limelight.Font")),
+                ("fonts", _list([font.render() for font in self._fonts], "Limelight.Font")),
                 ("story", story),
             ]
         )
@@ -3810,7 +3862,7 @@ class LimelightProject:
         """The authored story, or nothing: a package can be figures alone, and
         the app then shows no Story tab rather than a page with a title on it."""
 
-        return self.story_markdown if self.story_markdown is not None else ""
+        return self._story_markdown if self._story_markdown is not None else ""
 
     def resolve_story(self) -> ResolvedStory:
         """Package the story: convert its images, rewrite it, number it, sign it.
@@ -3834,8 +3886,8 @@ class LimelightProject:
         figure_view_numbers: dict[str, int] = {}
         image_numbers: dict[str, int] = {}
         # Tables are numbered in a count of their own.
-        table_spec_ids = {spec.id for spec in self.figure_specs if spec.table_views}
-        view_refs = {view.id: view.ref for view in self.figure_views if view.id is not None}
+        table_spec_ids = {spec.id for spec in self._figures if spec.table_views}
+        view_refs = {view.id: view.ref for view in self._figure_views if view.id is not None}
         for item in numbered_story_items(markdown, is_table=lambda view_id: view_refs.get(view_id) in table_spec_ids):
             if item.kind == "figureView":
                 figure_view_numbers.setdefault(item.key, item.number)
@@ -3852,7 +3904,7 @@ class LimelightProject:
         markdown = resolve_cross_references(markdown, anchors.get)
 
         signatures = (
-            _sign_all(markdown.encode("utf-8"), self.story_signers) if self.story_signers else []
+            _sign_all(markdown.encode("utf-8"), self._story_signers) if self._story_signers else []
         )
         return ResolvedStory(
             markdown=markdown,
@@ -3888,12 +3940,12 @@ class LimelightProject:
                     "signed, so images have to be bundled rather than fetched."
                 )
 
-            if self.story_base_dir is None and not Path(source).is_absolute():
+            if self._story_base_dir is None and not Path(source).is_absolute():
                 raise ImageConversionError(
                     f"Story image {source!r} is a relative path, and the story was set without a base_dir "
                     "to resolve it against: set_story_markdown(..., base_dir=...), or set_story_markdown_file"
                 )
-            resolved_source = (Path(source) if self.story_base_dir is None else self.story_base_dir / source).resolve()
+            resolved_source = (Path(source) if self._story_base_dir is None else self._story_base_dir / source).resolve()
             declared = declared_by_source.get(resolved_source)
             if declared is not None:
                 used_sources.add(resolved_source)
@@ -3988,7 +4040,7 @@ class LimelightProject:
         self._check_story_figure_views()
         map_files = self._map_files()
         resolved = self.resolve_story()
-        local_sources = [dataset for dataset in self.hdf_datasets if dataset.local_path is not None]
+        local_sources = [dataset for dataset in self._hdf_datasets if dataset.local_path is not None]
         if local_sources and not bundle_local and not package_root.name.endswith(LOCAL_FOLDER_SUFFIX):
             named = ", ".join(repr(dataset.id) for dataset in local_sources)
             raise ValueError(
@@ -4011,21 +4063,21 @@ class LimelightProject:
                 shutil.rmtree(package_root)
 
         package_root.mkdir(parents=True, exist_ok=True)
-        for dataset in self.datasets:
+        for dataset in self._datasets:
             dataset.write_csv(package_root)
         for package_path, source in map_files.items():
             target = package_root / package_path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
-        for source in self.hdf_datasets:
+        for source in self._hdf_datasets:
             source.write_source_file(package_root, bundle_local=bundle_local)
 
         self._copy_schema(package_root)
         for asset in resolved.assets:
             asset.write_asset_file(package_root)
-        for font in self.fonts:
+        for font in self._fonts:
             font.write_files(package_root)
-        for code_id, tokens in self.code_tokens.items():
+        for code_id, tokens in self._code_tokens.items():
             tokens_path = package_root / _code_tokens_path(code_id)
             tokens_path.parent.mkdir(parents=True, exist_ok=True)
             tokens_path.write_text(code_tokens_json(tokens), encoding="utf-8", newline="\n")
@@ -4062,8 +4114,8 @@ class LimelightProject:
     def _map_files(self) -> dict[str, Path]:
         """The files the maps' layers draw from, by their path in the package."""
         files: dict[str, Path] = {}
-        taken = {dataset.path for dataset in [*self.datasets, *self.hdf_datasets]}
-        for figure in self.figure_specs:
+        taken = {dataset.path for dataset in [*self._datasets, *self._hdf_datasets]}
+        for figure in self._figures:
             for map_spec in figure.map_specs:
                 for action in map_spec.actions:
                     for package_path, source in getattr(action, "files", ()):
@@ -4083,8 +4135,8 @@ class LimelightProject:
 
         problem = unknown_story_figure_views(
             self.render_story_markdown(),
-            [view.id for view in self.figure_views if view.id is not None],
-            [figure.id for figure in self.figure_specs],
+            [view.id for view in self._figure_views if view.id is not None],
+            [figure.id for figure in self._figures],
         )
         if problem is not None:
             raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(id=..., ref=...)")

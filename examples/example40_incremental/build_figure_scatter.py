@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import h5py
 
-from common import SCATTER_PACKAGE, SERIES, run_here
+from common import SCATTER_PACKAGE, SERIES
 
 from limelight import mpl_subplots
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     with h5py.File(SERIES, "r") as handle:
         temperature = handle["/temperature_c"][:]
         pressure = handle["/pressure_kpa"][:]

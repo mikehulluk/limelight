@@ -111,12 +111,12 @@ def test_the_figure_package_carries_the_parameter_and_the_report_gets_it(tmp_pat
 
     project = _project()
     project.add_figure_package(package)
-    assert project.control_parameters == [SCENARIO]
+    assert project.control_parameters == (SCENARIO,)
 
     declared = _project()
     declared.add_control_parameter(SCENARIO)
     declared.add_figure_package(package)
-    assert declared.control_parameters == [SCENARIO]
+    assert declared.control_parameters == (SCENARIO,)
 
     other = _project()
     other.add_control_parameter(ControlParameter.discrete(id="scenario", label="Other", options=[("a", "A")]))
@@ -134,7 +134,7 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
 
     project = _project()
     project.add_figure_package(package)
-    assert project.control_parameters == [opacity]
+    assert project.control_parameters == (opacity,)
 
 
 def test_a_builder_figure_added_to_a_report_brings_its_parameters():

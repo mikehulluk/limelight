@@ -88,10 +88,10 @@ def _written_manifest(project: LimelightProject, path: Path) -> dict:
 def test_csv_source_is_a_dataset_no_project_holds_yet() -> None:
     source = _simulation()
     project = LimelightProject(title="t", authors=["a"])
-    assert project.datasets == []
+    assert project.datasets == ()
     assert project.add_dataset(source) is source
     assert project.add_dataset(source) is source
-    assert project.datasets == [source]
+    assert project.datasets == (source,)
 
 
 def test_a_second_dataset_under_a_taken_id_is_refused() -> None:
@@ -272,7 +272,7 @@ def test_a_dataset_package_goes_into_a_project(tmp_path: Path, name: str) -> Non
     project = LimelightProject(title="report", authors=["Test"])
     added = project.add_dataset_package(package)
     assert project.add_dataset_package(package) is added
-    assert project.datasets == [added]
+    assert project.datasets == (added,)
     assert added.csv_bytes() == _simulation().csv_bytes()
 
     manifest = _written_manifest(project, tmp_path / "report.llf")

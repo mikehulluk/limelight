@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from common import figure_package, run_here
+from common import figure_package
 from figures import populations_figure, simulation
 from model import seasons
 
+from limelight.build import run_here
+
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     run = simulation("population-simulation")
     s = seasons(run["time"], run["prey"], run["predator"])
     fig = populations_figure(

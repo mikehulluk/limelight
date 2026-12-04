@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package, run_here
+from common import dataset_package, figure_package
 from prices import CHIPS, PLATFORMS
 
 from limelight import mpl_subplots, read_dataset_package
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     package = read_dataset_package(dataset_package("share-prices"))
     columns = package.dataset.arrays
     # Whole days on x make a calendar-day axis, shared with the other price figure.

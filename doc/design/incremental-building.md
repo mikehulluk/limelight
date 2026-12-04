@@ -485,6 +485,12 @@ Packages are written as zips (`.pfig`, `.llds`) wherever they can be, since
 a build tool tracks files, not folders; only a `.local` package, which names
 a file on this computer, has to be a folder.
 
+Each step starts with `limelight.build.run_here(__file__)`, so it works from
+its own folder wherever it was started from, and the paths it names - and the
+local paths its packages record - are relative to that folder. The report
+step writes to `limelight.build.output_path(default)`: the path the build
+gives it as its one argument, else the default.
+
 ## Decided: where local paths resolve from
 
 A local reference may be absolute (a file outside the repository, e.g.

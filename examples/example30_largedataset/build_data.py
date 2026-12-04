@@ -15,9 +15,10 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from common import SERIES, SERIES_PACKAGE, run_here
+from common import SERIES, SERIES_PACKAGE
 
 from limelight import Index, SourceProvenance, hdf_array, hdf_dataset, write_dataset_package
+from limelight.build import run_here
 
 POINT_COUNT = 50_000_000
 BLOCK_SIZE = 1_000_000
@@ -42,7 +43,7 @@ def write_series(path: Path) -> None:
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     series = Path(SERIES)
     if not series.exists():
         print(f"Generating {POINT_COUNT:,}-point HDF5 source at {series} ...")

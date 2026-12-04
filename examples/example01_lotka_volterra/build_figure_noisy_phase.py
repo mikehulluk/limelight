@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from common import figure_package, run_here
+from common import figure_package
 from figures import simulation
 
 from limelight import mpl_subplots
+from limelight.build import run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     noisy = simulation("noisy-population-simulation")
     deterministic = simulation("population-simulation")
     fig, ax = mpl_subplots()

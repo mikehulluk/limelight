@@ -9,13 +9,14 @@ parameter its dropdown sets.
 
 from __future__ import annotations
 
-from common import DATASETS, FIGURE_IDS, dataset_package, figure_package, report_output, run_here
+from common import DATASETS, FIGURE_IDS, REPORT, dataset_package, figure_package
 
 from limelight import LimelightProject, PageGeometry
+from limelight.build import output_path, run_here
 
 
 def main() -> None:
-    run_here()
+    run_here(__file__)
     project = LimelightProject(
         title="Plot styling gallery",
         subtitle="Explicit colors, markers, linestyles, colorBy, and size legends",
@@ -33,7 +34,7 @@ def main() -> None:
     for figure_id in FIGURE_IDS:
         project.add_figure_package(figure_package(figure_id))
     project.set_story_markdown_file("story.md")
-    print(project.write(report_output(), overwrite=True))
+    print(project.write(output_path(REPORT), overwrite=True))
 
 
 if __name__ == "__main__":
