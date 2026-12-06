@@ -7,6 +7,8 @@ versions may break things.
 
 ## [Unreleased]
 
+## [0.0.29] - 2026-12-06
+
 ### Added
 
 - **Local data: a `.llf.local` package names its HDF5 files rather than
@@ -58,12 +60,13 @@ versions may break things.
   retitled dataset does not make its figures stale: they check a digest of
   its id, index, columns and data only. `LL bundle` bundles a
   `.lldsf.local`. See `doc/design/dataset-packages.md`.
-- **`project.write_figure_package(figure_id, path, views=...)`** packages a
-  figure written with the builders - a table, a map - from a figure
-  script's own project, as `write_pfig` packages a captured one; the report adds it with `add_figure_package`. Datasets from
-  dataset packages are referred to, the rest carried. Its preview is drawn
-  as `LL pdf` draws the figure, so it needs the `gui` extra. A map with a
-  GeoJSON layer cannot be packaged yet.
+- **Figures written with the builders are packaged too**: a table or a
+  map, as a `Figure`, is written with `fig.write_pfig(path, views=...)`,
+  as a captured figure is, and the report adds it with
+  `add_figure_package`. Datasets from dataset packages are referred to,
+  the rest carried. Its preview is drawn as `LL pdf` draws the figure, so
+  it needs the `gui` extra. A map with a GeoJSON layer cannot be packaged
+  yet.
 - **Captured lines a control shows and hides.** `ax.plot(...,
   visible_when=parameter.when(value))`, and the same on `scatter`, `stem`
   and `series`. A parameter is made without a project -
@@ -110,7 +113,7 @@ versions may break things.
 - **A figure written with the builders is a `Figure`**, made without a
   project: `Figure(id=..., title=..., panels=/table_views=/map_specs=...,
   datasets=[...])`, or `Figure.line(...)` for one panel, naming the dataset
-  packages (or sources) it draws from. `fig.write_pfig(path)` writes it as a
+  packages (or datasets) it draws from. `fig.write_pfig(path)` writes it as a
   figure package, as for a captured figure, and `fig.view(id)` builds its
   views. A figure step no longer makes a throwaway `LimelightProject`.
 - **Datasets are made, then added, like figures.** `hdf_source` is now
@@ -136,8 +139,7 @@ versions may break things.
   report, built or captured; it adds a built figure's datasets too, and
   refuses an id the report already has. It replaces `add_figure`'s keyword
   form, `add_line_figure`, `add_map_figure`, `fig.add_to(project)` and
-  `add_mpl_figure`, and `fig.write_pfig` replaces
-  `project.write_figure_package`.
+  `add_mpl_figure`.
 - **A figure package written without views holds one with the figure's
   id**, so a story places it as `@figure(figure-id)` with no `views=`.
   `project.add_figure_view` also takes a built view (`fig.view(...)`,
