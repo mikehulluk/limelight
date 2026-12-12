@@ -455,3 +455,15 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
     project = _project(fig.write_pfig(tmp_path / "ordered.pfigf"))
     assert [list(dataset.arrays) for dataset in project.datasets] == [list(d.arrays) for d in direct.datasets]
     assert list(project.datasets[0].arrays) == ["time", "zeta", "alpha"]
+
+
+def test_a_list_caption_travels_in_the_figure_package(tmp_path: Path) -> None:
+    from limelight import LimelightProject, mpl_subplots
+
+    fig, ax = mpl_subplots()
+    ax.plot([0.0, 1.0], [1.0, 3.0])
+    fig.configure(id="line", title="Line", caption="A long caption", list_caption="Short")
+    project = LimelightProject(title="t", authors=["tests"])
+    project.add_figure_package(fig.write_pfig(tmp_path / "line.pfig"))
+
+    assert [(spec.caption, spec.list_caption) for spec in project.figures] == [("A long caption", "Short")]

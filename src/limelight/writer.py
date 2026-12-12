@@ -2052,7 +2052,8 @@ class FigureSpec:
     and `forms` its `formSpecs`, each in order, and each entry is the whole
     record the manifest carries: a figure that is one plot is a figure with
     one Panel. A `Figure` holds one of these, and `Figure.line` builds the
-    single-panel case.
+    single-panel case. `caption` is shown with the figure; `list_caption`, when
+    set, is shown in the table of figures instead.
     """
 
     id: str
@@ -2063,6 +2064,7 @@ class FigureSpec:
     map_specs: list["MapSpec"] = field(default_factory=list)
     table_views: list["TableViewSpec"] = field(default_factory=list)
     forms: list[FormSpec] = field(default_factory=list)
+    list_caption: str | None = None
 
     def panel_ids(self) -> list[str]:
         """The id of each panel, in order, as the manifest will carry it.
@@ -2226,6 +2228,7 @@ class FigureSpec:
                 ("id", _quote(self.id)),
                 ("title", _quote(self.title)),
                 ("caption", _optional_display_text(self.caption)),
+                ("listCaption", _optional_display_text(self.list_caption)),
                 ("size", _optional_figure_size(self.size)),
                 ("axesSpecs", _list(axes_specs, "Limelight.AxesSpec")),
                 ("mapSpecs", _list([map_spec.render() for map_spec in self.map_specs], "Limelight.MapSpec")),
@@ -3148,6 +3151,7 @@ class Figure:
         title: str,
         panels: Sequence[Panel] = (),
         caption: str | None = None,
+        list_caption: str | None = None,
         size: FigureSize | None = None,
         map_specs: Sequence["MapSpec"] = (),
         table_views: Sequence["TableViewSpec"] = (),
@@ -3159,6 +3163,7 @@ class Figure:
             title=title,
             panels=list(panels),
             caption=caption,
+            list_caption=list_caption,
             size=size,
             map_specs=list(map_specs),
             table_views=list(table_views),
@@ -3187,6 +3192,7 @@ class Figure:
         x: str,
         y: Sequence["str | tuple[str, str] | LineArtist"] = (),
         caption: str | None = None,
+        list_caption: str | None = None,
         x_axis: AxisDataType | None = None,
         y_axis: AxisDataType | None = None,
         scatter: Sequence["ScatterArtist"] = (),
@@ -3223,6 +3229,7 @@ class Figure:
             title=title,
             panels=[panel],
             caption=caption,
+            list_caption=list_caption,
             size=size,
             map_specs=map_specs,
             table_views=table_views,
@@ -3742,6 +3749,7 @@ class LimelightProject:
         title: str,
         panels: Sequence[Any],
         caption: str | None = None,
+        list_caption: str | None = None,
         size: FigureSize | None = None,
         dataset_id: str | None = None,
         provenance: "SourceProvenance | None" = None,
@@ -3795,6 +3803,7 @@ class LimelightProject:
                 id=id,
                 title=title,
                 caption=caption,
+                list_caption=list_caption,
                 size=size,
                 panels=[panel.to_panel(data=panel_data) for panel in panels],
                 forms=list(forms),

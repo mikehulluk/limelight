@@ -177,6 +177,7 @@ in    { limelightVersion = "1.0"
           , caption =
               Some
                 "Daily averaging removes individual sensor jitter while preserving the discharge trend."
+          , listCaption = None Limelight.DisplayText
           -- Drawn at two thirds of the column, a little squarer than the
           -- default; the size a figure is drawn at is the figure's to say.
           , size =

@@ -2007,6 +2007,7 @@ class CapturingFigure:
         self.id: str | None = None
         self.title: str | None = None
         self.caption: str | None = None
+        self.list_caption: str | None = None
         self.size: Any | None = None
         self.provenance: Any | None = None
         # Forms of controls shown with the figure (`FormSpec`s): nothing
@@ -2084,12 +2085,16 @@ class CapturingFigure:
         id: str | None = None,
         title: str | None = None,
         caption: str | None = None,
+        list_caption: str | None = None,
         size: Any | None = None,
         dataset_id: str | None = None,
         provenance: Any | None = None,
         forms: Sequence[Any] | None = None,
     ) -> "CapturingFigure":
-        """Set what the figure is: its id, title, caption, size, dataset, provenance and forms.
+        """Set what the figure is: its id, title, captions, size, dataset, provenance and forms.
+
+        `caption` is shown with the figure. `list_caption`, when set, replaces
+        it in the table of figures.
 
         A form's controls made with `parameter.dropdown()`/`.slider()`, like
         `visible_when=parameter.when(...)` matches, bring their parameters:
@@ -2103,6 +2108,8 @@ class CapturingFigure:
             self.title = title
         if caption is not None:
             self.caption = caption
+        if list_caption is not None:
+            self.list_caption = list_caption
         if size is not None:
             self.size = size
         if dataset_id is not None:
@@ -2181,11 +2188,20 @@ class CapturingFigure:
         id: str | None = None,
         title: str | None = None,
         caption: str | None = None,
+        list_caption: str | None = None,
         size: Any | None = None,
         dataset_id: str | None = None,
         provenance: Any | None = None,
     ) -> Any:
-        self.configure(id=id, title=title, caption=caption, size=size, dataset_id=dataset_id, provenance=provenance)
+        self.configure(
+            id=id,
+            title=title,
+            caption=caption,
+            list_caption=list_caption,
+            size=size,
+            dataset_id=dataset_id,
+            provenance=provenance,
+        )
         if self.id is None or self.title is None:
             raise ValueError("add_figure needs an id and a title, directly or via configure()")
         if self.dataset_id is None:
@@ -2200,6 +2216,7 @@ class CapturingFigure:
             id=self.id,
             title=self.title,
             caption=self.caption,
+            list_caption=self.list_caption,
             size=self.size,
             panels=self.panels,
             dataset_id=self.dataset_id,
