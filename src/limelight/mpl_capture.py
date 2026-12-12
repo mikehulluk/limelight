@@ -77,7 +77,6 @@ from matplotlib.axes._base import _process_plot_format
 from matplotlib.colors import is_color_like, to_hex
 
 import lightspeed
-from lightspeed.mpl import plot_series as _plot_series
 
 from . import panel_render, refs
 from .cachedir import resolve_cache_dir
@@ -1213,6 +1212,8 @@ class CapturingAxes:
             # Limelight's cache directory, which the app reads, so the cache
             # built for the preview is the one the package opens with.
             preview_only["cache_dir"] = resolve_cache_dir()
+        from lightspeed.mpl import plot_series as _plot_series
+
         zoom = _plot_series(
             self.mpl_axes, spec, label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha,
             target_buckets=target_buckets, missing_marker=missing_marker, missing_styles=missing_styles,
@@ -1244,6 +1245,8 @@ class CapturingAxes:
         spec = hdf_source_spec_at(manifest, source.hdf5_source_path, column)
         if source.index.absolute_time:
             self.mpl_axes.xaxis_date()
+        from lightspeed.mpl import plot_series as _plot_series
+
         return _plot_series(
             self.mpl_axes, spec, missing_marker=missing_marker or "cross", missing_styles=missing_styles_of(manifest),
             cache_dir=resolve_cache_dir(), chunk_size=source.chunk_size, **style,
