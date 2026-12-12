@@ -86,12 +86,67 @@ def test_a_rotated_photograph_is_uprighted(tmp_path: Path) -> None:
     assert (converted.width, converted.height) == (200, 400)
 
 
-def test_a_vector_source_is_refused_with_an_explanation(tmp_path: Path) -> None:
-    svg = tmp_path / "diagram.svg"
-    svg.write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>", encoding="utf-8")
+SVG_DIAGRAM = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'>"
+    "<rect width='60' height='60' fill='#336699'/></svg>"
+)
 
-    with pytest.raises(ImageConversionError, match="export it to PNG"):
-        convert_image(svg)
+
+def _svg(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "diagram.svg"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+def test_an_svg_becomes_a_png_and_a_vector_pdf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("PySide6")
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+
+    converted = convert_image(_svg(tmp_path, SVG_DIAGRAM))
+
+    assert (converted.format, converted.width, converted.height) == ("png", 120, 60)
+    with Image.open(io.BytesIO(converted.data)) as image:
+        assert image.convert("RGBA").getpixel((10, 10)) == (0x33, 0x66, 0x99, 255)
+        assert image.convert("RGBA").getpixel((100, 10))[3] == 0
+    assert converted.pdf_data is not None and converted.pdf_data.startswith(b"%PDF-")
+
+
+def test_an_svg_is_drawn_once_and_then_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("PySide6")
+    from limelight import images
+
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    svg = _svg(tmp_path, SVG_DIAGRAM)
+    first = convert_image(svg)
+    monkeypatch.setattr(images, "_render_svg", lambda *args: pytest.fail("drawn again"))
+
+    assert convert_image(svg) == first
+    assert convert_image(svg, format="jpeg").data.startswith(b"\xff\xd8")
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        ("<script>1</script>", "cannot contain script"),
+        ("<foreignObject/>", "cannot contain foreignobject"),
+        ("<rect onclick='x()'/>", "event attribute"),
+        ("<image href='https://example.org/a.png'/>", "external resource"),
+        ("<rect style='fill: url(https://example.org/a)'/>", "external resource"),
+        ("<style>@import 'a.css';</style>", "external stylesheet"),
+        ("<rect>", "not valid XML"),
+    ],
+)
+def test_an_svg_that_could_run_or_fetch_anything_is_refused(tmp_path: Path, content: str, problem: str) -> None:
+    with pytest.raises(ImageConversionError, match=problem):
+        convert_image(_svg(tmp_path, f"<svg xmlns='http://www.w3.org/2000/svg'>{content}</svg>"))
+
+
+def test_a_pdf_source_is_refused_with_an_explanation(tmp_path: Path) -> None:
+    pdf = tmp_path / "page.pdf"
+    pdf.write_bytes(b"%PDF-1.7")
+
+    with pytest.raises(ImageConversionError, match="export the page to PNG"):
+        convert_image(pdf)
 
 
 def test_a_missing_file_names_itself(tmp_path: Path) -> None:

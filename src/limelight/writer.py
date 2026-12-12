@@ -1350,7 +1350,7 @@ class ResolvedStory:
 
 @dataclass
 class ImageAsset:
-    """One image bundled into a package.
+    """One image bundled into a package, with any cached vector PDF derivative.
 
     ``source_path`` is the file the author edited; ``path`` is where the
     converted copy lands in the package. The two are unrelated by design: an
@@ -1366,13 +1366,26 @@ class ImageAsset:
     provenance: SourceProvenance | None = None
     signatures: list[DocumentSignature] = field(default_factory=list)
 
+    @property
+    def pdf_path(self) -> str | None:
+        if self.converted.pdf_data is None:
+            return None
+        return Path(self.path).with_suffix(".pdf").as_posix()
+
     def file_fingerprints(self) -> list[tuple[str, str]]:
-        return [(self.path, self.converted.sha256_prefix8())]
+        fingerprints = [(self.path, self.converted.sha256_prefix8())]
+        if self.pdf_path is not None:
+            fingerprints.append((self.pdf_path, hashlib.sha256(self.converted.pdf_data).hexdigest()[:8]))
+        return fingerprints
 
     def write_asset_file(self, package_root: Path) -> None:
         target = package_root / self.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(self.converted.data)
+        if self.pdf_path is not None:
+            pdf_target = package_root / self.pdf_path
+            pdf_target.parent.mkdir(parents=True, exist_ok=True)
+            pdf_target.write_bytes(self.converted.pdf_data)
 
     def render(self) -> str:
         derivation = _record(
@@ -3487,6 +3500,10 @@ class LimelightProject:
     ) -> str:
         """Declare settings for one image and return the reference to write.
 
+        SVG sources become a PNG for the reader and carry a vector PDF
+        derivative for PDF export. Both conversions use Limelight's shared
+        content-addressed cache.
+
         The returned value is the source path as the story should reference it,
         so a generated story can interpolate it directly and go through exactly
         the same discovery pass a hand-written one does.
@@ -3927,6 +3944,13 @@ class LimelightProject:
     def _resolve_story(self) -> ResolvedStory:
         authored = self.render_story_markdown()
         assets, packaged_paths = self._package_story_images(authored)
+        used_asset_paths: dict[str, str] = {}
+        for asset in assets:
+            for path, _ in asset.file_fingerprints():
+                existing_id = used_asset_paths.get(path)
+                if existing_id is not None:
+                    raise ValueError(f"ImageAsset {asset.id!r} and {existing_id!r} both use package path {path!r}")
+                used_asset_paths[path] = asset.id
         markdown = rewrite_image_destinations(authored, packaged_paths.get)
 
         # Numbering runs on the packaged document, so it sees exactly what a

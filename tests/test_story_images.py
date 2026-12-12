@@ -245,3 +245,30 @@ def test_a_relative_image_needs_a_base_dir(tmp_path: Path) -> None:
         project.write(tmp_path / "r.llf")
     project.set_story_markdown(f"![Rig]({tmp_path / 'rig.png'})\n")
     project.write(tmp_path / "r.llf")
+
+
+def test_an_svg_ships_a_png_to_read_and_a_pdf_to_print(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("PySide6")
+    from limelight import cli
+    from limelight.app import LimelightRuntime
+    from limelight.pdf_export import _StoryImageFiles
+    from limelight.reader import open_limelight
+
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    (tmp_path / "rig.svg").write_text(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='96' height='48'><rect width='9' height='9'/></svg>",
+        encoding="utf-8",
+    )
+    project = LimelightProject(title="t", authors=["tests"])
+    project.set_story_markdown("![Rig](rig.svg)\n", base_dir=tmp_path)
+    package_path = project.write(tmp_path / "r.llf")
+
+    assert cli.main(["verify", str(package_path)]) == 0
+    with open_limelight(package_path) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+        (src,) = runtime.image_assets_by_path
+        placed = _StoryImageFiles(runtime, tmp_path / "pdf")(src)
+    assert src.endswith(".png")
+    assert placed is not None and placed.path.endswith(".pdf")
+    assert placed.natural_width_mm == pytest.approx(25.4)
+    assert (tmp_path / "pdf" / placed.path).read_bytes().startswith(b"%PDF-")

@@ -790,13 +790,30 @@ class _SemanticValidator:
         for asset in self.manifest.get("assets") or []:
             asset_id = asset["id"]
             self._require_safe_package_path(asset["path"], f"ImageAsset {asset_id!r} path")
-
-            claimed_path = paths.get(asset["path"])
-            if claimed_path is not None:
-                raise LimelightError(
-                    f"ImageAsset {asset_id!r} and {claimed_path!r} both claim path {asset['path']!r}"
-                )
-            paths[asset["path"]] = asset_id
+            image_paths = [(asset["path"], "image")]
+            derivation = optional_field(asset, "derivedFrom")
+            source_is_svg = derivation is not None and derivation["sourceName"].lower().endswith(".svg")
+            pdf_paths = []
+            for fingerprint in asset["fileFingerprints"]:
+                fingerprint_path = fingerprint["path"]
+                if fingerprint_path == asset["path"]:
+                    continue
+                self._require_safe_package_path(fingerprint_path, f"ImageAsset {asset_id!r} file fingerprint path")
+                if not fingerprint_path.lower().endswith(".pdf") or not source_is_svg:
+                    raise LimelightError(
+                        f"ImageAsset {asset_id!r} has an unsupported derived file {fingerprint_path!r}"
+                    )
+                pdf_paths.append(fingerprint_path)
+                image_paths.append((fingerprint_path, "PDF derivative"))
+            if source_is_svg and len(pdf_paths) != 1:
+                raise LimelightError(f"ImageAsset {asset_id!r} derived from SVG needs exactly one PDF derivative")
+            for asset_path, asset_path_kind in image_paths:
+                claimed_path = paths.get(asset_path)
+                if claimed_path is not None:
+                    raise LimelightError(
+                        f"ImageAsset {asset_id!r} {asset_path_kind} and {claimed_path!r} both claim path {asset_path!r}"
+                    )
+                paths[asset_path] = asset_id
         # Code tokens came after images; a package without them has none.
         for tokens in self.manifest.get("codeTokens") or []:
             self._require_safe_package_path(tokens["path"], f"CodeTokens {tokens['id']!r} path")

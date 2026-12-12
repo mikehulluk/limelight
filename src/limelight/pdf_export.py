@@ -341,11 +341,26 @@ class _StoryImageFiles:
         if data is None:
             return None
 
+        asset = self._runtime.image_assets_by_path[src]
+        pdf_paths = [
+            fingerprint["path"]
+            for fingerprint in asset["fileFingerprints"]
+            if fingerprint["path"] != asset["path"] and fingerprint["path"].lower().endswith(".pdf")
+        ]
+        if len(pdf_paths) > 1:
+            raise PdfExportError(f"ImageAsset {asset['id']!r} has more than one PDF derivative")
+
         from PIL import Image
 
         with Image.open(io.BytesIO(data)) as image:
             width_px = image.width
-            extension = ".png" if image.format == "PNG" else ".jpg"
+        if pdf_paths:
+            data = self._runtime.package.read_bytes(pdf_paths[0])
+            if not data.startswith(b"%PDF-"):
+                raise PdfExportError(f"ImageAsset {asset['id']!r} PDF derivative is not a PDF")
+            extension = ".pdf"
+        else:
+            extension = ".png" if asset["format"] == "png" else ".jpg"
         relative = f"{IMAGES_DIR}/image-{len(self._placed)}{extension}"
         target = self._root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
