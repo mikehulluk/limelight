@@ -3,6 +3,8 @@ from __future__ import annotations
 import pytest
 
 from limelight.story_markdown import (
+    INLINE_LINK_PATTERN,
+    REFERENCE_LINK_PATTERN,
     CrossReferenceError,
     ImageWidthError,
     StoryMarkdownRenderer,
@@ -65,6 +67,27 @@ def test_rewriting_covers_both_forms_and_leaves_links_alone() -> None:
     assert "[rig]: assets/x.png" in rewritten
     assert "[link](https://example.com)" in rewritten
     assert "[doc]: https://example.com/doc" in rewritten
+
+
+def test_rewriting_an_image_with_bracketed_text_in_its_alt() -> None:
+    # Alt text with its own `[...]` span (a "[Draft] caption" tag convention,
+    # say) used to make the whole image go unmatched, so its destination
+    # silently kept the old (unrewritten) value.
+    markdown = '![[Draft] Rig](images/rig.png "Caption")\n'
+
+    rewritten = rewrite_image_destinations(
+        markdown, lambda src: "assets/x.png" if src.startswith("images/") else None
+    )
+
+    assert '![[Draft] Rig](assets/x.png "Caption")' in rewritten
+
+
+def test_link_text_may_hold_bracketed_text() -> None:
+    inline = INLINE_LINK_PATTERN.search("See [the [Draft] plot](#fig-a).")
+    reference = REFERENCE_LINK_PATTERN.search("See [the [Draft] plot][rig].")
+
+    assert inline is not None and inline.groups() == ("the [Draft] plot", "#fig-a")
+    assert reference is not None and reference.groups() == ("the [Draft] plot", "rig")
 
 
 def test_figures_and_images_share_one_sequence() -> None:

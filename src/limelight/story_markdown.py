@@ -43,9 +43,12 @@ FIGURE_DIRECTIVE_PATTERN = re.compile(r"^\s*@figure\(([^)]+)\)\s*$")
 
 # `![alt](dest "title")`, capturing the destination so it can be rewritten in
 # place. Only the destination is touched, so alt text and titles survive
-# whatever they contain.
+# whatever they contain - including one level of bracketed text inside the
+# alt text itself (`![[Draft] caption](dest)`, a tag-prefix convention a
+# story can use): the alt group allows one `[...]` span with no brackets of
+# its own, rather than stopping at its first `]` and failing to match at all.
 INLINE_IMAGE_PATTERN = re.compile(
-    r"(!\[(?:[^\]\\]|\\.)*\]\(\s*)(<[^>]*>|[^)\s]+)(\s*(?:\"[^\"]*\"|'[^']*'|\([^)]*\))?\s*\))"
+    r"(!\[(?:[^\[\]\\]|\\.|\[[^\[\]\\]*\])*\]\(\s*)(<[^>]*>|[^)\s]+)(\s*(?:\"[^\"]*\"|'[^']*'|\([^)]*\))?\s*\))"
 )
 
 # `[label]: dest "title"` at the head of a line - the reference form's half of
@@ -323,11 +326,13 @@ class CrossReferenceError(Exception):
 
 
 # `[Figure](#fig-lotka)`. The lookbehind keeps images out of it: `![alt](...)`
-# is an image, not a link.
-INLINE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\]\\]|\\.)*)\]\(\s*(#[^)\s]*)\s*\)")
+# is an image, not a link. The text group allows one level of bracketed text
+# (as INLINE_IMAGE_PATTERN's alt group does) so link text with its own
+# `[...]` span doesn't make the whole pattern fail to match.
+INLINE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\[\]\\]|\\.|\[[^\[\]\\]*\])*)\]\(\s*(#[^)\s]*)\s*\)")
 
 # `[Figure][rig]`, whose destination lives in a link definition.
-REFERENCE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\]\\]|\\.)*)\]\[((?:[^\]\\]|\\.)*)\]")
+REFERENCE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\[\]\\]|\\.|\[[^\[\]\\]*\])*)\]\[((?:[^\]\\]|\\.)*)\]")
 
 
 def _reference_label(text: str) -> str | None:
