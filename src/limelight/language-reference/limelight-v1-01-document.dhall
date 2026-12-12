@@ -6,8 +6,8 @@ let Core = ./limelight-v1-00-core.dhall
 
 -- The pages before the story: a cover made from the project's title, subtitle
 -- and authors, a table of contents and a table of figures, each shown if asked
--- for. `coverLabel` is a line above the title and `coverDate` one below the
--- authors, both as written.
+-- for. `coverLabel` is a line above the title, set in capitals, and `coverDate`
+-- one below the authors, as written.
 let FrontMatter =
       { coverPage : Bool
       , tableOfContents : Bool

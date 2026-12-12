@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import base64
 import calendar
 import html
@@ -118,6 +119,7 @@ from .app import (
     STORY_IMAGE_CSS,
     LimelightRuntime,
     PageGeometry,
+    StoryFigureEntry,
     StorySection,
     StorySpacing,
     TablePreview,
@@ -160,6 +162,11 @@ from .semantic import (
 )
 from .logging_config import configure_logging, log_file_path
 from .pdf_export import (
+    COVER_ACCENT_COLOUR,
+    COVER_BACKGROUND,
+    COVER_DATE_COLOUR,
+    COVER_TEXT_COLOUR,
+    COVER_TITLE_COLOUR,
     FigurePdfOptions,
     PdfExportError,
     StoryPdfRenderers,
@@ -5524,6 +5531,108 @@ class StoryPageCanvas(QWidget):
         super().paintEvent(event)
 
 
+class StoryFrontMatterPanel(QWidget):
+    """A page before the story: its text at the story's zoom, at least a page high."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        # Each widget with its size in points at no zoom, and the rest of its style.
+        self._styled: list[tuple[QWidget, float, str]] = []
+        self._zoom = 1.0
+
+    def _add(self, widget: QWidget, size_pt: float, style: str) -> None:
+        self._styled.append((widget, size_pt, style))
+        self._style(widget, size_pt, style)
+        self._layout.addWidget(widget)
+
+    def _add_text(self, text: str, size_pt: float, style: str) -> None:
+        label = QLabel(text)
+        label.setTextFormat(Qt.TextFormat.PlainText)
+        label.setWordWrap(True)
+        self._add(label, size_pt, style)
+
+    def _add_link(self, text: str, indent: int, on_clicked: Callable[[], None]) -> None:
+        # An ampersand in a button's text is otherwise its shortcut.
+        button = QPushButton(text.replace("&", "&&"))
+        button.setFlat(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda _checked=False: on_clicked())
+        self._add(
+            button,
+            10.0,
+            f"color: {COVER_ACCENT_COLOUR}; text-align: left; border: 0; padding: 4px; padding-left: {4 + indent}px;",
+        )
+
+    def _style(self, widget: QWidget, size_pt: float, style: str) -> None:
+        widget.setStyleSheet(f"font-size: {size_pt * self._zoom:g}pt; {style}")
+
+    def set_zoom(self, factor: float) -> None:
+        if factor == self._zoom:
+            return
+        self._zoom = factor
+        for styled in self._styled:
+            self._style(*styled)
+
+    def set_page_height(self, height: int) -> None:
+        self.setMinimumHeight(height)
+
+
+class StoryCoverPagePanel(StoryFrontMatterPanel):
+    def __init__(self, runtime: LimelightRuntime) -> None:
+        super().__init__()
+        project = runtime.manifest["project"]
+        # By name, so that the labels on the cover do not take its border.
+        self.setObjectName("storyCoverPage")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setStyleSheet(
+            f"#storyCoverPage {{ background: {COVER_BACKGROUND}; border-top: 8px solid {COVER_ACCENT_COLOUR}; }}"
+        )
+        self._layout.setContentsMargins(32, 64, 32, 32)
+        self._layout.setSpacing(16)
+        if runtime.cover_label is not None:
+            self._add_text(
+                runtime.cover_label.upper(), 10.0, f"color: {COVER_ACCENT_COLOUR}; font-weight: 700; letter-spacing: 1px;"
+            )
+        self._add_text(runtime.project_title, 31.0, f"color: {COVER_TITLE_COLOUR}; font-weight: 700;")
+        subtitle = optional_field(project, "subtitle")
+        if subtitle is not None:
+            self._add_text(subtitle, 18.0, f"color: {COVER_TEXT_COLOUR};")
+        if project["authors"]:
+            self._add_text(", ".join(project["authors"]), 12.0, f"color: {COVER_TEXT_COLOUR};")
+        if runtime.cover_date is not None:
+            self._add_text(runtime.cover_date, 10.0, f"color: {COVER_DATE_COLOUR};")
+        self._layout.addStretch(1)
+
+
+class StoryContentsPanel(StoryFrontMatterPanel):
+    def __init__(self, sections: Sequence[StorySection], on_section_requested: Callable[[str], None]) -> None:
+        super().__init__()
+        self._add_text("Contents", 24.0, f"color: {COVER_TITLE_COLOUR}; font-weight: 700;")
+        self._layout.addSpacing(12)
+        for section in sections:
+            self._add_link(
+                section.title, max(0, (section.level - 1) * 18), functools.partial(on_section_requested, section.id)
+            )
+        self._layout.addStretch(1)
+
+
+class StoryFiguresPanel(StoryFrontMatterPanel):
+    def __init__(self, entries: Sequence[StoryFigureEntry], on_figure_requested: Callable[[str], None]) -> None:
+        super().__init__()
+        self._add_text("Table of Figures", 24.0, f"color: {COVER_TITLE_COLOUR}; font-weight: 700;")
+        self._layout.addSpacing(12)
+        for entry in entries:
+            self._add_link(
+                f"{entry.label} {entry.number}. {entry.caption}",
+                0,
+                functools.partial(on_figure_requested, entry.anchor),
+            )
+        self._layout.addStretch(1)
+
+
 class StoryBlockPanel(QScrollArea):
     zoomChanged = Signal(float)
     # (done, total) of the figures in the current render burst; total == done
@@ -5605,7 +5714,7 @@ class StoryBlockPanel(QScrollArea):
             section.block_index: section
             for section in sections
         }
-        specs = self._block_specs(blocks, section_by_block_index)
+        specs = self._front_matter_specs(sections) + self._block_specs(blocks, section_by_block_index)
         self._section_widgets = {}
         self._anchor_widgets = {}
         rendered_any = False
@@ -5614,6 +5723,15 @@ class StoryBlockPanel(QScrollArea):
 
             for index, (kind, payload) in enumerate(specs):
                 widget = self._widget_at(index)
+                if kind == "front-matter":
+                    panel_class, make_panel = payload
+                    if not isinstance(widget, panel_class):
+                        widget = self._replace_widget_at(index, make_panel())
+                    widget.set_zoom(self._zoom)
+                    widget.set_page_height(self._front_matter_page_height_px())
+                    rendered_any = True
+                    continue
+
                 if kind == "text":
                     if not isinstance(widget, StoryTextPanel):
                         widget = self._replace_widget_at(
@@ -5723,6 +5841,37 @@ class StoryBlockPanel(QScrollArea):
         bottom = max(0, spacing.figure_gap_after_px(dots_per_inch) - spacing.block_gap_px(dots_per_inch))
         return top, bottom
 
+    def _front_matter_specs(self, sections: Sequence[StorySection]) -> list[tuple[str, Any]]:
+        """The pages before the story, each as its class and what makes one."""
+
+        runtime = self.runtime
+        # The same depth as the printed contents.
+        listed = [section for section in sections if section.level <= 3]
+        specs: list[tuple[str, Any]] = []
+        if runtime.show_cover_page:
+            specs.append(("front-matter", (StoryCoverPagePanel, lambda: StoryCoverPagePanel(runtime))))
+        if runtime.show_table_of_contents and listed:
+            specs.append(
+                ("front-matter", (StoryContentsPanel, lambda: StoryContentsPanel(listed, self.scroll_to_section)))
+            )
+        if runtime.show_table_of_figures and runtime.story_figure_entries:
+            specs.append(
+                (
+                    "front-matter",
+                    (
+                        StoryFiguresPanel,
+                        lambda: StoryFiguresPanel(runtime.story_figure_entries, self.scroll_to_anchor),
+                    ),
+                )
+            )
+        return specs
+
+    def _front_matter_page_height_px(self) -> int:
+        geometry = self.runtime.page_geometry
+        height_mm = DEFAULT_PAGE_HEIGHT_MM if geometry.height_mm is None else geometry.height_mm
+        content_mm = max(1.0, height_mm - 2 * geometry.margin_tb_mm)
+        return int(round(content_mm / MM_PER_INCH * self._dots_per_inch()))
+
     def _apply_page_geometry(self) -> None:
         """Lay the story out on the page its manifest asks for.
 
@@ -5769,6 +5918,8 @@ class StoryBlockPanel(QScrollArea):
             widget = self.layout.itemAt(index).widget()
             if isinstance(widget, StoryFigureViewPanel):
                 widget.set_gap_padding(*figure_padding)
+            elif isinstance(widget, StoryFrontMatterPanel):
+                widget.set_page_height(self._front_matter_page_height_px())
 
     def resizeEvent(self, event: Any) -> None:
         # Everything below runs on widgets this panel owns, and a disposed
@@ -5833,7 +5984,7 @@ class StoryBlockPanel(QScrollArea):
         self.zoomChanged.emit(factor)
         for index in range(self.layout.count()):
             widget = self.layout.itemAt(index).widget()
-            if isinstance(widget, (StoryTextPanel, StoryFigureViewPanel)):
+            if isinstance(widget, (StoryTextPanel, StoryFigureViewPanel, StoryFrontMatterPanel)):
                 widget.set_zoom(factor)
         # The column is measured against a zoomed resolution, and the figures
         # are rendered to the column, so they follow.

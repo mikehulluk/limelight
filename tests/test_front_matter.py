@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -76,3 +75,40 @@ def test_the_pdf_opens_with_the_front_matter(tmp_path: Path) -> None:
 
     assert cli.main(["pdf", str(package)]) == 0
     assert default_pdf_path(package).read_bytes().startswith(b"%PDF")
+
+
+def test_the_viewer_opens_with_the_front_matter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    qt_app = pytest.importorskip("limelight.qt_app")
+    from PySide6.QtWidgets import QApplication, QPushButton
+
+    application = QApplication.instance() or QApplication([])
+    with open_limelight(_package(tmp_path, EVERYTHING)) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+        panel = qt_app.StoryBlockPanel(runtime)
+        try:
+            panel.show_blocks(runtime.story_blocks, runtime.story_sections)
+            pages = [panel._widget_at(index) for index in range(3)]
+            one_page = pages[0].minimumHeight()
+            requested: list[str] = []
+            monkeypatch.setattr(panel, "_scroll_to_widget", lambda widget: requested.append(widget))
+            for page in pages[1:]:
+                for button in page.findChildren(QPushButton):
+                    button.click()
+            panel.show_blocks(runtime.story_blocks, runtime.story_sections)
+            kept = [panel._widget_at(index) for index in range(3)]
+            panel.set_zoom(2.0)
+            zoomed_page = pages[0].minimumHeight()
+        finally:
+            panel.dispose()
+
+    assert application is not None
+    assert [type(page).__name__ for page in pages] == [
+        "StoryCoverPagePanel",
+        "StoryContentsPanel",
+        "StoryFiguresPanel",
+    ]
+    # Two sections and two figures, each leading somewhere.
+    assert len(requested) == 4 and None not in requested
+    assert kept == pages
+    assert zoomed_page == pytest.approx(2 * one_page, abs=1)

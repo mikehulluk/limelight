@@ -399,7 +399,7 @@ def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
     if runtime.cover_label is not None:
         lines.append(
             f'#text(size: 10pt, weight: 700, tracking: 1.2pt, fill: rgb("{COVER_ACCENT_COLOUR}"))'
-            f"[{typst_text(runtime.cover_label)}]\n#v(10mm)"
+            f"[{typst_text(runtime.cover_label.upper())}]\n#v(10mm)"
         )
     lines.append(
         f'#text(size: 31pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(runtime.project_title)}]'
