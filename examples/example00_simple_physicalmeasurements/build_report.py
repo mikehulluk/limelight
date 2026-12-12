@@ -305,6 +305,7 @@ in    { limelightVersion = "1.0"
         , spacing =
           { blockGap = 3.0
           , figureGap = 4.5
+          , figureGapAfter = None Double
           , headingGapBefore = 5.0
           , headingGapAfter = 2.0
           }

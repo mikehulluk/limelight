@@ -64,13 +64,15 @@ let PageGeometry =
 -- to a neighbour's gap:
 --
 -- `blockGap` separates consecutive blocks of prose - paragraphs, lists, code,
--- display maths. `figureGap` sits above and below a figure, whether a figure
--- view or a story image. `headingGapBefore` and `headingGapAfter` sit either
--- side of a heading, so a section can stand off from the prose before it and
--- hold its first paragraph close.
+-- display maths. `figureGap` sits above a figure, whether a figure view or a
+-- story image, and `figureGapAfter` below it; with no `figureGapAfter`,
+-- `figureGap` is used for both. `headingGapBefore` and `headingGapAfter` sit
+-- either side of a heading, so a section can stand off from the prose before
+-- it and hold its first paragraph close.
 let StorySpacing =
       { blockGap : Double
       , figureGap : Double
+      , figureGapAfter : Optional Double
       , headingGapBefore : Double
       , headingGapAfter : Double
       }

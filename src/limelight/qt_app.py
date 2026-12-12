@@ -4613,7 +4613,10 @@ def _spacing_page(runtime: LimelightRuntime) -> QWidget:
     form.addRow("Text column:", QLabel(millimetres(page_geometry.content_width_mm, "Fills the window")))
     form.addRow(_section_label("Spacing"))
     form.addRow("Between blocks:", QLabel(millimetres(spacing.block_gap_mm, "")))
-    form.addRow("Around figures:", QLabel(millimetres(spacing.figure_gap_mm, "")))
+    form.addRow(
+        "Figure gaps (before / after):",
+        QLabel(f"{millimetres(spacing.figure_gap_mm, '')} / {millimetres(spacing.effective_figure_gap_after_mm, '')}"),
+    )
     form.addRow("Before a heading:", QLabel(millimetres(spacing.heading_gap_before_mm, "")))
     form.addRow("After a heading:", QLabel(millimetres(spacing.heading_gap_after_mm, "")))
     layout.addLayout(form)
@@ -5173,11 +5176,12 @@ class StoryFigureViewPanel(QWidget):
                 self._show_table(figure_spec)
         self.heading.setContentsMargins(0, 0, 0, round(5 * self._zoom))
 
-    def set_gap_padding(self, pixels: int) -> None:
+    def set_gap_padding(self, top_pixels: int, bottom_pixels: int) -> None:
         """Pad the figure above and below, beyond the gap the story gives every block."""
 
-        if self._layout.contentsMargins().top() != pixels:
-            self._layout.setContentsMargins(0, pixels, 0, pixels)
+        margins = self._layout.contentsMargins()
+        if margins.top() != top_pixels or margins.bottom() != bottom_pixels:
+            self._layout.setContentsMargins(0, top_pixels, 0, bottom_pixels)
 
     def redraw(self) -> None:
         if self.mode == "interactive":
@@ -5647,7 +5651,7 @@ class StoryBlockPanel(QScrollArea):
                     figure_view_actions=payload[1].actions,
                 )
                 widget.set_zoom(self._zoom)
-                widget.set_gap_padding(self._figure_gap_padding_px())
+                widget.set_gap_padding(*self._figure_gap_padding_px())
                 section = section_by_block_index.get(payload[0])
                 if section is not None:
                     self._section_widgets[section.id] = widget
@@ -5710,12 +5714,14 @@ class StoryBlockPanel(QScrollArea):
         # it is the same page seen closer rather than the same pixels reflowed.
         return float(self.logicalDpiX()) * self._zoom
 
-    def _figure_gap_padding_px(self) -> int:
+    def _figure_gap_padding_px(self) -> tuple[int, int]:
         """What a figure adds above and below itself, beyond the widget gap."""
 
         spacing = self.runtime.story_spacing
         dots_per_inch = self._dots_per_inch()
-        return max(0, spacing.figure_gap_px(dots_per_inch) - spacing.block_gap_px(dots_per_inch))
+        top = max(0, spacing.figure_gap_px(dots_per_inch) - spacing.block_gap_px(dots_per_inch))
+        bottom = max(0, spacing.figure_gap_after_px(dots_per_inch) - spacing.block_gap_px(dots_per_inch))
+        return top, bottom
 
     def _apply_page_geometry(self) -> None:
         """Lay the story out on the page its manifest asks for.
@@ -5762,7 +5768,7 @@ class StoryBlockPanel(QScrollArea):
         for index in range(self.layout.count()):
             widget = self.layout.itemAt(index).widget()
             if isinstance(widget, StoryFigureViewPanel):
-                widget.set_gap_padding(figure_padding)
+                widget.set_gap_padding(*figure_padding)
 
     def resizeEvent(self, event: Any) -> None:
         # Everything below runs on widgets this panel owns, and a disposed

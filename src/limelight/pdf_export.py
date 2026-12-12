@@ -297,6 +297,7 @@ def build_story_typst(
             figure_gap_mm=runtime.story_spacing.figure_gap_mm,
             heading_gap_before_mm=runtime.story_spacing.heading_gap_before_mm,
             heading_gap_after_mm=runtime.story_spacing.heading_gap_after_mm,
+            figure_gap_after_mm=runtime.story_spacing.effective_figure_gap_after_mm,
         ),
         typography=runtime.typography,
         fonts=runtime.fonts,

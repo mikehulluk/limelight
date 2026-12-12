@@ -516,12 +516,21 @@ class StorySpacing:
     figure_gap_mm: float
     heading_gap_before_mm: float
     heading_gap_after_mm: float
+    # The gap below a figure, where it differs from the one above.
+    figure_gap_after_mm: float | None = None
 
     def block_gap_px(self, dots_per_inch: float) -> int:
         return mm_to_px(self.block_gap_mm, dots_per_inch)
 
     def figure_gap_px(self, dots_per_inch: float) -> int:
         return mm_to_px(self.figure_gap_mm, dots_per_inch)
+
+    def figure_gap_after_px(self, dots_per_inch: float) -> int:
+        return mm_to_px(self.effective_figure_gap_after_mm, dots_per_inch)
+
+    @property
+    def effective_figure_gap_after_mm(self) -> float:
+        return self.figure_gap_mm if self.figure_gap_after_mm is None else self.figure_gap_after_mm
 
 
 def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
@@ -534,11 +543,13 @@ def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
             heading_gap_after_mm=DEFAULT_HEADING_GAP_AFTER_MM,
         )
 
+    figure_gap_after = optional_field(spacing, "figureGapAfter")
     return StorySpacing(
         block_gap_mm=float(spacing["blockGap"]),
         figure_gap_mm=float(spacing["figureGap"]),
         heading_gap_before_mm=float(spacing["headingGapBefore"]),
         heading_gap_after_mm=float(spacing["headingGapAfter"]),
+        figure_gap_after_mm=None if figure_gap_after is None else float(figure_gap_after),
     )
 
 
@@ -664,7 +675,7 @@ def story_rhythm_css(spacing: StorySpacing) -> str:
 }}
 {_FIGURE_SELECTOR} {{
   margin-top: {spacing.figure_gap_mm:g}mm;
-  margin-bottom: {spacing.figure_gap_mm:g}mm;
+  margin-bottom: {spacing.effective_figure_gap_after_mm:g}mm;
 }}
 body > :first-child {{
   margin-top: 0;
@@ -686,6 +697,7 @@ def story_run_edge_css(spacing: StorySpacing) -> str:
 
     heading_extra = max(0.0, spacing.heading_gap_before_mm - spacing.block_gap_mm)
     figure_extra = max(0.0, spacing.figure_gap_mm - spacing.block_gap_mm)
+    figure_extra_after = max(0.0, spacing.effective_figure_gap_after_mm - spacing.block_gap_mm)
     heading_first = ", ".join(f"body > {tag}:first-child" for tag in _HEADING_SELECTOR.split(", "))
     figure_first = ", ".join(f"body > {tag}:first-child" for tag in _FIGURE_SELECTOR.split(", "))
     figure_last = ", ".join(f"body > {tag}:last-child" for tag in _FIGURE_SELECTOR.split(", "))
@@ -696,7 +708,7 @@ def story_run_edge_css(spacing: StorySpacing) -> str:
   margin-top: {figure_extra:g}mm;
 }}
 {figure_last} {{
-  margin-bottom: {figure_extra:g}mm;
+  margin-bottom: {figure_extra_after:g}mm;
 }}"""
 
 

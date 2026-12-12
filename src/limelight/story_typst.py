@@ -458,6 +458,8 @@ class TypstSpacing:
     figure_gap_mm: float
     heading_gap_before_mm: float
     heading_gap_after_mm: float
+    # Below a figure; as above it when None.
+    figure_gap_after_mm: float | None = None
 
 
 def typst_text_settings(style: TextStyle, fonts: Mapping[str, ResolvedFont]) -> str:
@@ -492,6 +494,9 @@ def typst_preamble(
     def text(style: TextStyle) -> str:
         return typst_text_settings(style, fonts)
 
+    figure_gap_after_mm = (
+        spacing.figure_gap_mm if spacing.figure_gap_after_mm is None else spacing.figure_gap_after_mm
+    )
     height = "auto" if page.height_mm is None else f"{page.height_mm:g}mm"
     headings = [
         f"#show heading.where(level: {level}): set text({text(style)})"
@@ -543,7 +548,7 @@ def typst_preamble(
             # with its caption hanging from its left edge no wider than it
             # is. `width` is a length, or a share of the column.
             "#let ll-figure(body, width: 100%, caption: none) = block(",
-            f"  above: {spacing.figure_gap_mm:g}mm, below: {spacing.figure_gap_mm:g}mm,",
+            f"  above: {spacing.figure_gap_mm:g}mm, below: {figure_gap_after_mm:g}mm,",
             "  breakable: false, width: 100%,",
             "  layout(size => {",
             "    let w = if type(width) == ratio { width * size.width }",
@@ -559,7 +564,7 @@ def typst_preamble(
             # since a long table cannot be kept on one. Its header row repeats
             # on every page it runs onto.
             "#let ll-table-figure(body, caption: none) = block(",
-            f"  above: {spacing.figure_gap_mm:g}mm, below: {spacing.figure_gap_mm:g}mm,",
+            f"  above: {spacing.figure_gap_mm:g}mm, below: {figure_gap_after_mm:g}mm,",
             "  breakable: true, width: 100%, {",
             "    align(center, body)",
             "    if caption != none { block(above: 0.4em, caption) }",

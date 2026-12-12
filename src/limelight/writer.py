@@ -381,21 +381,24 @@ class StorySpacing:
 
     All in millimetres, like the page. Each gap is the whole distance between
     the two blocks it separates. ``block_gap_mm`` separates consecutive blocks
-    of prose; ``figure_gap_mm`` sits above and below a figure, whether a
-    figure view or a story image; ``heading_gap_before_mm`` and
-    ``heading_gap_after_mm`` sit either side of a heading.
+    of prose; ``figure_gap_mm`` sits above a figure, whether a figure view or
+    a story image, and ``figure_gap_after_mm`` below it (``figure_gap_mm``
+    again when unset); ``heading_gap_before_mm`` and ``heading_gap_after_mm``
+    sit either side of a heading.
     """
 
     block_gap_mm: float = DEFAULT_BLOCK_GAP_MM
     figure_gap_mm: float = DEFAULT_FIGURE_GAP_MM
     heading_gap_before_mm: float = DEFAULT_HEADING_GAP_BEFORE_MM
     heading_gap_after_mm: float = DEFAULT_HEADING_GAP_AFTER_MM
+    figure_gap_after_mm: float | None = None
 
     def render(self) -> str:
         return _record(
             [
                 ("blockGap", _dhall_float(self.block_gap_mm)),
                 ("figureGap", _dhall_float(self.figure_gap_mm)),
+                ("figureGapAfter", _optional_double(self.figure_gap_after_mm)),
                 ("headingGapBefore", _dhall_float(self.heading_gap_before_mm)),
                 ("headingGapAfter", _dhall_float(self.heading_gap_after_mm)),
             ]
