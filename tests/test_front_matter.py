@@ -1,0 +1,78 @@
+"""The cover, contents and table of figures, from the writer to the PDF and the viewer."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from limelight import Figure, FrontMatter, LimelightProject, PageGeometry, array, csv_dataset
+from limelight.app import LimelightRuntime
+from limelight.pdf_export import PrintedPage, _front_matter_typst, printed_page
+from limelight.reader import open_limelight
+
+EVERYTHING = FrontMatter(
+    cover_page=True, table_of_contents=True, table_of_figures=True, cover_label="Report", cover_date="June 2026"
+)
+STORY = "# One\n\n@figure(f-view)\n\n## Two\n\n@figure(f-view)\n\n@figure(g-view)\n"
+
+
+def _package(tmp_path: Path, front_matter: FrontMatter | None, **options) -> Path:
+    project = LimelightProject(title="Title", authors=["A. Author"], front_matter=front_matter, **options)
+    values = array([0.0, 1.0], dtype="double")
+    project.add_dataset(csv_dataset(id="d", arrays={"x": values, "y": values}))
+    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"], caption="Long", list_caption="Short"))
+    project.add_figure(Figure.line(id="g", title="G", data="d", x="x", y=["y"]))
+    project.add_figure_view(id="f-view", ref="f")
+    project.add_figure_view(id="g-view", ref="g")
+    project.set_story_markdown(STORY, base_dir=tmp_path)
+    return project.write(tmp_path / "r.llf")
+
+
+def test_a_report_without_front_matter_is_unchanged(tmp_path: Path) -> None:
+    with open_limelight(_package(tmp_path, None)) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+
+        assert not (runtime.show_cover_page or runtime.show_table_of_contents or runtime.show_table_of_figures)
+        assert _front_matter_typst(runtime, printed_page(runtime)) == ""
+
+
+def test_the_table_of_figures_lists_each_figure_once(tmp_path: Path) -> None:
+    with open_limelight(_package(tmp_path, EVERYTHING)) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+
+    assert [(entry.label, entry.number, entry.caption, entry.anchor) for entry in runtime.story_figure_entries] == [
+        ("Figure", 1, "Short", "f-view"),
+        ("Figure", 2, "G", "g-view"),
+    ]
+
+
+def test_a_cover_needs_no_subtitle(tmp_path: Path) -> None:
+    # An optional field left out of the manifest is absent from it, not null.
+    with open_limelight(_package(tmp_path, FrontMatter(cover_page=True))) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+
+        assert "A. Author" in _front_matter_typst(runtime, printed_page(runtime))
+
+
+def test_front_matter_takes_the_page_size_of_the_story(tmp_path: Path) -> None:
+    with open_limelight(_package(tmp_path, EVERYTHING)) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+
+    letter = _front_matter_typst(runtime, PrintedPage(215.9, 279.4, 15.0, 15.0))
+    continuous = _front_matter_typst(runtime, PrintedPage(150.0, None, 15.0, 15.0))
+
+    assert letter.count("#page(width: 215.9mm, height: 279.4mm") == 3
+    assert continuous.count("#page(width: 150mm, height: 297mm") == 3
+
+
+def test_the_pdf_opens_with_the_front_matter(tmp_path: Path) -> None:
+    pytest.importorskip("typst")
+    from limelight import cli
+    from limelight.pdf_export import default_pdf_path
+
+    package = _package(tmp_path, EVERYTHING, page=PageGeometry(width_mm=148.0, height_mm=210.0))
+
+    assert cli.main(["pdf", str(package)]) == 0
+    assert default_pdf_path(package).read_bytes().startswith(b"%PDF")

@@ -533,6 +533,16 @@ class StorySpacing:
         return self.figure_gap_mm if self.figure_gap_after_mm is None else self.figure_gap_after_mm
 
 
+@dataclass(frozen=True)
+class StoryFigureEntry:
+    """One line of the table of figures."""
+
+    label: str
+    number: int
+    caption: str
+    anchor: str
+
+
 def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
     spacing = optional_field(story, "spacing")
     if spacing is None:
@@ -557,6 +567,14 @@ def figure_spec_label(figure_spec: dict[str, Any]) -> str:
     """The word a figure spec is numbered under: tables have their own count."""
 
     return "Table" if figure_spec.get("tableViewSpecs") else "Figure"
+
+
+def figure_list_caption(figure_spec: dict[str, Any]) -> str:
+    """What the table of figures calls a figure."""
+
+    return (
+        optional_field(figure_spec, "listCaption") or optional_field(figure_spec, "caption") or figure_spec["title"]
+    )
 
 
 def figure_view_caption_markup(figure_spec: dict[str, Any], number: int | None, *, label_style: str = "") -> str:
@@ -779,6 +797,12 @@ class LimelightRuntime:
         self.page_geometry = self.declared_page_geometry
         self.story_spacing = _story_spacing_from_story(story)
         self.typography = typography_from_story(story)
+        front_matter = optional_field(manifest["project"], "frontMatter")
+        self.show_cover_page = front_matter is not None and front_matter["coverPage"]
+        self.show_table_of_contents = front_matter is not None and front_matter["tableOfContents"]
+        self.show_table_of_figures = front_matter is not None and front_matter["tableOfFigures"]
+        self.cover_label = None if front_matter is None else optional_field(front_matter, "coverLabel")
+        self.cover_date = None if front_matter is None else optional_field(front_matter, "coverDate")
         # The reader's own syntax styles, which win over the document's name by name.
         self.syntax_overrides: tuple[SyntaxStyle, ...] = _syntax_overrides()
         self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest, package)
@@ -821,6 +845,7 @@ class LimelightRuntime:
                     f"Story document {self.story_path!r} references image {reference.src!r}, "
                     "which is not a declared asset"
                 )
+        self.story_figure_entries = self._figure_entries(table_spec_ids)
         # Story images are read from the package and base64 encoded on demand,
         # from the markdown render worker, so the cache needs a lock like the
         # others here.
@@ -1296,6 +1321,36 @@ class LimelightRuntime:
         if src not in self.image_assets_by_path:
             return None
         return self._image_numbers.get(src)
+
+    def _figure_entries(self, table_spec_ids: set[str]) -> list[StoryFigureEntry]:
+        """The table of figures: each figure and table once, where a reader first meets it."""
+
+        image_references = {
+            reference.src: reference
+            for reference in reversed(story_image_references(self.story_markdown))
+            if reference.is_figure
+        }
+        entries: dict[tuple[str, str], StoryFigureEntry] = {}
+        for item in numbered_story_items(
+            self.story_markdown,
+            is_table=lambda view_id: (self.figure_views.get(view_id) or {}).get("ref") in table_spec_ids,
+        ):
+            if (item.kind, item.key) in entries:
+                continue
+            if item.kind == "figureView":
+                figure_spec = self.figure_specs[self.figure_views[item.key]["ref"]]
+                caption = figure_list_caption(figure_spec)
+                anchor = item.key
+                label = figure_spec_label(figure_spec)
+            else:
+                reference = image_references[item.key]
+                caption = reference.list_caption or reference.caption
+                anchor = self.image_assets_by_path[item.key]["id"]
+                label = "Figure"
+            entries[(item.kind, item.key)] = StoryFigureEntry(
+                label=label, number=item.number, caption=caption, anchor=anchor
+            )
+        return list(entries.values())
 
     def image_anchor(self, src: str) -> str | None:
         """The id a cross-reference link navigates to for a story image."""

@@ -406,6 +406,28 @@ class StorySpacing:
 
 
 @dataclass(frozen=True)
+class FrontMatter:
+    """Reader and PDF cover and contents pages, separate from the story."""
+
+    cover_page: bool = False
+    table_of_contents: bool = False
+    table_of_figures: bool = False
+    cover_label: str | None = None
+    cover_date: str | None = None
+
+    def render(self) -> str:
+        return _record(
+            [
+                ("coverPage", _dhall_bool(self.cover_page)),
+                ("tableOfContents", _dhall_bool(self.table_of_contents)),
+                ("tableOfFigures", _dhall_bool(self.table_of_figures)),
+                ("coverLabel", _optional_display_text(self.cover_label)),
+                ("coverDate", _optional_display_text(self.cover_date)),
+            ]
+        )
+
+
+@dataclass(frozen=True)
 class BundledFontFace:
     """One static file of a font the package carries: one weight, upright or italic."""
 
@@ -3305,6 +3327,7 @@ class LimelightProject:
         page: PageGeometry | None = None,
         spacing: StorySpacing | None = None,
         typography: Typography | None = None,
+        front_matter: FrontMatter | None = None,
     ) -> None:
         self.page = page if page is not None else PageGeometry()
         self.spacing = spacing if spacing is not None else StorySpacing()
@@ -3325,6 +3348,7 @@ class LimelightProject:
         self.created = created
         self.updated = updated
         self.document_version = document_version
+        self.front_matter = front_matter
         self._control_parameters: list[ControlParameter] = []
         self._metadata: list[MetadataEntry] = []
         self._datasets: list[Dataset] = []
@@ -3879,6 +3903,10 @@ class LimelightProject:
                 ("created", _optional_text(self.created)),
                 ("updated", _optional_text(self.updated)),
                 ("documentVersion", _optional_text(self.document_version)),
+                (
+                    "frontMatter",
+                    "None Limelight.FrontMatter" if self.front_matter is None else f"Some {self.front_matter.render()}",
+                ),
             ]
         )
         story = _record(

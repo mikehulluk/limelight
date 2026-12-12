@@ -4,6 +4,18 @@
 
 let Core = ./limelight-v1-00-core.dhall
 
+-- The pages before the story: a cover made from the project's title, subtitle
+-- and authors, a table of contents and a table of figures, each shown if asked
+-- for. `coverLabel` is a line above the title and `coverDate` one below the
+-- authors, both as written.
+let FrontMatter =
+      { coverPage : Bool
+      , tableOfContents : Bool
+      , tableOfFigures : Bool
+      , coverLabel : Optional Core.DisplayText
+      , coverDate : Optional Core.DisplayText
+      }
+
 let Project =
       { title : Core.DisplayText
       , subtitle : Optional Core.DisplayText
@@ -12,6 +24,7 @@ let Project =
       , created : Optional Text
       , updated : Optional Text
       , documentVersion : Optional Core.Version
+      , frontMatter : Optional FrontMatter
       }
 
 -- Metadata the author attaches to the package: whatever facts should travel
@@ -215,6 +228,7 @@ let Story =
       }
 
 in  { Project = Project
+    , FrontMatter = FrontMatter
     , MetadataType = MetadataType
     , Metadata = Metadata
     , StoryFormat = StoryFormat

@@ -104,6 +104,7 @@ in    { limelightVersion = "1.0"
         , created = Some "2026-08-05"
         , updated = None Text
         , documentVersion = Some "0.1"
+        , frontMatter = None Limelight.FrontMatter
         }
       , metadata =
         [ { name = "publishdate", type = Limelight.MetadataType.datetime, value = "2026-08-08T09:30:00+01:00" }

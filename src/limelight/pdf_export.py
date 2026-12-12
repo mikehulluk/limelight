@@ -27,6 +27,7 @@ from .app import (
     MM_PER_INCH,
     LimelightRuntime,
     figure_aspect,
+    figure_list_caption,
     figure_spec_label,
     figure_width_px,
     table_view_cell_styles,
@@ -37,6 +38,8 @@ from .app import (
     table_view_row_limit,
 )
 from .story_typst import (
+    NOTE_COLOUR,
+    RULE_COLOUR,
     StoryTypstRenderer,
     TypstImage,
     TypstPage,
@@ -46,6 +49,7 @@ from .story_typst import (
     typst_string,
     typst_text,
 )
+from .semantic import optional_field
 from .typography import MATHS_FONTS
 
 logger = logging.getLogger(__name__)
@@ -58,6 +62,16 @@ FALLBACK_PAGE_WIDTH_MM = DEFAULT_PAGE_WIDTH_MM
 # this much: room for the heading above it, its caption below, and the gaps between.
 FIGURE_PAGE_RESERVE_MM = 35.0
 FALLBACK_PAGE_HEIGHT_MM = DEFAULT_PAGE_HEIGHT_MM
+
+# The cover's colours, the story panel's too.
+COVER_BACKGROUND = "#f7f9fc"
+COVER_ACCENT_COLOUR = "#2367a5"
+COVER_TITLE_COLOUR = "#172b4d"
+COVER_TEXT_COLOUR = "#526174"
+COVER_DATE_COLOUR = "#6b7280"
+
+# Marks the metadata a table of figures is made from.
+FIGURE_INDEX_KIND = "limelight-figure"
 
 # Where the document keeps what it draws on, beside its source.
 FIGURES_DIR = "figures"
@@ -264,10 +278,15 @@ def build_story_typst(
         paged=page.height_mm is not None,
         syntax_style=runtime.syntax_style,
         code_tokens=runtime.code_tokens,
+        image_index_entry=(
+            (lambda caption, number, anchor: _figure_index_metadata("Figure", number, caption, anchor))
+            if runtime.show_table_of_figures
+            else None
+        ),
     )
 
     parts: list[str] = []
-    if _needs_document_title(blocks):
+    if _needs_document_title(blocks) and not runtime.show_cover_page:
         parts.append(f"= {typst_text(runtime.project_title)}")
 
     figure_number = 0
@@ -284,10 +303,15 @@ def build_story_typst(
         figure_number += 1
         if on_figure_progress is not None and not on_figure_progress(figure_number, figure_total):
             raise PdfExportError("Export cancelled")
-        parts.append(
-            _figure_typst(runtime, renderers, state, page, root, figure_problems)
-            + text_renderer.label(state.figure_view_id)
-        )
+        figure = _figure_typst(runtime, renderers, state, page, root, figure_problems)
+        # A figure shown again has no label, and is not listed again either.
+        label = text_renderer.label(state.figure_view_id)
+        figure_spec = runtime.figure_specs.get(state.figure_id)
+        if label and figure_spec is not None and runtime.show_table_of_figures:
+            label += _figure_index_metadata(
+                figure_spec_label(figure_spec), state.index, figure_list_caption(figure_spec), state.figure_view_id
+            )
+        parts.append(figure + label)
 
     preamble = typst_preamble(
         title=runtime.project_title,
@@ -302,7 +326,112 @@ def build_story_typst(
         typography=runtime.typography,
         fonts=runtime.fonts,
     )
-    return preamble + "\n\n" + "\n\n".join(part for part in parts if part) + "\n"
+    body = "\n\n".join(part for part in parts if part)
+    return preamble + "\n\n" + _front_matter_typst(runtime, page) + body + "\n"
+
+
+def _front_matter_typst(runtime: LimelightRuntime, page: PrintedPage) -> str:
+    """The cover, contents and table of figures, and the story's numbered footer.
+
+    Each is a ``#page`` of its own, so nothing it sets - the cover's colour,
+    its lack of margins - carries on into the story. They are the story's page
+    size and are not numbered: page 1 is the story's first.
+    """
+
+    if not (runtime.show_cover_page or runtime.show_table_of_contents or runtime.show_table_of_figures):
+        return ""
+
+    # A continuous story has no page height to take, so its front matter gets
+    # an ordinary page's.
+    height_mm = FALLBACK_PAGE_HEIGHT_MM if page.height_mm is None else page.height_mm
+    size = f"width: {page.width_mm:g}mm, height: {height_mm:g}mm"
+    parts: list[str] = []
+    if runtime.show_cover_page:
+        parts.append(_cover_page_typst(runtime, size))
+    if runtime.show_table_of_contents:
+        parts.append(
+            f"#page({size}, numbering: none)[\n"
+            f"{_front_matter_heading('Contents')}\n"
+            "#outline(title: none, depth: 3)\n"
+            "]"
+        )
+    if runtime.show_table_of_figures:
+        parts.append(
+            f"#page({size}, numbering: none)[\n"
+            f"{_front_matter_heading('Table of Figures')}\n"
+            "#context {\n"
+            "  for entry in query(metadata) {\n"
+            "    let value = entry.value\n"
+            f"    if type(value) == array and value.len() == 5 and value.at(0) == {typst_string(FIGURE_INDEX_KIND)} {{\n"
+            "      let location = entry.location()\n"
+            "      grid(columns: (1fr, auto), gutter: 4mm,\n"
+            "        link(label(value.at(1)), value.at(2) + \" \" + str(value.at(3)) + \". \" + value.at(4)),\n"
+            "        align(right, str(counter(page).at(location).first())),\n"
+            "      )\n"
+            "    }\n"
+            "  }\n"
+            "}\n"
+            "]"
+        )
+    footer_text = f'#text(size: 8pt, fill: rgb("{NOTE_COLOUR}"))'
+    parts.append(
+        '#set page(numbering: "1", footer: context [\n'
+        f'  #line(length: 100%, stroke: 0.5pt + rgb("{RULE_COLOUR}"))\n'
+        "  #v(1.5mm, weak: true)\n"
+        f"  #grid(columns: (1fr, auto), gutter: 4mm, [{footer_text}[{typst_text(runtime.project_title)}]], "
+        f"[{footer_text}[#counter(page).display()]])\n"
+        "])\n"
+        "#counter(page).update(1)"
+    )
+    return "\n".join(parts) + "\n\n"
+
+
+def _front_matter_heading(text: str) -> str:
+    # Text, not a heading, so that the contents do not list themselves.
+    return f'#text(size: 24pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(text)}]\n#v(8mm)'
+
+
+def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
+    """The cover. Its block is placed by shares of the page, so it fits one of any size."""
+
+    project = runtime.manifest["project"]
+    lines = []
+    if runtime.cover_label is not None:
+        lines.append(
+            f'#text(size: 10pt, weight: 700, tracking: 1.2pt, fill: rgb("{COVER_ACCENT_COLOUR}"))'
+            f"[{typst_text(runtime.cover_label)}]\n#v(10mm)"
+        )
+    lines.append(
+        f'#text(size: 31pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(runtime.project_title)}]'
+    )
+    subtitle = optional_field(project, "subtitle")
+    if subtitle is not None:
+        lines.append(f'#v(8mm)\n#text(size: 18pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{typst_text(subtitle)}]')
+    if project["authors"]:
+        authors = typst_text(", ".join(project["authors"]))
+        lines.append(f'#v(14mm)\n#text(size: 12pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{authors}]')
+    if runtime.cover_date is not None:
+        lines.append(
+            f'#v(4mm)\n#text(size: 10pt, fill: rgb("{COVER_DATE_COLOUR}"))[{typst_text(runtime.cover_date)}]'
+        )
+    body = "\n".join(lines)
+    return (
+        f'#page({size}, margin: 0mm, fill: rgb("{COVER_BACKGROUND}"), numbering: none)[\n'
+        f'#place(top + left, rect(width: 100%, height: 8mm, fill: rgb("{COVER_ACCENT_COLOUR}")))\n'
+        f"#place(top + left, dx: 11%, dy: 16.5%, block(width: 78%)[\n{body}\n])\n"
+        "]"
+    )
+
+
+def _figure_index_metadata(label: str, number: int | None, caption: str, anchor: str | None) -> str:
+    """What the table of figures finds a figure by, at the place the figure is."""
+
+    if number is None or anchor is None:
+        return ""
+    values = ", ".join(
+        (typst_string(FIGURE_INDEX_KIND), typst_string(anchor), typst_string(label), str(number), typst_string(caption))
+    )
+    return f"#metadata(({values}))"
 
 
 def _needs_document_title(blocks: Sequence[Any]) -> bool:
