@@ -7,6 +7,36 @@ versions may break things.
 
 ## [Unreleased]
 
+### Added
+
+- **A cover, contents and table of figures.** `LimelightProject(...,
+  front_matter=FrontMatter(cover_page=True, table_of_contents=True,
+  table_of_figures=True))` puts them before the story, in the viewer and the
+  PDF, where the story's pages then have a footer with the title and page
+  number. `cover_label` and `cover_date` add a line above the title and one
+  below the authors. See `doc/design/pdf-cover-header-footer.md`.
+- **Short captions for the table of figures**: `list_caption` on a figure,
+  captured or built, and `{list_caption="..."}` on a story image.
+- **SVG story images.** The viewer shows a PNG drawn from the SVG and the PDF
+  places it as vectors. An SVG holding script, or referring to anything
+  outside itself, is refused. Drawing one needs the `gui` extra.
+- **The space below a figure, set on its own**:
+  `StorySpacing(figure_gap_after_mm=...)`; unset, it is `figure_gap_mm`.
+- **`figure_view_builder(...).scatter(...)`** adds markers to one view of a
+  figure, such as an entry for its legend.
+
+### Changed
+
+- **A manifest written by hand needs three new fields**:
+  `frontMatter` in `project`, `listCaption` in each figure and
+  `figureGapAfter` in the story's `spacing`, each of which may be `None`.
+
+### Fixed
+
+- **Story images and links whose text holds brackets**, as
+  `![[Draft] Rig](rig.png)`, were not recognised, so the image was left
+  pointing at a file outside the package.
+
 ## [0.0.29] - 2026-12-06
 
 ### Added
