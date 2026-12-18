@@ -61,7 +61,7 @@ def _no_keychain_and_no_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(_fetching, "_mode", "auto")
     monkeypatch.setattr(_web, "sleep", lambda seconds: None)
     monkeypatch.setattr(signin, "_store", signin.TokenStore(keyring_backend=None))
-    # limelight's own settings (app-settings.json) in the test's folder too.
+    # limelight's own settings (the config folder's limelight-setting.json) in the test's folder too.
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     yield
 

@@ -414,7 +414,7 @@ class _SemanticValidator:
         index_kind = lightspeed.axis_kind(table.index)
         self._require_placeable(figure_id, axes_spec, artist, table, kind)
         if kind in ("line", "scatter", "stem"):
-            rows = table_rows(spec, table)
+            rows = table_rows(table)
             if rows > MAX_ARTIST_ROWS:
                 raise self._artist_error(
                     figure_id, axes_spec, artist,

@@ -355,10 +355,13 @@ def _hdf_dtype(path: Path, spec: HdfArraySpec) -> str:
             raise LimelightError(f"{path} has no dataset {spec.dataset}")
         if h5py.check_string_dtype(found.dtype) is not None:
             return "text"
-        kind = found.dtype.kind
+        stored = found.dtype
     if spec.categories is not None:
         return "category"
-    return {"f": "double", "i": "integer", "u": "natural", "b": "boolean"}.get(kind, "double")
+    dtypes = {"f": "double", "i": "integer", "u": "natural", "b": "boolean"}
+    if stored.kind not in dtypes:
+        raise LimelightError(f"{path}: {spec.dataset} holds {stored} values; give hdf_array its dtype")
+    return dtypes[stored.kind]
 
 
 def hdf_dataset(
@@ -732,14 +735,12 @@ def table_of(spec: ss.RecordingSpec, columns: Sequence[str], what: str = "") -> 
     return tables[0]
 
 
-def table_rows(spec: ss.RecordingSpec, table: ss.Table) -> int:
-    """How many rows a table has: its parts' `rowCount`s (a checked spec has
-    them), else counted by opening its files."""
-    counts = [part.known_count() for part in table.parts]
-    if all(count is not None for count in counts):
-        return sum(counts)
-    with spec.open() as recording:
-        return sum(part.row_count for part in recording.table(table.name).parts())
+def table_rows(table: ss.Table) -> int:
+    """How many rows a table has: the sum of its parts' `rowCount`s, which a
+    checked spec, and so every dataset of a package, has."""
+    if any(part.row_count is None for part in table.parts):
+        raise LimelightError(f"table {table.name!r} has a part with no rowCount: its spec was not checked")
+    return sum(part.row_count for part in table.parts)
 
 
 def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = False, limit: int | None = None,

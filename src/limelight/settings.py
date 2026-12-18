@@ -5,10 +5,9 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .reader import LimelightError
+
 SETTINGS_FILENAME = "limelight-setting.json"
-# What the app itself writes, kept apart from limelight-setting.json, which
-# the reader writes by hand and may keep in a working folder.
-APP_SETTINGS_FILENAME = "app-settings.json"
 
 
 def config_dir() -> Path:
@@ -24,29 +23,15 @@ def _settings_search_paths() -> list[Path]:
 
 
 def load_settings() -> dict[str, Any]:
+    """The first limelight-setting.json found, or {} when there is none; one
+    that is not a JSON object raises."""
     for path in _settings_search_paths():
         if path.is_file():
-            return json.loads(path.read_text(encoding="utf-8"))
+            try:
+                settings = json.loads(path.read_text(encoding="utf-8"))
+            except ValueError as error:
+                raise LimelightError(f"{path} is not JSON: {error}") from None
+            if not isinstance(settings, dict):
+                raise LimelightError(f"{path} holds {type(settings).__name__}, not an object of settings")
+            return settings
     return {}
-
-
-def _app_settings_path() -> Path:
-    return config_dir() / APP_SETTINGS_FILENAME
-
-
-def load_app_settings() -> dict[str, Any]:
-    path = _app_settings_path()
-    try:
-        loaded = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return loaded if isinstance(loaded, dict) else {}
-
-
-def save_app_settings(settings: dict[str, Any]) -> None:
-    path = _app_settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_suffix(".json.part")
-    partial.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
-    os.replace(partial, path)
-

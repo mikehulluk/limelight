@@ -4012,13 +4012,10 @@ class LimelightWindow(QMainWindow):
             source_item.setData(0, Qt.UserRole, ("table", dataset_id))
             tree.addTopLevelItem(source_item)
             for table in spec.tables:
-                try:
-                    rows: int | None = table_rows(spec, table)
-                except ss.Error:
-                    rows = None
+                rows = table_rows(table)
                 for column in table.columns:
                     array_item = QTreeWidgetItem(
-                        [column.label or column.name, column.dtype, column.unit or "", "" if rows is None else f"{rows:,}"]
+                        [column.label or column.name, column.dtype, column.unit or "", f"{rows:,}"]
                     )
                     array_item.setData(0, Qt.UserRole, ("array", dataset_id, column.name))
                     source_item.addChild(array_item)

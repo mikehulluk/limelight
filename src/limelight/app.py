@@ -313,8 +313,8 @@ def _format_cell(value: Any, format_spec: str | None = None) -> str:
     if format_spec:
         try:
             return format(value, format_spec)
-        except (ValueError, TypeError):
-            return str(value)
+        except (ValueError, TypeError) as error:
+            raise LimelightError(f"cannot write {value!r} with the format {format_spec!r}: {error}") from None
     return str(value)
 
 
@@ -986,7 +986,7 @@ class LimelightRuntime:
         unavailable: str | None = None
         try:
             data = read_table(spec, names, limit=limit)
-            total_rows = table_rows(spec, table)
+            total_rows = table_rows(table)
         except ss.NotDownloaded as error:
             data, total_rows, unavailable = None, 0, str(error)
         rows: list[list[Any]] = []
