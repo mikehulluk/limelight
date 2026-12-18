@@ -39,11 +39,15 @@ not recorded at all.
 Large series - millions of points, which neither matplotlib nor a CSV
 handles well - go through lightspeed instead: drawn as its zoomable min/max
 envelope in the preview, through the same code the app uses, and recorded as
-a `TimeSeriesArtist` over an HDF5 source. Three ways in, one result:
+a `TimeSeriesArtist` over a dataset (a seriessource recording). Three ways
+in, one result:
 
-    ax.series(source, "voltage")     # a `limelight.hdf_dataset(...)` the script declared
-    ax.plot(t, v)                    # LARGE_SERIES_POINTS or more: written to HDF5 for you
-    lightspeed.mpl.plot_series(ax, spec)   # an unmodified lightspeed script (the hook)
+    ax.series(dataset, "voltage")    # a dataset the script made or read
+    ax.plot(t, v)                    # LARGE_SERIES_POINTS or more: written with RecordingWriter for you
+    lightspeed.plot_series(ax, spec, "v")   # an unmodified lightspeed script (the hook)
+
+A line, scatter or stem holds at most `MAX_ARTIST_ROWS` (1,000,000) points;
+more raises - plot it as a large series.
 
 Arrays passed to `plot`/`scatter` become columns of a `CapturingDataset`
 shared by every panel of one figure, named from `name=` or auto-numbered,
@@ -60,7 +64,6 @@ import functools
 import itertools
 import math
 import sys
-import tempfile
 import warnings
 from pathlib import Path
 from typing import Any, Iterator, Sequence
@@ -77,28 +80,19 @@ from matplotlib.axes._base import _process_plot_format
 from matplotlib.colors import is_color_like, to_hex
 
 import lightspeed
-from lightspeed.mpl import plot_series as _plot_series
+import seriessource as ss
 
 from . import panel_render, refs
-from .cachedir import resolve_cache_dir
-from .dataset_package import column_of, package_of_source
-from .largeseries_bridge import hdf_source_spec_at, missing_styles_of
+from .datasets import MAX_ARTIST_ROWS, Dataset, Index, as_dataset, column_of, scratch_path
 from .semantic import _VALID_LINESTYLES, _VALID_MARKERS
 from .writer import (
-    STATUS_MARKERS,
     AxisDataType,
-    EpochOffset,
-    HdfArraySpec,
-    HdfDataset,
-    Index,
     LineArtist,
     Panel,
     ScatterArtist,
-    StatusCode,
     StemArtist,
     TextControlParameterMatch,
     TimeSeriesArtist,
-    hdf_dataset,
 )
 
 # A plot() of at least this many points is drawn as a large series - written
@@ -379,56 +373,26 @@ class _XWindow:
     style: dict[str, Any]
 
 
-def _source_from_spec(spec: Any, missing_styles: Any, chunk_size: int, uncaptured: "_Uncaptured") -> HdfDataset:
-    """An hdf source over the file a lightspeed `SourceSpec` reads, its x
-    turned back into a Limelight index. A uniform x is a regular float
-    index; an irregular one is its stored coordinates, placed in time when
-    the spec's x0/dx are a time unit from an instant. Any other placing of
-    an irregular x is not something an index can say: the interactive
-    figure then draws the stored coordinates, and `uncaptured` says so."""
+def _is_time(spec: ss.RecordingSpec, column: str) -> bool:
+    """Whether a column's table puts its rows at moments: a time axis."""
+    return lightspeed.axis_kind(spec.table_of(column).index) == "utc"
 
-    arrays = [
-        HdfArraySpec("y", spec.y_dataset, column=spec.y_column, status=spec.status_dataset, status_column=spec.status_column)
-    ]
-    if not spec.irregular_x:
-        index = Index.regular_float(spec.x0, spec.dx)
-    else:
-        arrays.append(HdfArraySpec("x", spec.x_dataset, column=spec.x_column))
-        unit = next(
-            (name for name, ns in refs._UNIT_NS.items() if math.isclose(spec.dx * refs.NS_PER_DAY, ns, rel_tol=1e-9)),
-            None,
+
+def _only_column(spec: ss.RecordingSpec) -> str:
+    """The column `plot_series(ax, spec)` draws when given none: the one that is not an index column."""
+    names = [column.name for table in spec.tables for column in table.columns if column.name != table.index.column]
+    if len(names) != 1:
+        raise ValueError(f"recording {spec.id!r} has {len(names)} columns: name the one to plot")
+    return names[0]
+
+
+def _too_many(call: str, count: int) -> None:
+    """A line, scatter or stem holds at most MAX_ARTIST_ROWS points, as the app reads them."""
+    if count > MAX_ARTIST_ROWS:
+        raise ValueError(
+            f"{call}: {count:,} points is more than a {call} can hold ({MAX_ARTIST_ROWS:,}); "
+            "plot it as a large series (plot(..., large=True), or ax.series(dataset, column))"
         )
-        if (spec.x0, spec.dx) == (0.0, 1.0):
-            index = Index.irregular_index_array("x")
-        elif unit is not None and spec.x0 >= 0:
-            index = Index.irregular_index_time(
-                "x", origin=EpochOffset.from_unix_ns(round(spec.x0 * refs.NS_PER_DAY)), unit=unit
-            )
-        else:
-            uncaptured.add(
-                f"x placed at {spec.x0} + coordinate * {spec.dx} (the interactive figure draws the stored x coordinates)"
-            )
-            index = Index.irregular_index_array("x")
-
-    status_codes: list[StatusCode] = []
-    if spec.status_map is not None:
-        styles = missing_styles or {}
-        meanings = {lightspeed.status.VALID: "valid", lightspeed.status.SKIP: "skip"}
-        # Absent codes in the order of their kinds: the order the app numbers them in.
-        for code, kind in sorted(zip(spec.status_map.codes, spec.status_map.kinds), key=lambda pair: (pair[1] >= 0, pair[1])):
-            style = styles.get(kind)
-            status_codes.append(
-                StatusCode(
-                    code=int(code),
-                    meaning=meanings.get(kind, "absent"),
-                    label=(style.label if style is not None and style.label else f"status {code}"),
-                    marker=style.marker if style is not None and style.marker in STATUS_MARKERS else None,
-                    color=style.color if style is not None else None,
-                )
-            )
-    return hdf_dataset(
-        id="series", hdf5_path=spec.hdf5_path, y_arrays=arrays, index=index, chunk_size=chunk_size, status_codes=status_codes
-    )
 
 
 def _recorded(mpl_name: str) -> Any:
@@ -525,16 +489,14 @@ class CapturingDataset:
 
     def __init__(self, *, build_dir: str | Path | None = None) -> None:
         self.columns: dict[str, Any] = {}
-        # Where the HDF5 files of large series held only in memory are
-        # written until the package is: `build_dir`, or a temporary
-        # directory made the first time one is needed (and left in place, so
-        # the files are still there whenever the package is written).
+        # Where the files of large series held only in memory are written
+        # until the package is: `build_dir`, or limelight's scratch folder.
         self._build_dir = Path(build_dir) if build_dir is not None else None
-        # Large series: hdf sources the script declared, by id, and ones
-        # written (or adopted from plot_series) here, by key - their ids are
+        # Large series: datasets the script made (or lightspeed's hook was
+        # given), by id, and ones written here, by key - their ids are
         # `<dataset_id>-<key>`, settled when a figure is added.
-        self._declared_sources: dict[str, HdfDataset] = {}
-        self._series_sources: dict[str, HdfDataset] = {}
+        self._declared: dict[str, Dataset] = {}
+        self._written: dict[str, Dataset] = {}
         self._series_counter = itertools.count()
         # The id a project actually registered this dataset under, written
         # back by the first `project.add_figure(fig)` that uses this dataset;
@@ -547,30 +509,31 @@ class CapturingDataset:
         # Dates captured as date numbers, by the identity of the array the
         # script passed; the original is kept so its id stays its own.
         self._as_date_numbers: dict[int, tuple[Any, Any, str]] = {}
-        # Dataset packages whose columns artists are bound to, by dataset id,
-        # with the columns used: none of their data is captured here.
-        self.packages: dict[str, Any] = {}
+        # Datasets read from a file (`read_dataset`) whose columns artists
+        # are bound to, by id, with the columns used: none of their data is
+        # captured here, and the project must have added them.
+        self.shared: dict[str, Dataset] = {}
         self.package_columns: dict[str, set[str]] = {}
         self._bound_artist_ids: set[str] = set()
 
     def package_column(self, values: Any) -> tuple[Any, str] | None:
-        """The dataset package and column `values` is, if a package handed it out."""
+        """The dataset and column `values` is, if a dataset read from a file handed it out."""
         if values is None:
             return None
         found = column_of(values)
-        if found is None:
+        if found is None or found[0].path is None:
             return None
         package, _ = found
-        known = self.packages.get(package.id)
+        known = self.shared.get(package.id)
         if known is not None and known is not package and known.data_sha256 != package.data_sha256:
             raise ValueError(
-                f"this figure plots from two different dataset packages both called {package.id!r} "
+                f"this figure plots from two different datasets both called {package.id!r} "
                 f"({known.path} and {package.path})"
             )
         return found
 
     def use_package_column(self, package: Any, column: str) -> None:
-        self.packages.setdefault(package.id, package)
+        self.shared.setdefault(package.id, package)
         self.package_columns.setdefault(package.id, set()).add(column)
 
     def bound_artist_id(self, package_id: str, column: str, suffix: str) -> str | None:
@@ -618,13 +581,13 @@ class CapturingDataset:
 
     def series_key(self, name: str | None) -> str:
         key = name or f"series{next(self._series_counter)}"
-        while key in self._series_sources:
+        while key in self._written:
             key = f"{key}_{next(self._series_counter)}"
         return key
 
     def build_path(self, key: str) -> Path:
         if self._build_dir is None:
-            self._build_dir = Path(tempfile.mkdtemp(prefix="limelight-capture-"))
+            return scratch_path(key, ".h5")
         self._build_dir.mkdir(parents=True, exist_ok=True)
         path = self._build_dir / f"{key}.h5"
         counter = itertools.count(1)
@@ -632,24 +595,25 @@ class CapturingDataset:
             path = self._build_dir / f"{key}-{next(counter)}.h5"
         return path
 
-    def add_series_source(self, key: str, source: HdfDataset) -> None:
-        self._series_sources[key] = source
+    def add_written(self, key: str, dataset: Dataset) -> None:
+        self._written[key] = dataset
 
-    def add_declared_source(self, source: HdfDataset) -> None:
-        existing = self._declared_sources.get(source.id)
-        if existing is not None and existing is not source:
-            raise ValueError(f"two different hdf sources are both called {source.id!r}")
-        self._declared_sources[source.id] = source
+    def add_declared(self, dataset: Dataset) -> None:
+        existing = self._declared.get(dataset.id)
+        if existing is not None and existing is not dataset and existing.data_sha256 != dataset.data_sha256:
+            raise ValueError(f"two different datasets are both called {dataset.id!r}")
+        self._declared.setdefault(dataset.id, dataset)
 
     def source_id(self, ref: tuple[str, str], dataset_id: str) -> str:
         kind, name = ref
-        return name if kind == "declared" else f"{dataset_id}-{name}"
+        return name if kind in ("declared", "shared") else f"{dataset_id}-{name}"
 
-    def hdf_sources(self, dataset_id: str) -> list[HdfDataset]:
-        """Every hdf source this dataset's figures plot, with its final id."""
-        for key, source in self._series_sources.items():
-            source.id = f"{dataset_id}-{key}"
-        return [*self._declared_sources.values(), *self._series_sources.values()]
+    def series_datasets(self, dataset_id: str) -> list[Dataset]:
+        """Every dataset this dataset's figures draw as a large series and the
+        project is to add with them: those the script made, and those
+        written here, with their final ids (`<dataset_id>-<key>`)."""
+        written = [Dataset(dataclasses.replace(dataset.spec, id=f"{dataset_id}-{key}")) for key, dataset in self._written.items()]
+        return [*self._declared.values(), *written]
 
     def index_for(self, length: int) -> np.ndarray:
         """The implicit x of `plot(y)` - 0, 1, 2, ... - one array per length,
@@ -693,26 +657,20 @@ class CapturingDataset:
 
     def _warn_if_package_data(self, values: Any, name: str | None) -> None:
         found = column_of(values)
-        if found is not None:
+        if found is not None and found[0].path is not None:
             package, column = found
-            if isinstance(package.dataset, HdfDataset):
-                _warn(
-                    f"column {column!r} of HDF5 dataset package {package.id!r} is copied into this figure: "
-                    "an HDF5 dataset is referred to only as a large series, ax.series(package.source, column)"
-                )
-                return
             _warn(
-                f"column {column!r} of dataset package {package.id!r} is copied into this figure: an artist "
-                "refers to a dataset package only when all its columns come from that one package (a line "
-                "may take its x from a second), and only from plot, scatter and stem"
+                f"column {column!r} of dataset {package.id!r} is copied into this figure: an artist refers "
+                "to a dataset only when all its columns come from one table of it, and only from plot, "
+                "scatter and stem"
             )
             return
         base = getattr(values, "base", None)
         found = column_of(base) if base is not None else None
-        if found is not None:
+        if found is not None and found[0].path is not None:
             package, column = found
             _warn(
-                f"column {name or '<auto>'!r} is a slice of column {column!r} of dataset package {package.id!r}, "
+                f"column {name or '<auto>'!r} is a slice of column {column!r} of dataset {package.id!r}, "
                 "so it is copied into this figure; to show part of a column, plot all of it and narrow the "
                 "view with set_xlim or fig.view().xlim(...)"
             )
@@ -730,19 +688,13 @@ class CapturingDataset:
                 return
 
 
-# A bound line's x_data while its x is a column this figure captured: which of
-# the figure's datasets that is, is known only when the figure is added.
-_CAPTURED_X = "\0captured-x"
-
-
 @dataclasses.dataclass
 class _Binding:
-    """An artist's columns in dataset packages (CapturingAxes._bind)."""
+    """An artist's columns in a dataset read from a file (CapturingAxes._bind)."""
 
     data: str
     y: str
     x: str | None
-    x_data: str | None
     extras: list[str | None]
     artist_id: str | None
 
@@ -841,11 +793,11 @@ class CapturingAxes:
     def _bind(
         self, kind: str, y: Any, x: Any, extras: Sequence[Any], *, name: str | None, x_name: str | None
     ) -> "_Binding | None":
-        """How an artist refers to dataset packages' columns, or None to capture its data as usual.
+        """How an artist refers to a dataset's columns, or None to capture its data as usual.
 
-        It refers to one package when all its columns (y, x, and a scatter's
-        colour and size) are that package's; a line may take its x from a
-        second. Anything else mixed is captured - copied - instead.
+        It refers to a dataset read from a file (`read_dataset`) when all its
+        columns (y, x, and a scatter's colour and size) are of one table of
+        that dataset. Anything else mixed is captured - copied - instead.
         """
         y_found = self.dataset.package_column(y)
         x_found = self.dataset.package_column(x)
@@ -854,75 +806,50 @@ class CapturingAxes:
             return None
         if name is not None or x_name is not None:
             raise ValueError(
-                f"{kind}: name=/x_name= name columns this figure captures; a dataset package's column "
+                f"{kind}: name=/x_name= name columns this figure captures; a dataset's column "
                 "already has its name"
             )
         if y_found is None:
             return None
         package, y_column = y_found
-        if isinstance(package.dataset, HdfDataset):
-            # An HDF5 dataset is referred to only as a large series. A scatter
-            # or stem of its columns copies them (with a warning); a line,
-            # which would copy a whole large series into a CSV, is refused.
-            if kind == "line":
-                raise ValueError(
-                    f"{kind}: dataset {package.id!r} is HDF5, drawn as a large series: "
-                    f"ax.series(package.source, {y_column!r})"
-                )
+        if x is not None and x_found is None:
+            return None  # an x the script made: the artist's columns are captured
+        found = [y_found, *([x_found] if x_found is not None else []), *(f for f in extra_found if f is not None)]
+        if any(value is not None and f is None for value, f in zip(extras, extra_found)):
             return None
-        if any(
-            value is not None and (found is None or found[0] is not package)
-            for value, found in zip(extras, extra_found)
-        ):
+        if any(f[0] is not package for f in found):
             return None
-        x_data = None
-        x_column = None
-        if x_found is not None:
-            x_package, x_column = x_found
-            if x_package is not package:
-                if kind != "line":
-                    return None
-                x_data = x_package.id
-        elif x is not None:
-            if kind != "line" or isinstance(x, _PreviewIndex):
-                return None
-            # An x the script made - such as a package's dates as months,
-            # dates.astype("datetime64[M]") - is captured, and only it: the
-            # line still draws its y from the package.
-            x_column = self._register_x(x, name=None)
-            x_data = _CAPTURED_X
-        self.dataset.use_package_column(package, y_column)
-        if x_found is not None:
-            self.dataset.use_package_column(x_found[0], x_found[1])
-        extra_columns = [found[1] if found is not None else None for found in extra_found]
-        for column in extra_columns:
-            if column is not None:
-                self.dataset.use_package_column(package, column)
-        if x_found is not None and x_found[0].dtype(x_found[1]) in ("date", "datetime"):
-            # A package's date column reads as day ordinals: a calendar-day axis.
-            self._note_x_dates("day" if x_found[0].dtype(x_found[1]) == "date" else "instant")
+        table = package.spec.table_of(y_column)
+        if any(package.spec.table_of(f[1]).name != table.name for f in found):
+            return None
+        rows = sum(part.known_count() or 0 for part in table.parts)
+        _too_many(kind, rows)
+        for _, column in found:
+            self.dataset.use_package_column(package, column)
+        x_column = x_found[1] if x_found is not None else None
+        if x_found is not None and package.dtype(x_column) in ("date", "datetime"):
+            # A dataset's date column reads as day ordinals: a calendar-day axis.
+            self._note_x_dates("day" if package.dtype(x_column) == "date" else "instant")
         suffix = {"line": "line", "scatter": "points", "stem": "stem"}[kind]
         return _Binding(
             data=package.id,
             y=y_column,
             x=x_column,
-            x_data=x_data,
-            extras=extra_columns,
+            extras=[f[1] if f is not None else None for f in extra_found],
             artist_id=self.dataset.bound_artist_id(package.id, y_column, suffix),
         )
 
     def _package_x(self, y: Any) -> Any:
-        """The x a package's column is drawn against when the script gives
-        none: its dataset's coordinate column, or (a regular index, which a
-        package hands out no column for) 0, 1, 2, ... for the preview only."""
+        """The x a dataset's column is drawn against when the script gives
+        none: its table's index column (an irregularArray), or (any other
+        index, which hands out no x column) 0, 1, 2, ... for the preview only."""
         found = self.dataset.package_column(y)
         if found is None:
             return None
-        package, _ = found
-        manifest = getattr(package.dataset.index, "manifest", None)
-        coordinate = manifest.get("irregularArrayCoordArray") if isinstance(manifest, dict) else None
-        if isinstance(coordinate, str) and coordinate in package:
-            return package[coordinate]
+        package, column = found
+        index = package.spec.table_of(column).index
+        if isinstance(index, ss.IrregularArray) and index.column in package:
+            return package[index.column]
         return _PreviewIndex(np.arange(len(y), dtype=float))
 
     def _note_categories(self, x: Any, y: Any) -> None:
@@ -1035,8 +962,8 @@ class CapturingAxes:
         fill_baseline: float,
         large: bool | None = None,
     ) -> Any:
-        # A dataset package's column is drawn from the package's own data,
-        # never written out again as a large series.
+        # A dataset's column is drawn from the dataset's own data, never
+        # written out again as a large series.
         from_package = self.dataset.package_column(y) is not None
         # Days and months are drawn on a calendar axis, which a large series' time index is not.
         calendar_dates = x is not None and _date_kind(x) in ("day", "month")
@@ -1052,6 +979,7 @@ class CapturingAxes:
         if x is None:
             x = self.dataset.index_for(len(y))
         x = _as_sized(x)
+        _too_many("line", len(y))
         if np.ndim(x) != 1 or _date_numbers(y) is not None:
             uncaptured.add("a 2-D x" if np.ndim(x) != 1 else "dates on the y-axis")
             uncaptured.report()
@@ -1128,7 +1056,6 @@ class CapturingAxes:
             array=y_col,
             x=x_col,
             data=binding.data if binding is not None else None,
-            x_data=binding.x_data if binding is not None else None,
             id=binding.artist_id if binding is not None else None,
             label=None if label is None else str(label),
             color=captured_color,
@@ -1152,7 +1079,7 @@ class CapturingAxes:
     @_visible_when
     def series(
         self,
-        source: HdfDataset,
+        dataset: Any,
         column: str,
         *,
         label: str | None = None,
@@ -1162,36 +1089,39 @@ class CapturingAxes:
         target_buckets: int | None = None,
         missing_marker: str | None = None,
     ) -> Any:
-        """Plots `column` of an hdf source (`limelight.hdf_dataset(...)`) as a
-        large series: lightspeed's zoomable min/max envelope, drawn in the
-        preview through the same code the app uses, and recorded as a
-        `TimeSeriesArtist`. Adding the figure adds the source to the
-        project. Returns the preview's `lightspeed.mpl.ZoomSync` (None for a
-        remote source with no local copy, which the preview cannot draw)."""
+        """Plots `column` of a dataset (a `Dataset` the script made or read,
+        a seriessource `RecordingSpec`, or an `.ssrec` path) as a large
+        series: lightspeed's zoomable min/max envelope, drawn in the preview
+        through the same code the app uses, and recorded as a
+        `TimeSeriesArtist`. Adding the figure adds a dataset the script made
+        to the project; one read from a file (`read_dataset`) the project
+        must have added. Returns the preview's `lightspeed.SeriesPlot`."""
 
-        names = [array.name for array in source.y_arrays]
-        if column not in names:
-            raise ValueError(f"hdf source {source.id!r} has no array {column!r}; it has {', '.join(names)}")
+        dataset = as_dataset(dataset)
+        if column not in dataset.columns:
+            raise ValueError(f"dataset {dataset.id!r} has no column {column!r}; it has {', '.join(dataset.columns)}")
         style = dict(label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha, target_buckets=target_buckets)
-        zoom = self._draw_series(source, column, missing_marker=missing_marker, **style)
+        zoom = self._draw_series(dataset.spec, column, missing_marker=missing_marker, **style)
         if self._added_as is not None:
             _warn(f"series: figure {self._added_as!r} was already added to a project, so this draws in the preview only")
             return zoom
-        package = package_of_source(source)
-        if package is not None:
-            # A dataset package's source: referred to, as its columns are.
-            known = self.dataset.packages.get(package.id)
-            if known is not None and known is not package and known.data_sha256 != package.data_sha256:
-                raise ValueError(f"this figure plots from two different dataset packages both called {package.id!r}")
-            self.dataset.use_package_column(package, column)
+        if dataset.path is not None:
+            # Read from a file: referred to, as its columns are.
+            known = self.dataset.shared.get(dataset.id)
+            if known is not None and known is not dataset and known.data_sha256 != dataset.data_sha256:
+                raise ValueError(f"this figure plots from two different datasets both called {dataset.id!r}")
+            self.dataset.use_package_column(dataset, column)
+            ref = ("shared", dataset.id)
         else:
-            self.dataset.add_declared_source(source)
-        self._record_series(("declared", source.id), column, missing_marker=missing_marker, time=source.index.absolute_time, **style)
+            self.dataset.add_declared(dataset)
+            ref = ("declared", dataset.id)
+        self._record_series(ref, column, missing_marker=missing_marker, time=_is_time(dataset.spec, column), **style)
         return zoom
 
     def __lightspeed_plot_series__(
         self,
         spec: Any,
+        column: str | None = None,
         *,
         label: str | None = None,
         color: str | None = None,
@@ -1199,55 +1129,42 @@ class CapturingAxes:
         fill_alpha: float | None = None,
         target_buckets: int | None = None,
         missing_marker: str = "cross",
-        missing_styles: Any = None,
-        chunk_size: int = lightspeed.DEFAULT_CHUNK_SIZE,
         **preview_only: Any,
     ) -> Any:
-        """`lightspeed.mpl.plot_series(ax, spec, ...)` on this panel: drawn
-        in the preview as plot_series draws it, and recorded as a large
-        series over the same file. The spec's x is turned back into a
-        Limelight index; when that cannot be done exactly, an
-        `MplCaptureWarning` says what the interactive figure shows instead."""
+        """`lightspeed.plot_series(ax, spec, column, ...)` on this panel:
+        drawn in the preview as plot_series draws it, and recorded as a large
+        series of the recording it was given, which becomes one of the
+        figure's datasets (checked, if it was not)."""
 
-        if preview_only.get("cache_dir") is None:
-            # Limelight's cache directory, which the app reads, so the cache
-            # built for the preview is the one the package opens with.
-            preview_only["cache_dir"] = resolve_cache_dir()
-        zoom = _plot_series(
-            self.mpl_axes, spec, label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha,
-            target_buckets=target_buckets, missing_marker=missing_marker, missing_styles=missing_styles,
-            chunk_size=chunk_size, **preview_only,
+        zoom = lightspeed.plot_series(
+            self.mpl_axes, spec, column, label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha,
+            target_buckets=target_buckets, missing_marker=missing_marker, **preview_only,
         )
         if self._added_as is not None:
             _warn(f"plot_series: figure {self._added_as!r} was already added to a project, so this draws in the preview only")
             return zoom
-        uncaptured = _Uncaptured("plot_series")
-        source = _source_from_spec(spec, missing_styles, chunk_size, uncaptured)
-        key = self.dataset.series_key(None)
-        self.dataset.add_series_source(key, source)
+        if column is None:
+            column = _only_column(spec)
+        dataset = as_dataset(spec)
+        self.dataset.add_declared(dataset)
         self._record_series(
-            ("written", key), "y", label=label, color=_capturable_color(color) if color is not None else None,
+            ("declared", dataset.id), column, label=label, color=_capturable_color(color) if color is not None else None,
             fill_color=_capturable_color(fill_color) if fill_color is not None else None, fill_alpha=fill_alpha,
-            target_buckets=target_buckets, missing_marker=missing_marker, time=source.index.absolute_time,
+            target_buckets=target_buckets, missing_marker=missing_marker, time=_is_time(spec, column),
         )
-        uncaptured.report()
         return zoom
 
-    def _draw_series(self, source: HdfDataset, column: str, *, missing_marker: str | None, **style: Any) -> Any:
-        if source.hdf5_source_path is None:
+    def _draw_series(self, spec: ss.RecordingSpec, column: str, *, missing_marker: str | None, **style: Any) -> Any:
+        if _is_time(spec, column):
+            self.mpl_axes.xaxis_date()
+        try:
+            return lightspeed.plot_series(self.mpl_axes, spec, column, missing_marker=missing_marker or "cross", **style)
+        except ss.NotDownloaded as error:
             _warn(
-                f"series: hdf source {source.id!r} is a remote file with no local copy, so the preview leaves it "
-                "out; the interactive figure draws it once the file is downloaded"
+                f"series: dataset {spec.id!r} reads a url file not downloaded, so the preview leaves it out; the "
+                f"interactive figure draws it once the file is downloaded ({error})"
             )
             return None
-        manifest = source.manifest_source()
-        spec = hdf_source_spec_at(manifest, source.hdf5_source_path, column)
-        if source.index.absolute_time:
-            self.mpl_axes.xaxis_date()
-        return _plot_series(
-            self.mpl_axes, spec, missing_marker=missing_marker or "cross", missing_styles=missing_styles_of(manifest),
-            cache_dir=resolve_cache_dir(), chunk_size=source.chunk_size, **style,
-        )
 
     def _record_series(
         self,
@@ -1279,8 +1196,12 @@ class CapturingAxes:
     def _plot_large(
         self, x: Any, y: Any, fmt: str | None, kwargs: dict[str, Any], *, name: str | None, explicit: bool, fill: bool
     ) -> Any:
-        """A `plot()` line drawn as a large series instead; None (with a
-        warning) for one that cannot be, which is then drawn as a line."""
+        """A `plot()` line drawn as a large series instead, written with
+        `RecordingWriter` (15.3): dates as a `datetime` column, or
+        `regularTime` with an exact "N ns" step; numbers as `regularFloat`
+        only when every step is exactly equal, else `irregularArray` over
+        the x column. None (with a warning) for one that cannot be, which
+        is then drawn as a line."""
 
         try:
             y_values = np.asarray(y, dtype=float)
@@ -1315,43 +1236,37 @@ class CapturingAxes:
             kwargs.pop(key, None)
         uncaptured.keywords(kwargs)
 
-        if dates is not None and len(dates) and dates[0] < 0:
-            _warn("plot: dates before 1970 cannot be a large series' time index, so they are drawn as a plain line")
-            return None
         key = self.dataset.series_key(name)
         path = self.dataset.build_path(key)
         steps = np.diff(x_values) if x_values is not None and len(x_values) > 1 else None
-        if dates is not None:
-            uniform = steps is not None and steps[0] > 0 and bool(np.all(steps == steps[0]))
-        else:
-            uniform = x_values is None or (
-                steps is not None and steps[0] > 0 and np.allclose(steps, steps[0], rtol=1e-9, atol=0.0)
-            )
-        x0 = 0.0 if x_values is None else float(x_values[0])
-        dx = 1.0 if steps is None else float(steps[0])
+        # A regular index only where every step is exactly equal (15.3).
+        uniform = x_values is None or (steps is not None and steps[0] > 0 and bool(np.all(steps == steps[0])))
+        columns = [ss.Column("y", "double")]
+        arrays: dict[str, Any] = {"y": y_values}
         if dates is not None and uniform:
-            lightspeed.write_series(path, y_values)
-            arrays = [HdfArraySpec("y", "/y")]
-            index = Index.regular_time(
-                step_nom=int(steps[0]), step_denom=1, step_unit="ns", epoch_offset=EpochOffset.from_unix_ns(int(dates[0]))
-            )
+            index: Any = Index.regular_time(f"{int(steps[0])} ns", start=np.datetime64(int(dates[0]), "ns"))
         elif dates is not None:
-            # Microseconds from the first sample: exact in a float for centuries.
-            lightspeed.write_series(path, y_values, (dates - dates[0]) / 1_000.0)
-            arrays = [HdfArraySpec("y", "/y"), HdfArraySpec("x", "/x")]
-            index = Index.irregular_index_time("x", origin=EpochOffset.from_unix_ns(int(dates[0])), unit="us")
+            columns.insert(0, ss.Column("x", "datetime"))
+            arrays["x"] = dates.astype("datetime64[ns]")
+            index = ss.IrregularTime("x")
         elif uniform:
-            lightspeed.write_series(path, y_values)
-            arrays = [HdfArraySpec("y", "/y")]
-            index = Index.regular_float(x0, dx)
+            index = Index.regular_float(0 if x_values is None else float(x_values[0]),
+                                        1 if steps is None else float(steps[0]))
         else:
-            lightspeed.write_series(path, y_values, x_values)
-            arrays = [HdfArraySpec("y", "/y"), HdfArraySpec("x", "/x")]
-            index = Index.irregular_index_array("x")
-        source = hdf_dataset(id=key, hdf5_path=path, y_arrays=arrays, index=index)
+            columns.insert(0, ss.Column("x", "double"))
+            arrays["x"] = x_values
+            index = ss.IrregularArray("x")
+        try:
+            with ss.RecordingWriter(path, id=key) as out:
+                out.table(key, time=index, columns=columns)
+                out.write(key, arrays)
+        except (ss.Error, ValueError) as error:
+            _warn(f"plot: these points cannot be a large series ({error}), so they are drawn as a plain line")
+            return None
+        source = Dataset(out.spec)
 
-        zoom = self._draw_series(source, "y", missing_marker=None, label=label, color=color)
-        self.dataset.add_series_source(key, source)
+        zoom = self._draw_series(source.spec, "y", missing_marker=None, label=label, color=color)
+        self.dataset.add_written(key, source)
         self._record_series(
             ("written", key), "y", label=label, color=_capturable_color(color) if color is not None else None,
             fill_color=None, fill_alpha=None, target_buckets=None, missing_marker=None, time=dates is not None,
@@ -1400,6 +1315,7 @@ class CapturingAxes:
             x, y = _as_sized(args[0]), _as_sized(args[1])
             if len(args) == 3:
                 linefmt = args[2]
+        _too_many("stem", len(y))
         line_style, _, line_color = _process_plot_format(linefmt) if linefmt else (None, None, None)
         if line_style not in (None, "-"):
             uncaptured.add(f"linefmt={linefmt!r} (a package's stems are solid)")
@@ -1577,6 +1493,7 @@ class CapturingAxes:
         kwargs.pop("data", None)
         uncaptured = _Uncaptured("scatter")
         x, y = _as_sized(x), _as_sized(y)
+        _too_many("scatter", len(y))
         for alias in ("lw", "linewidth"):
             if alias in kwargs and linewidths is None:
                 linewidths = kwargs.pop(alias)
@@ -1925,10 +1842,8 @@ class CapturingAxes:
             )
 
         def bound(artist: Any) -> Any:
-            if getattr(artist, "x_data", None) == _CAPTURED_X:
-                return dataclasses.replace(artist, x_data=self.dataset.dataset_of(artist.x, data))
             if artist.data is not None:
-                return artist  # a dataset package's column
+                return artist  # a dataset's column
             artist_data = self.dataset.dataset_of(artist.array, data)
             return artist if artist_data == data else dataclasses.replace(artist, data=artist_data)
 
