@@ -3,6 +3,13 @@
 Status: **Part A built (unreleased, after 0.0.22); Parts B–C proposed, for review.**
 2026-11-07. Issue ID prefix: **SES** (e.g. SES-C3).
 
+> **seriessource (2026-12-18).** Status codes (SES-C3) become a
+> `RecordingSpec`'s `statusCodes` and `status` arrays, with the same meanings,
+> markers, colours and 30-absent limit (section 7.6 there); HDF5 bindings
+> become `hdf5` arrays. The design is in lightspeed's `doc/seriessource.md`;
+> section 15 lists every limelight change and every example's. Being built on
+> lightspeed's `seriessource-design` branch; limelight changes at its step 6.
+
 This note is written for review by the exporter's authors. It records what Limelight
 does today with the SES whole-recording HDF5, what was found when the example
 files were run through the exporter, and what is proposed on each side.

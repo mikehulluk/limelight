@@ -6,6 +6,14 @@ referring to one dataset package, rather than by each carrying a copy that
 `add_figure_package` matches up afterwards. Where the implementation differs
 from the design below, "As built" at the end says so.
 
+> **seriessource (2026-12-18).** A dataset package will hold one
+> `RecordingSpec` and its files. Its `contentSha256` and `dataSha256` become
+> the spec's, which leave out the dataset id; CSV datasets may be
+> `.lldsf.local` too; v1 packages are refused, not migrated. The design is in
+> lightspeed's `doc/seriessource.md`; section 15 lists every limelight change
+> and every example's. Being built on lightspeed's `seriessource-design`
+> branch; limelight changes at its step 6.
+
 ## The problem
 
 A figure package (`incremental-building.md`) carries the data its figure
