@@ -1,12 +1,26 @@
 -- Limelight v1 asset types.
 --
 -- Assets are bundled files a story document references directly, as opposed
--- to Sources, which carry data a FigureSpec plots. In version 1 the only
--- asset kind is an image.
+-- to datasets, which carry data a FigureSpec plots (each a seriessource
+-- recording, an .ssrec file the Manifest names). In version 1 the only asset
+-- kind is an image.
 
 let Core = ./limelight-v1-00-core.dhall
 
-let Datasets = ./limelight-v1-03-datasets.dhall
+-- First eight lowercase hexadecimal characters of the packaged file's SHA-256
+-- digest. This is a compact cache invalidation hint, not a security boundary.
+let SourceFileFingerprint =
+      { path : Text
+      , sha256Prefix8 : Text
+      }
+
+-- Where an asset came from. Every field is optional since provenance is often
+-- not known.
+let SourceProvenance =
+      { origin : Optional Text
+      , releaseDate : Optional Text
+      , url : Optional Text
+      }
 
 -- The packaged encoding, not the encoding the author supplied. A build may
 -- accept any image format it can read - including SVG - but it rasterises
@@ -58,9 +72,9 @@ let ImageAsset =
       -- this per reference with `{width=80mm}` or `{width="60%"}`; absent from
       -- both, an image draws at its natural size, capped to the column.
       , displayWidth : Optional ImageWidth
-      , fileFingerprints : List Datasets.SourceFileFingerprint
+      , fileFingerprints : List SourceFileFingerprint
       , derivedFrom : Optional ImageDerivation
-      , provenance : Optional Datasets.SourceProvenance
+      , provenance : Optional SourceProvenance
       , signatures : List Core.DocumentSignature
       }
 
@@ -73,7 +87,9 @@ let ImageAsset =
 -- particular (see SyntaxStyle).
 let CodeTokens = { id : Core.Id, path : Text }
 
-in  { ImageFormat = ImageFormat
+in  { SourceFileFingerprint = SourceFileFingerprint
+    , SourceProvenance = SourceProvenance
+    , ImageFormat = ImageFormat
     , ImageWidthUnit = ImageWidthUnit
     , ImageWidth = ImageWidth
     , ImageDerivation = ImageDerivation

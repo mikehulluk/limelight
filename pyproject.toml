@@ -42,21 +42,18 @@ dependencies = [
     # one and to instance a weight from a system font that is variable.
     "filelock>=3.12",
     "fonttools>=4.40",
-    # Signing in to fetch remote data: tokens go to the OS keychain (no file
-    # fallback), and the Public Suffix List says what a host's registrable
-    # domain is, offline.
-    "keyring>=24.0",
-    # Large series: the min/max level-of-detail cache and the zoomable plot,
-    # split out of limelight (it was limelight.largeseries); [mpl] is its
-    # matplotlib drawing. Still 0.0.x, so held below 0.1, where its API may
-    # change.
-    "lightspeed-series[mpl]>=0.0.3,<0.1",
+    # Large series: the min/max level-of-detail cache and the zoomable plot;
+    # [mpl] is its matplotlib drawing. 0.1 plots seriessource specs.
+    "lightspeed-series[mpl]>=0.1,<0.2",
     "matplotlib>=3.8",
     "mdit-py-plugins>=0.6",
     "numpy>=1.26",
     "packaging>=23.0",
     "pillow>=10.0",
-    "publicsuffixlist>=1.0",
+    # Datasets: each a seriessource RecordingSpec (an .ssrec beside its
+    # files), read, written, checked and downloaded by seriessource; signing
+    # in to download is its [signin] extra.
+    "seriessource[hdf5,signin]>=0.0.1",
 ]
 
 [project.optional-dependencies]
@@ -71,6 +68,12 @@ dev = [
     "scons>=4.11.1",
 ]
 packaging = ["pyinstaller>=6.10"]
+
+# Not on PyPI yet: lightspeed-series 0.1 and seriessource come from the
+# lightspeed checkout beside this one.
+[tool.uv.sources]
+lightspeed-series = { path = "../lightspeed/python", editable = true }
+seriessource = { path = "../lightspeed/seriessource", editable = true }
 
 [project.urls]
 Homepage = "https://github.com/mikehulluk/limelight"

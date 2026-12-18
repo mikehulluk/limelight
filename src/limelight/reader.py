@@ -28,20 +28,21 @@ def dhall_tool_path(name: str) -> str:
 
 # The file extensions a package carries. A bare suffix is an archive, always
 # fully bundled: `.limelight`, or `.ll` to type less. `.llf` is the folder
-# form; `.llf.local` is a folder that may name data files on this computer
-# rather than hold them (local_files). The reader itself tells a folder from
-# a zip by content, never by the name; the name matters for what may be
-# written where, and for whether local files may be read.
+# form, which may name data files outside it (a build's working folder);
+# `LL bundle` makes it self-contained. The reader itself tells a folder from
+# a zip by content, never by the name: a zip is extracted whole, and its
+# datasets may name only files inside it.
 ZIP_SUFFIXES: tuple[str, ...] = (".limelight", ".ll")
 FOLDER_SUFFIXES: tuple[str, ...] = (".llf",)
-LOCAL_FOLDER_SUFFIX = ".llf.local"
 # Every name a package may have, for file dialogs.
-PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES, LOCAL_FOLDER_SUFFIX)
+PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES)
+
+# What a package made by an older Limelight is told.
+REBUILD = "it was made by an older Limelight (its datasets are not seriessource recordings); rebuild it with this one"
+
 
 def package_stem(path: Path) -> str:
-    """A package's name without its suffix: `report` for report.llf.local as for report.llf."""
-    if path.name.endswith(LOCAL_FOLDER_SUFFIX):
-        return path.name[: -len(LOCAL_FOLDER_SUFFIX)]
+    """A package's name without its suffix."""
     return path.stem
 
 
@@ -67,6 +68,7 @@ class LimelightPackage:
         self.opened_path = Path(os.path.abspath(opened_path if opened_path is not None else path))
         self.is_archive = is_archive
         self._temporary_directory = temporary_directory
+        self._datasets: dict[str, Any] | None = None
 
     @classmethod
     def open(cls, path: str | Path) -> "LimelightPackage":
@@ -171,6 +173,38 @@ class LimelightPackage:
     def _manifest_json_via_tool(self, tool: str, manifest_path: Path) -> dict[str, Any]:
         output = _run_dhall_tool([tool, "--file", str(manifest_path)], cwd=self.root)
         return json.loads(output)
+
+    @property
+    def confine(self) -> bool | str:
+        """How its datasets are loaded (seriessource's `confine`): a zip's
+        name only files inside it; a folder's may name checked files
+        anywhere (a build's working folder)."""
+        return True if self.is_archive else "checked"
+
+    def datasets(self, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Its datasets, seriessource `RecordingSpec`s by id, loaded (once)
+        from the `.ssrec`s the manifest names: confined (`confine`), every
+        array checked. A spec that cannot be made, or two with one id, make
+        the package invalid (`LimelightError`)."""
+        if self._datasets is None:
+            from .datasets import load_spec
+
+            manifest = manifest if manifest is not None else self.manifest_json()
+            _require_current(manifest, self.path)
+            found: dict[str, Any] = {}
+            for relative in manifest["datasets"]:
+                spec = load_spec(self.package_path(relative), confine=self.confine, what=f"dataset {relative}")
+                if spec.id in found:
+                    raise LimelightError(f"two datasets are called {spec.id!r}: {relative} and another")
+                found[spec.id] = spec
+            self._datasets = found
+        return self._datasets
+
+
+def _require_current(manifest: dict[str, Any], path: Path) -> None:
+    """Refuses a manifest of the old language, whose datasets were `sources`."""
+    if "sources" in manifest or not isinstance(manifest.get("datasets"), list):
+        raise LimelightError(f"{path}: {REBUILD}")
 
 
 def _require_manifest(root: Path) -> None:

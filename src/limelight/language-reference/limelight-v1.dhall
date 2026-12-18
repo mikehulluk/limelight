@@ -7,10 +7,6 @@ let Core       = ./limelight-v1-00-core.dhall
 
 let Document   = ./limelight-v1-01-document.dhall
 
-let CoreData   = ./limelight-v1-02-coredata.dhall
-
-let Datasets   = ./limelight-v1-03-datasets.dhall
-
 let Transforms = ./limelight-v1-04-transform.dhall
 
 let Figure     = ./limelight-v1-05-figure.dhall
@@ -25,18 +21,24 @@ let Assets     = ./limelight-v1-06-assets.dhall
 -- 2. Check ID spelling and uniqueness.
 -- 3. Check package paths.
 -- 4. Resolve references.
--- 5. Validate schemas and table arrays.
--- 6. Validate figure spec bindings.
+-- 5. Load every dataset: each a seriessource recording (an .ssrec file),
+--    whose `id` is the name a figure refers to it by.
+-- 6. Validate figure spec bindings against the datasets' columns.
 -- 7. Validate story document references and the assets they name.
 -- 8. Validate shared control parameter declarations and references.
--- 9. Validate source file fingerprints.
+-- 9. Validate asset file fingerprints.
 -- 10. Validate fonts and the typography that names them.
 let Manifest =
       { limelightVersion : Core.Version
       , project : Document.Project
       , metadata : List Document.Metadata
       , controlParameters : List Core.ControlParameter
-      , sources : List Datasets.Source
+      -- The paths of the datasets' .ssrec files inside the package
+      -- (`datasets/<id>.ssrec`, each beside its files): seriessource
+      -- RecordingSpecs, never written in Dhall. Each recording's `id` is the
+      -- name artists refer to it by (`id['column']`); two with one id are an
+      -- error. Every array has block checks.
+      , datasets : List Text
       , figures : List Figure.FigureSpec
       , figureViews : List Figure.FigureView
       , assets : List Assets.ImageAsset
@@ -51,8 +53,6 @@ let Manifest =
 -- was added, renamed, or moved between files.
 in    Core
    // Document
-   // CoreData
-   // Datasets
    // Transforms
    // Figure
    // Assets

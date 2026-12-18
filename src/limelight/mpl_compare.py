@@ -204,7 +204,7 @@ def compare(
         results: list[FigureComparison] = []
         with open_limelight(package_dir) as package:
             manifest = package.manifest_json()
-            validate_manifest_semantics(manifest)
+            validate_manifest_semantics(manifest, package.datasets(manifest))
             runtime = LimelightRuntime(package, manifest)
             try:
                 for number, (figure, (width, height)) in enumerate(zip(captured, sizes), start=1):

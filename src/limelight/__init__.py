@@ -5,8 +5,9 @@ The rest is in its module: reading a package (`limelight.reader`), signing
 make (`limelight.writer`).
 """
 
+from seriessource import StatusCode
+
 from .reader import LimelightError
-from .remote_files import RemoteFile
 
 # `mpl_capture` is the module (`mpl_capture.subplots()`, `mpl_capture.capture()`,
 # as its docstrings write them); `mpl_subplots` is its `subplots`, for short.
@@ -14,7 +15,7 @@ from . import mpl_capture
 from .mpl_capture import CapturingAxes, CapturingDataset, CapturingFigure, MplCaptureWarning
 from .mpl_capture import subplots as mpl_subplots
 from .figure_package import FigurePackageError, read_figure_package
-from .dataset_package import DatasetPackage, DatasetPackageError, read_dataset_package, write_dataset_package
+from .datasets import Dataset, Index, array, csv_dataset, hdf_array, hdf_dataset, read_dataset, write_dataset
 from .typography import SyntaxStyle, TextStyle, Typography
 from .writer import (
     AxisDataType,
@@ -25,14 +26,12 @@ from .writer import (
     ControlParameter,
     ControlParameterDataType,
     DropdownCtrlSpec,
-    EpochOffset,
     Figure,
     FigureContext,
     FigureSize,
     Font,
     FormSpec,
     ImageWidth,
-    Index,
     LimelightProject,
     LineArtist,
     MapSpec,
@@ -43,18 +42,13 @@ from .writer import (
     ScatterArtist,
     SliderCtrlSpec,
     SourceProvenance,
-    StatusCode,
     StemArtist,
     StorySpacing,
     TableViewSpec,
     TextControlParameterMatch,
     TextOption,
     TimeSeriesArtist,
-    array,
-    csv_dataset,
     figure_view_builder,
-    hdf_array,
-    hdf_dataset,
     map_action_add_dataset_scatter,
     map_action_add_geojson_layer,
     map_action_set_limits,
@@ -80,16 +74,13 @@ __all__ = [
     "array",
     "hdf_array",
     "Index",
-    "EpochOffset",
     "AxisDataType",
     "SourceProvenance",
     "StatusCode",
-    "RemoteFile",
     "summary_statistics",
-    "write_dataset_package",
-    "read_dataset_package",
-    "DatasetPackage",
-    "DatasetPackageError",
+    "Dataset",
+    "read_dataset",
+    "write_dataset",
     # Figures captured from matplotlib
     "mpl_capture",
     "mpl_subplots",

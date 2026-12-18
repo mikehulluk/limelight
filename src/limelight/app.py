@@ -8,13 +8,13 @@ import math
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime
-from pathlib import Path
+from datetime import date, datetime, timezone
 from threading import RLock
 from time import perf_counter
 from typing import Any, Callable, Sequence
 
-import h5py
+import numpy as np
+import seriessource as ss
 
 from .geometry import (  # re-exported: the page's numbers live in one place
     DEFAULT_BLOCK_GAP_MM,
@@ -27,7 +27,17 @@ from .geometry import (  # re-exported: the page's numbers live in one place
     MM_PER_INCH,
 )
 from . import refs
-from .hdf_sources import hdf_file_path
+from .datasets import (
+    MAX_ARTIST_ROWS,
+    TableData,
+    _blank,
+    column_cells,
+    column_coordinates,
+    python_values,
+    read_table,
+    table_of,
+    table_rows,
+)
 from .logging_config import configure_logging
 from .reader import LimelightError, LimelightPackage, open_limelight
 from .semantic import (
@@ -46,7 +56,6 @@ from .story_markdown import (
     story_image_references,
     unknown_story_figure_views,
 )
-from .remote_files import RemoteFile, RemoteFileNotDownloaded, download, remote_file_of
 from .settings import load_settings
 from .story_syntax import CodeToken, parse_code_tokens
 from .typography import (
@@ -106,7 +115,7 @@ def run_app(path: str | None = None, *, debug_timing: bool = False, dbg_server_p
     try:
         logger.debug("Reading manifest for %s", package.path)
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         logger.info("Launching Limelight Qt app for %s", package.path)
         # The debug server implies --debug-timing: otherwise /timing has nothing to serve.
         run_qt_app(
@@ -146,6 +155,10 @@ class PlotSeries:
     colors: list[Any] | None = None
     color_kind: str | None = None
     color_label: str | None = None
+    # How x was made: from the table's index, the axis kind it is in
+    # (`lightspeed.axis_kind`: days since 1970 for "utc" and "dates"); None
+    # for a column's values (dates as day ordinals, see column_coordinates).
+    x_kind: str | None = None
 
 
 def _category_or_none(value: Any) -> str | None:
@@ -216,56 +229,87 @@ class TablePreview:
 _NUMERIC_DTYPES = {"integer", "natural", "double"}
 
 
-def _source_array_schemas(source: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """Each declared array's ArraySchema, by name."""
-
-    if "yArrays" in source:
-        return {entry["schema"]["name"]: entry["schema"] for entry in source["yArrays"]}
-    return {array["name"]: array for array in source.get("schema") or []}
+def _column_header(column: ss.Column) -> str:
+    """A column as a table heads it: its label (else name) and unit."""
+    header = column.label or column.name
+    return f"{header} ({column.unit})" if column.unit else header
 
 
-def _typed_cell(value: Any, array_schema: dict[str, Any] | None) -> Any:
-    """A CSV cell as the value its array's dtype says it is.
+def index_cells(spec: ss.RecordingSpec, table: ss.Table, count: int, *, first: int = 0) -> list[Any]:
+    """The index of rows `first` to `first + count` of a table with a regular
+    index (or none), as a table shows it: positions, numbers, elapsed time
+    in its unit, moments as ISO 8601 text, periods as theirs."""
+    from seriessource.timeindex import Period, parse_period
 
-    CSV cells are read as text, and a format spec such as ",.2f" means nothing
-    to a string, so numbers are made numbers before they are formatted. A cell
-    that does not parse is shown as it is.
-    """
+    out: list[Any] = []
+    with spec.open() as recording:
+        for part in recording.table(table.name).parts():
+            start, end = part.positions
+            begin, stop = max(first, start), min(first + count, end)
+            if begin >= stop:
+                continue
+            rows = range(begin - start, stop - start)
+            at = part.index
+            if at.kind == "none":
+                out.extend(at.first + row for row in rows)
+            elif at.kind == "regularInt":
+                out.extend(int(at.first + row * at.step) for row in rows)
+            elif at.kind == "regularFloat":
+                out.extend(float(at.first + row * at.step) for row in rows)
+            elif at.kind == "regularTime" and at.clock:
+                out.extend(_moment_text(at.first + row * at.step) for row in rows)
+            elif at.kind == "regularTime":
+                unit = table.index.start.split()[-1] if table.index.start else "s"
+                scale = _seconds_in(unit)
+                out.extend(float((at.first + row * at.step) / scale) for row in rows)
+            else:  # regularCalendar
+                period = parse_period(at.first, "a period")
+                out.extend(str(Period(period.kind, period.ordinal + row * at.step)) for row in rows)
+    return out
 
-    if array_schema is None or not isinstance(value, str):
-        return value
-    if value == "":
-        return None
-    try:
-        match array_schema["dtype"]:
-            case "integer" | "natural":
-                return int(value)
-            case "double":
-                return float(value)
-    except ValueError:
-        return value
-    return value
+
+def _seconds_in(unit: str) -> Any:
+    from seriessource.timeindex import SECONDS
+
+    return SECONDS[unit]
 
 
-def _column_header(name: str, array_schema: dict[str, Any] | None) -> str:
-    if array_schema is None:
-        return name
-    header = optional_field(array_schema, "label") or name
-    unit = optional_field(array_schema, "unit")
-    return f"{header} ({unit})" if unit else header
+def _moment_text(seconds: Any) -> str:
+    """A moment (a Fraction of a second since 1970) as ISO 8601 UTC text."""
+    whole = int(seconds // 1)
+    nanoseconds = int((seconds - whole) * 1_000_000_000)
+    text = datetime.fromtimestamp(whole, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    if nanoseconds:
+        text += f".{nanoseconds:09d}".rstrip("0")
+    return text + "Z"
 
 
-def _is_regular_index(index: Any) -> bool:
-    if index == "noIndex":
-        return True
-    return isinstance(index, dict) and (
-        "intOrigin" in index or "floatOrigin" in index or "timeStepNom" in index or "calendarStep" in index
-    )
+def _blanked(spec: ss.RecordingSpec, part: Any, name: str, start: int, end: int) -> Any:
+    """Rows start:end of a part's column, a row whose status is not valid made no value."""
+    values = part.arrays[name].read_range(start, end)
+    codes = part.status[name].read_range(start, end) if name in part.status else None
+    if codes is None:
+        return values
+    valid = [code.code for code in spec.status_codes or () if code.meaning == "valid"]
+    return _blank(values, ~np.isin(codes, valid))
+
+
+def _with_status_labels(cells: list[Any], status: Any, spec: ss.RecordingSpec) -> list[Any]:
+    """An absent row shows why (its status code's label); a skipped one is
+    empty, as no value was expected."""
+    if status is None:
+        return cells
+    labels = {code.code: code.label for code in spec.status_codes or () if code.meaning == "absent"}
+    if not labels:
+        return cells
+    return [labels.get(int(code), cell) for cell, code in zip(cells, status)]
 
 
 def _format_cell(value: Any, format_spec: str | None = None) -> str:
     if value is None:
         return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
     if format_spec:
         try:
             return format(value, format_spec)
@@ -360,68 +404,8 @@ def table_view_cell_styles(
     return styles
 
 
-_HDF_EXPORT_BLOCK_SIZE = 1_000_000
+_EXPORT_BLOCK_ROWS = 1_000_000
 _CSV_SIZE_ESTIMATE_SAMPLE_ROWS = 200
-
-
-def _hdf_array_slice(dataset: Any, entry: dict[str, Any], start: int, end: int) -> Any:
-    """Rows start:end of a yArrays entry: the 1-D dataset, or its `column` of a 2-D one."""
-    column = entry.get("column")
-    if column is None:
-        return dataset[start:end]
-    return dataset[start:end, column]
-
-
-UNKNOWN_STATUS_LABEL = "Unknown status"
-
-
-def _hdf_cells(handle: Any, source: dict[str, Any], entry: dict[str, Any], start: int, end: int, *, labels: bool) -> list[Any]:
-    """Rows start:end of a yArrays entry as cells, read through its status if it has one.
-
-    A valid sample is its value; a skipped one is an empty cell; a missing
-    one is its code's label when `labels` (a table a reader looks at), and
-    empty otherwise (a CSV, whose numeric columns stay numeric).
-    """
-    values = _hdf_array_slice(handle[entry["dataset"]], entry, start, end).tolist()
-    status = entry.get("status")
-    if not status:
-        return values
-    codes = _hdf_array_slice(handle[status["dataset"]], status, start, end).tolist()
-    meanings = {int(code["code"]): (code["meaning"], code["label"]) for code in source.get("statusCodes") or []}
-    cells: list[Any] = []
-    for value, code in zip(values, codes):
-        meaning, label = meanings.get(int(code), ("absent", UNKNOWN_STATUS_LABEL))
-        if meaning == "valid":
-            cells.append(value)
-        elif meaning == "absent" and labels:
-            cells.append(label)
-        else:
-            cells.append(None)
-    return cells
-
-
-def _regular_index_value_at(index: Any, row_index: int) -> Any:
-    if index == "noIndex":
-        return row_index
-    if "intOrigin" in index:
-        return index["intOrigin"] + row_index * index["intStep"]
-    if "floatOrigin" in index:
-        return index["floatOrigin"] + row_index * index["floatStep"]
-    if "timeStepNom" in index:
-        # Exported in the index's own unit, from its origin: elapsed time for a
-        # relative index, time since the epoch for an absolute one. (The axis
-        # the app draws is a different coordinate space - see refs.time_axis_affine.)
-        nom = index["timeStepNom"]
-        denom = index["timeStepDenom"]
-        time_origin = index["timeOrigin"]
-        offset = 0.0
-        if time_origin != "relative":
-            offset = refs._epoch_offset_ns(time_origin) / refs._UNIT_NS[index["timeStepUnit"]]
-        return offset + row_index * nom / denom
-    if "calendarStep" in index:
-        return index["startOrdinal"] + row_index * index["calendarStep"]
-    raise ValueError(f"Unknown regular Index payload {index!r}")
-
 
 
 # The story's type is the document's `typography` block (see typography.py):
@@ -739,7 +723,9 @@ class LimelightRuntime:
             for control_parameter_id, control_parameter in self.control_parameters.items()
             if control_parameter_id
         }
-        self.sources = {item["id"]: item for item in manifest["sources"]}
+        # The datasets, seriessource RecordingSpecs by id: every spec is made
+        # when the package opens; values are read when first drawn.
+        self.datasets: dict[str, ss.RecordingSpec] = package.datasets(manifest)
         manifest_figure_specs = manifest["figures"]
         self.figure_specs = {item["id"]: item for item in manifest_figure_specs}
         self.figures = self.figure_specs
@@ -814,36 +800,23 @@ class LimelightRuntime:
         # others here.
         self._image_data_urls: dict[str, str] = {}
         self._image_data_urls_lock = RLock()
-        self._source_rows: dict[str, list[dict[str, str]]] = {}
-        self._source_rows_lock = RLock()
-        self._largeseries_caches: dict[str, Any] = {}
-        self._largeseries_caches_lock = RLock()
-        # Called as (source_id, column, samples_done, source_length) while a
-        # large-series cache is being built, from whichever thread is building
-        # it; the GUI sets this to show the build's progress.
+        # Columns read, by (dataset id, columns, with x): read once each.
+        self._tables: dict[tuple[str, tuple[str, ...], bool], TableData] = {}
+        self._tables_lock = RLock()
+        # Called as (dataset_id, column, rows_done, rows) while a large
+        # series' pyramids are being built, from whichever thread is building
+        # them; the GUI sets this to show the build's progress.
         self.cache_progress: Callable[[str, str, int, int], None] | None = None
-        # Asked whether a remote hdf file that is not downloaded yet may be
-        # fetched now. None (the app's way) fetches nothing here: the window
-        # asks the reader up front, and a file they declined stays missing.
-        self.allow_download: Callable[[RemoteFile], bool] | None = None
-        self._download_lock = RLock()
 
-    def remote_files(self) -> list[tuple[dict[str, Any], RemoteFile]]:
-        """Every hdf source held at a URL, with the file it names."""
-        return [
-            (source, remote)
-            for source in self.manifest["sources"]
-            if (remote := remote_file_of(source)) is not None
-        ]
+    def urls(self) -> list[tuple[str, ss.Url]]:
+        """Every `url` file a dataset reads, with the dataset's id, once each."""
+        return [(dataset_id, url) for dataset_id, spec in self.datasets.items() for url in spec.urls()]
 
-    def hdf_path(self, source: dict[str, Any]) -> Path:
-        """Where an hdf source's file is, downloading it first if `allow_download` lets it."""
-        remote = remote_file_of(source)
-        if remote is not None and remote.cached_path() is None and self.allow_download is not None:
-            with self._download_lock:
-                if remote.cached_path() is None and self.allow_download(remote):
-                    download(remote)
-        return hdf_file_path(self.package, source)
+    def dataset(self, dataset_id: str) -> ss.RecordingSpec:
+        spec = self.datasets.get(dataset_id)
+        if spec is None:
+            raise KeyError(f"Unknown dataset {dataset_id!r}")
+        return spec
 
     def _default_control_parameter_value(self, control_parameter: dict[str, Any]) -> str | float | None:
         data_type = control_parameter["dataType"]
@@ -880,9 +853,6 @@ class LimelightRuntime:
         raise TypeError(f"Unknown ControlParameterDataType payload for {control_parameter['id']!r}: {data_type!r}")
 
     def close(self) -> None:
-        from .largeseries_bridge import close_runtime_caches
-
-        close_runtime_caches(self)
         self.package.close()
 
     def control_parameter_value(self, control_parameter_id: str) -> str | float | None:
@@ -962,23 +932,34 @@ class LimelightRuntime:
     def manifest_sha8(self) -> str:
         return hashlib.sha256(self.package.manifest_text().encode("utf-8")).hexdigest()[:8]
 
-    def rows_for_source(self, source_id: str) -> list[dict[str, str]]:
-        with self._source_rows_lock:
-            if source_id not in self._source_rows:
+    def table(self, dataset_id: str, columns: Sequence[str], *, x: bool = False, what: str = "") -> TableData:
+        """Columns of one table of a dataset, read whole (at most
+        `MAX_ARTIST_ROWS` rows), with its index's x when asked; read once."""
+        key = (dataset_id, tuple(columns), x)
+        with self._tables_lock:
+            found = self._tables.get(key)
+            if found is None:
                 start_time = self.timing.start()
-                source = self.sources.get(source_id)
-                if source is None:
-                    raise KeyError(f"Unknown source {source_id!r}")
-                self._source_rows[source_id] = self.package.read_csv(source["path"])
-                self.timing.log(
-                    "data.read_csv",
-                    start_time,
-                    [
-                        ("source", source_id),
-                        ("rows", len(self._source_rows[source_id])),
-                    ],
-                )
-            return self._source_rows[source_id]
+                try:
+                    found = read_table(self.dataset(dataset_id), columns, x=x, max_rows=MAX_ARTIST_ROWS, what=what)
+                except ss.NotDownloaded:
+                    raise
+                except ss.Error as error:
+                    # Shown in the figure's place: say which dataset.
+                    raise LimelightError(f"{dataset_id}: {error}") from error
+                self._tables[key] = found
+                self.timing.log("data.read", start_time, [("dataset", dataset_id), ("rows", found.rows)])
+            return found
+
+    def rows_for_source(self, source_id: str) -> list[dict[str, Any]]:
+        """The rows of a dataset's first table, each a dict of its columns'
+        values (`column_cells`): an adapter over `table`."""
+        spec = self.dataset(source_id)
+        table = spec.tables[0]
+        names = table.columns.names()
+        data = self.table(source_id, names)
+        cells = [column_cells(data.values[name], table.columns[name]) for name in names]
+        return [dict(zip(names, row)) for row in zip(*cells)]
 
     def table_preview(
         self,
@@ -988,103 +969,49 @@ class LimelightRuntime:
         limit: int = 2000,
         column_formats: dict[str, str] | None = None,
     ) -> TablePreview:
-        source = self.sources.get(source_id)
-        if source is None:
-            raise KeyError(f"Unknown source {source_id!r}")
-
+        """The first `limit` rows of a dataset's columns (all of its first
+        table's, or `column`), for a table view. A regular index is shown as
+        an `index` column. A `url` file not downloaded leaves it without
+        rows, saying why (`unavailable`)."""
+        spec = self.dataset(source_id)
         columns_filter = _normalize_columns_filter(column)
         if columns_filter is not None and len(columns_filter) == 1:
             title = f"{source_id}['{columns_filter[0]}']"
         else:
-            title = optional_field(source, "title") or source_id
+            title = spec.title or source_id
+        names = columns_filter if columns_filter is not None else spec.tables[0].columns.names()
+        table = table_of(spec, names)
+        schemas = [table.columns[name] for name in names]
+        with_index = columns_filter is None and (table.index.regular or isinstance(table.index, ss.NoIndex))
         unavailable: str | None = None
-        if "yArrays" in source:
-            try:
-                columns, rows, total_rows = self._hdf_table_rows(source, columns_filter, limit)
-            except RemoteFileNotDownloaded as error:
-                columns = columns_filter or [entry["schema"]["name"] for entry in source["yArrays"]]
-                rows, total_rows, unavailable = [], 0, str(error)
-        else:
-            columns, rows, total_rows = self._csv_table_rows(source, columns_filter, limit)
-
-        array_schemas = _source_array_schemas(source)
-        column_schemas = [array_schemas.get(name) for name in columns]
-        rows = [[_typed_cell(value, column_schemas[index]) for index, value in enumerate(row)] for row in rows]
-
-        column_formats = column_formats or {}
-        column_kinds = [
-            _column_kind([row[index] for row in rows])
-            if column_schemas[index] is None
-            else ("numeric" if column_schemas[index]["dtype"] in _NUMERIC_DTYPES else "text")
-            for index in range(len(columns))
+        try:
+            data = read_table(spec, names, limit=limit)
+            total_rows = table_rows(spec, table)
+        except ss.NotDownloaded as error:
+            data, total_rows, unavailable = None, 0, str(error)
+        rows: list[list[Any]] = []
+        if data is not None:
+            cells = [_with_status_labels(column_cells(data.values[name], schema), data.status[name], spec)
+                     for name, schema in zip(names, schemas)]
+            if with_index:
+                cells.insert(0, index_cells(spec, table, data.rows))
+            rows = [list(row) for row in zip(*cells)]
+        columns = ["index", *names] if with_index else list(names)
+        kinds = (["numeric"] if with_index else []) + [
+            "numeric" if schema.dtype in _NUMERIC_DTYPES else "text" for schema in schemas
         ]
-
+        headers = (["index"] if with_index else []) + [_column_header(schema) for schema in schemas]
+        column_formats = column_formats or {}
         return TablePreview(
             title=title,
             columns=columns,
-            rows=[
-                [_format_cell(value, column_formats.get(columns[index])) for index, value in enumerate(row)]
-                for row in rows
-            ],
+            rows=[[_format_cell(value, column_formats.get(columns[index])) for index, value in enumerate(row)] for row in rows],
             total_rows=total_rows,
             truncated=total_rows > len(rows),
-            column_kinds=column_kinds,
-            headers=[_column_header(name, column_schemas[index]) for index, name in enumerate(columns)],
+            column_kinds=kinds,
+            headers=headers,
             unavailable=unavailable,
         )
-
-    def _csv_table_rows(
-        self, source: dict[str, Any], columns_filter: list[str] | None, limit: int
-    ) -> tuple[list[str], list[list[Any]], int]:
-        rows = self.rows_for_source(source["id"])
-        if columns_filter is not None:
-            table_rows = [[row.get(name) for name in columns_filter] for row in rows[:limit]]
-            return list(columns_filter), table_rows, len(rows)
-
-        columns = [array["name"] for array in source.get("schema") or []]
-        limited_rows = rows[:limit]
-        table_rows = [[row.get(name) for name in columns] for row in limited_rows]
-        if _is_regular_index(source["index"]):
-            index_values = refs.resolve_index_x(source["index"], limited_rows, len(limited_rows))
-            columns = ["index", *columns]
-            table_rows = [[index_value, *row] for index_value, row in zip(index_values, table_rows)]
-        return columns, table_rows, len(rows)
-
-    def _hdf_table_rows(
-        self, source: dict[str, Any], columns_filter: list[str] | None, limit: int
-    ) -> tuple[list[str], list[list[Any]], int]:
-        y_arrays = source["yArrays"]
-        if columns_filter is not None:
-            by_name = {entry["schema"]["name"]: entry for entry in y_arrays}
-            entries = []
-            for name in columns_filter:
-                entry = by_name.get(name)
-                if entry is None:
-                    raise KeyError(f"Unknown yArrays column {name!r} in source {source['id']!r}")
-                entries.append(entry)
-        else:
-            entries = y_arrays
-
-        hdf5_path = self.hdf_path(source)
-        columns = [entry["schema"]["name"] for entry in entries]
-        total_rows = 0
-        columns_data: list[list[Any]] = []
-        with h5py.File(hdf5_path, "r") as handle:
-            for entry in entries:
-                dataset = handle[entry["dataset"]]
-                total_rows = max(total_rows, dataset.shape[0])
-                columns_data.append(_hdf_cells(handle, source, entry, 0, limit, labels=True))
-
-        row_count = min(limit, total_rows)
-        table_rows = [
-            [columns_data[column_index][row_index] for column_index in range(len(columns))]
-            for row_index in range(row_count)
-        ]
-        if columns_filter is None and _is_regular_index(source["index"]):
-            index_values = refs.resolve_index_x(source["index"], None, row_count)
-            columns = ["index", *columns]
-            table_rows = [[index_value, *row] for index_value, row in zip(index_values, table_rows)]
-        return columns, table_rows, total_rows
 
     def estimate_table_csv_size_bytes(self, source_id: str, column: str | None) -> int:
         preview = self.table_preview(source_id, column, limit=_CSV_SIZE_ESTIMATE_SAMPLE_ROWS)
@@ -1103,65 +1030,26 @@ class LimelightRuntime:
         return header_bytes + int(average_row_bytes * preview.total_rows)
 
     def export_table_csv(self, source_id: str, column: str | None, dest_path: str) -> None:
-        source = self.sources.get(source_id)
-        if source is None:
-            raise KeyError(f"Unknown source {source_id!r}")
-
+        """Writes a dataset's first table (or one column) as a CSV, a block of
+        rows at a time; a regular index is its first column."""
+        spec = self.dataset(source_id)
+        names = [column] if column is not None else spec.tables[0].columns.names()
+        table = table_of(spec, names)
+        with_index = column is None and (table.index.regular or isinstance(table.index, ss.NoIndex))
         with open(dest_path, "w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
-            if "yArrays" in source:
-                self._export_hdf_table_csv(writer, source, column)
-            else:
-                self._export_csv_table_csv(writer, source, column)
-
-    def _export_csv_table_csv(self, writer: Any, source: dict[str, Any], column: str | None) -> None:
-        rows = self.rows_for_source(source["id"])
-        if column is not None:
-            writer.writerow([column])
-            for row in rows:
-                writer.writerow([_format_cell(row.get(column))])
-            return
-
-        columns = [array["name"] for array in source.get("schema") or []]
-        if _is_regular_index(source["index"]):
-            index_values = refs.resolve_index_x(source["index"], rows, len(rows))
-            writer.writerow(["index", *columns])
-            for index_value, row in zip(index_values, rows):
-                writer.writerow([_format_cell(index_value), *(_format_cell(row.get(name)) for name in columns)])
-            return
-
-        writer.writerow(columns)
-        for row in rows:
-            writer.writerow([_format_cell(row.get(name)) for name in columns])
-
-    def _export_hdf_table_csv(self, writer: Any, source: dict[str, Any], column: str | None) -> None:
-        y_arrays = source["yArrays"]
-        if column is not None:
-            entries = [entry for entry in y_arrays if entry["schema"]["name"] == column]
-            if not entries:
-                raise KeyError(f"Unknown yArrays column {column!r} in source {source['id']!r}")
-        else:
-            entries = y_arrays
-
-        columns = [entry["schema"]["name"] for entry in entries]
-        include_index = column is None and _is_regular_index(source["index"])
-        header = ["index", *columns] if include_index else columns
-        writer.writerow(header)
-
-        hdf5_path = self.hdf_path(source)
-        with h5py.File(hdf5_path, "r") as handle:
-            datasets = [handle[entry["dataset"]] for entry in entries]
-            total_rows = max((dataset.shape[0] for dataset in datasets), default=0)
-            for start in range(0, total_rows, _HDF_EXPORT_BLOCK_SIZE):
-                end = min(start + _HDF_EXPORT_BLOCK_SIZE, total_rows)
-                block_columns = [
-                    _hdf_cells(handle, source, entry, start, end, labels=False) for entry in entries
-                ]
-                for offset in range(end - start):
-                    row = [column_values[offset] for column_values in block_columns]
-                    if include_index:
-                        row = [_regular_index_value_at(source["index"], start + offset), *row]
-                    writer.writerow([_format_cell(value) for value in row])
+            writer.writerow(["index", *names] if with_index else names)
+            done = 0
+            with spec.open() as recording:
+                for part in recording.table(table.name).parts():
+                    for start in range(0, part.row_count, _EXPORT_BLOCK_ROWS):
+                        end = min(start + _EXPORT_BLOCK_ROWS, part.row_count)
+                        cells = [column_cells(_blanked(spec, part, name, start, end), table.columns[name]) for name in names]
+                        if with_index:
+                            cells.insert(0, index_cells(spec, table, end - start, first=done))
+                        for row in zip(*cells):
+                            writer.writerow([_format_cell(value) for value in row])
+                        done += end - start
 
     def plot_series(
         self,
@@ -1170,74 +1058,88 @@ class LimelightRuntime:
         x_categories: CategoryAxis | None = None,
         y_categories: CategoryAxis | None = None,
     ) -> PlotSeries:
-        """The points an artist draws. On a discrete axis, given its
-        `CategoryAxis`, each value becomes its category's number."""
+        """The points an artist draws, its columns read from one table. On a
+        discrete axis, given its `CategoryAxis`, each value becomes its
+        category's number. A line breaks (a point of NaNs) where the table's
+        part does not join the one before."""
         start_time = self.timing.start()
         kind = refs.artist_kind(artist)
         y_table, y_column = refs.parse_column_ref(artist["y"])
-        y_rows = self.rows_for_source(y_table)
+        x_ref = artist["x"] if kind in ("scatter", "stem") else artist.get("xOverride")
+        size_ref = artist.get("sizeBy")
+        color_ref = artist.get("colorBy")
+        named = [ref for ref in (x_ref, size_ref, color_ref) if ref is not None]
+        for ref in named:
+            if refs.parse_column_ref(ref)[0] != y_table:
+                raise LimelightError(f"artist {artist.get('id')!r} pairs columns of datasets {y_table!r} and "
+                                     f"{refs.parse_column_ref(ref)[0]!r}; the columns one artist draws are in one table")
+        columns = [y_column, *(refs.parse_column_ref(ref)[1] for ref in named)]
+        data = self.table(y_table, columns, x=x_ref is None, what=f"artist {artist.get('id')!r}: ")
+        spec_table = data.table
+
+        def cells(name: str) -> list[Any]:
+            return column_cells(data.values[name], spec_table.columns[name])
+
         # On a discrete axis a value stays text until its point is known to
         # be drawn, so a row left out never numbers (or refuses) a category:
         if y_categories is not None:
-            y_values = [_category_or_none(row.get(y_column)) for row in y_rows]
+            y_values = [_category_or_none(value) for value in cells(y_column)]
         else:
-            y_values = [_to_float(row.get(y_column)) for row in y_rows]
+            y_values = column_coordinates(data.values[y_column])
 
-        x_override = artist.get("xOverride")
-        if kind in ("scatter", "stem"):
-            x_table, x_column = refs.parse_column_ref(artist["x"])
-            x_rows = y_rows if x_table == y_table else self.rows_for_source(x_table)
-            raw_x_values = [row.get(x_column) for row in x_rows]
-        elif x_override is not None:
-            x_table, x_column = refs.parse_column_ref(x_override)
-            x_rows = y_rows if x_table == y_table else self.rows_for_source(x_table)
-            raw_x_values = [row.get(x_column) for row in x_rows]
+        x_kind: str | None = None
+        if x_ref is not None:
+            x_column = refs.parse_column_ref(x_ref)[1]
+            raw_x_values: list[Any] = cells(x_column)
+            x_numbers = column_coordinates(data.values[x_column])
         else:
-            source = self.sources[y_table]
-            raw_x_values = refs.resolve_index_x(source["index"], y_rows, len(y_rows))
-
+            x_kind = data.kind
+            assert data.x is not None
+            if data.x.dtype.kind in "fiuM":
+                x_numbers = column_coordinates(data.x) if data.x.dtype.kind == "M" else [
+                    value if math.isfinite(value) else None for value in data.x.astype(float).tolist()
+                ]
+                raw_x_values = list(x_numbers)
+            else:
+                raw_x_values = python_values(data.x)
+                x_numbers = column_coordinates(data.x)
+            if x_kind == "number" and isinstance(spec_table.index, ss.IrregularArray):
+                x_kind = None  # the column's own values, placed as any column is
         if x_categories is not None:
             x_values = [_category_or_none(value) for value in raw_x_values]
         else:
-            x_values = [_to_plot_coordinate(value) for value in raw_x_values]
+            x_values = x_numbers
 
         size_values: list[float | None] | None = None
         size_label: str | None = None
-        size_ref = artist.get("sizeBy")
         if size_ref is not None:
-            size_table, size_column = refs.parse_column_ref(size_ref)
-            size_rows = y_rows if size_table == y_table else self.rows_for_source(size_table)
-            size_values = [_to_float(row.get(size_column)) for row in size_rows]
+            size_column = refs.parse_column_ref(size_ref)[1]
+            size_values = column_coordinates(data.values[size_column])
             size_label = size_column
 
         color_values: list[Any | None] | None = None
         color_kind: str | None = None
         color_label: str | None = None
-        color_ref = artist.get("colorBy")
         if color_ref is not None:
-            color_table, color_column = refs.parse_column_ref(color_ref)
-            color_rows = y_rows if color_table == y_table else self.rows_for_source(color_table)
-            raw_color_values = [row.get(color_column) for row in color_rows]
+            color_column = refs.parse_column_ref(color_ref)[1]
+            raw_color_values = cells(color_column)
             color_label = artist.get("colorLabel") if artist.get("colorLabel") is not None else color_column
-            non_null = [value for value in raw_color_values if value is not None]
-            if non_null and all(_to_float(value) is not None for value in non_null):
+            if spec_table.columns[color_column].dtype in _NUMERIC_DTYPES:
                 color_kind = "continuous"
-                color_values = [_to_float(value) for value in raw_color_values]
+                color_values = column_coordinates(data.values[color_column])
             else:
                 color_kind = "categorical"
                 color_values = [str(value) if value is not None else None for value in raw_color_values]
 
-        count = min(len(x_values), len(y_values))
-        if size_values is not None:
-            count = min(count, len(size_values))
-        if color_values is not None:
-            count = min(count, len(color_values))
+        breaks = set(data.breaks) if kind == "line" else set()
         points = []
         sizes = [] if size_values is not None else None
         colors = [] if color_values is not None else None
-        for index in range(count):
+        for index in range(data.rows):
             x = x_values[index]
             y = y_values[index]
+            if index in breaks and points:
+                points.append((math.nan, math.nan))
             if x is not None and y is not None:
                 if x_categories is not None:
                     x = x_categories.coordinate(x)
@@ -1256,6 +1158,7 @@ class LimelightRuntime:
             colors=colors,
             color_kind=color_kind,
             color_label=color_label,
+            x_kind=x_kind,
         )
         self.timing.log(
             "data.plot_series",

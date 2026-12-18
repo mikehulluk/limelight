@@ -47,17 +47,18 @@ let ControlParameter =
       , dataType : ControlParameterDataType
       }
 
--- Data references point at source IDs.
+-- Data references point at dataset IDs: each dataset's recording `id`.
 let DataReference = Id
 
--- A detached cryptographic signature over one bundled document (a Source
--- file or the Story document), proving who signed it and that its bytes
--- have not changed since. Multiple signers can each attach their own
--- DocumentSignature to the same document - see `signatures` on
--- `IndexedTableFromCsv`/`IndexedTableFromHdf5` (limelight-v1-03-datasets.dhall)
--- and `Story` (limelight-v1-01-document.dhall). The signature itself is over the
--- raw sha256 digest bytes of the signed document, not the full file, so
--- verifying a large HDF5 source doesn't require re-signing semantics.
+-- A detached cryptographic signature over one bundled document (the Story
+-- document, or an image), proving who signed it and that its bytes have not
+-- changed since. Multiple signers can each attach their own
+-- DocumentSignature to the same document - see `signatures` on `Story`
+-- (limelight-v1-01-document.dhall). The signature itself is over the raw
+-- sha256 digest bytes of the signed document. A dataset's signatures are in
+-- its .ssrec, in the same shape, over the recording's signing digest
+-- (seriessource's `signing_digest()`), which covers its values through their
+-- block checks.
 let SignatureAlgorithm = < ed25519 >
 
 let DocumentSignature =

@@ -4,9 +4,12 @@ import json
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+import lightspeed
+import seriessource as ss
 from matplotlib.colors import is_color_like
 
 from . import refs
+from .datasets import MAX_ARTIST_ROWS, table_rows
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .reader import LimelightError
 from .typography import validate_fonts_and_typography
@@ -26,8 +29,30 @@ class AxisLimitShape:
     kind: str
 
 
-def validate_manifest_semantics(manifest: dict[str, Any]) -> None:
-    validator = _SemanticValidator(manifest)
+def verify_datasets(datasets: dict[str, Any]) -> list[str]:
+    """`verify`'s reading of every dataset: `spec.verify()`, which reads each
+    block and checks it, and every value as reading does (types, categories,
+    status codes, the order of times). A dataset reading a `url` file not
+    downloaded is not read: returned, a line each, for UNCHECKED."""
+    from seriessource.fetching import is_downloaded
+
+    unchecked = []
+    for dataset_id, spec in datasets.items():
+        missing = [url for url in spec.urls() if not is_downloaded(url)]
+        if missing:
+            unchecked.extend(f"{dataset_id}: {url.url} is not downloaded" for url in missing)
+            continue
+        try:
+            spec.verify()
+        except ss.Error as error:
+            raise LimelightError(f"dataset {dataset_id!r}: {error}") from error
+    return unchecked
+
+
+def validate_manifest_semantics(manifest: dict[str, Any], datasets: dict[str, Any]) -> None:
+    """Checks the manifest against itself and its `datasets` (seriessource
+    `RecordingSpec`s by id, as `LimelightPackage.datasets()` loads them)."""
+    validator = _SemanticValidator(manifest, datasets)
     validator.validate()
 
 
@@ -125,29 +150,23 @@ def iter_axes_actions(axes_spec: dict[str, Any], figure_view_actions: Iterable[d
         yield action_binding["action"]
 
 
-def _is_hdf_source(source: dict[str, Any]) -> bool:
-    return "yArrays" in source
-
-
 def _is_timeseries_artist(artist: dict[str, Any]) -> bool:
     return "transform" in artist
 
 
 class _SemanticValidator:
-    def __init__(self, manifest: dict[str, Any]) -> None:
+    def __init__(self, manifest: dict[str, Any], datasets: dict[str, Any]) -> None:
         self.manifest = manifest
         self.control_parameters = {control_parameter["id"]: control_parameter for control_parameter in manifest["controlParameters"]}
-        self.sources = {source["id"]: source for source in manifest["sources"]}
+        self.datasets = datasets
         self.figures = {figure["id"]: figure for figure in manifest["figures"]}
         self.figure_views = {figure_view["id"]: figure_view for figure_view in manifest["figureViews"]}
         self.axes_specs: dict[str, dict[str, Any]] = {}
         self.dataset_arrays: dict[str, set[str]] = {}
-        self.hdf_source_ids: set[str] = set()
 
     def validate(self) -> None:
         self._validate_metadata()
         self._require_unique_ids("ControlParameter", self.manifest["controlParameters"])
-        self._require_unique_ids("Source", self.manifest["sources"])
         self._require_unique_ids("FigureSpec", self.manifest["figures"])
         self._require_unique_ids("FigureView", self.manifest["figureViews"])
         self._require_unique_ids("ImageAsset", self.manifest.get("assets") or [])
@@ -216,39 +235,8 @@ class _SemanticValidator:
                 raise LimelightError(f"AxisSpec {axis_spec['id']!r} repeats a category")
 
     def _collect_dataset_arrays(self) -> None:
-        for source in self.manifest["sources"]:
-            if _is_hdf_source(source):
-                if source.get("remote") and source.get("local"):
-                    raise LimelightError(
-                        f"Source {source['id']!r} has both a remote and a local file; a source has one or the other"
-                    )
-                if source.get("remote"):
-                    from .remote_files import validate_remote
-
-                    validate_remote(source["remote"], f"Source {source['id']!r}")
-                if source.get("local"):
-                    from .local_files import validate_local
-
-                    validate_local(source["local"], f"Source {source['id']!r}")
-                from .hdf_sources import check_status_codes
-
-                codes = source.get("statusCodes") or []
-                check_status_codes(codes, f"Source {source['id']!r}")
-                for y_array in source["yArrays"]:
-                    if y_array.get("status") and not codes:
-                        raise LimelightError(
-                            f"Source {source['id']!r}: array {y_array['schema']['name']!r} has a status dataset, "
-                            "but the source declares no statusCodes"
-                        )
-                self.hdf_source_ids.add(source["id"])
-                self.dataset_arrays[source["id"]] = {
-                    y_array["schema"]["name"] for y_array in source["yArrays"]
-                }
-                continue
-            self.dataset_arrays[source["id"]] = {
-                array["name"]
-                for array in (source.get("schema") or [])
-            }
+        for dataset_id, spec in self.datasets.items():
+            self.dataset_arrays[dataset_id] = {column.name for table in spec.tables for column in table.columns}
 
     def _validate_control_parameters(self) -> None:
         for control_parameter in self.manifest["controlParameters"]:
@@ -384,91 +372,75 @@ class _SemanticValidator:
             return
         raise LimelightError(f"AxesSpec {axes_spec['id']!r} has unknown AxesAction payload {action!r}")
 
-    def _require_absolute_time_on_time_axis(
-        self, figure_id: str, axes_spec: dict[str, Any], artist: dict[str, Any], source_id: str, index: Any
-    ) -> None:
-        # A timeSeries axis is calendar time, drawn in days since the epoch. A
-        # relative time index is elapsed time in its unit; put on that axis it
-        # would read as dates near 1970, so it is refused rather than drawn.
-        if refs.time_index_origin(index) == "relative":
-            raise LimelightError(
-                f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                f"draws against a timeSeries axis, but source {source_id!r} has a relative time index; "
-                f"give the index an absolute origin, or use a continuous axis with the time unit as its label"
-            )
+    def _artist_error(self, figure_id: str, axes_spec: dict[str, Any], artist: dict[str, Any], text: str) -> LimelightError:
+        return LimelightError(f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} {text}")
 
     def _validate_plot_artist(self, figure_id: str, axes_spec: dict[str, Any], artist: dict[str, Any]) -> None:
         kind = refs.artist_kind(artist)
-        if axis_data_type_kind(axes_spec["xAxis"]) == "discrete" and kind not in ("line", "scatter", "stem"):
-            raise LimelightError(
-                f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                f"cannot use a discrete x-axis; only line/scatter/stem artists support it"
-            )
+        x_kind = axis_data_type_kind(axes_spec["xAxis"])
+        if x_kind == "discrete" and kind not in ("line", "scatter", "stem"):
+            raise self._artist_error(figure_id, axes_spec, artist, "cannot use a discrete x-axis; only line/scatter/stem artists support it")
         if axis_data_type_kind(axes_spec["yAxis"]) == "discrete" and kind not in ("line", "scatter"):
-            raise LimelightError(
-                f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                f"cannot use a discrete y-axis; only line/scatter artists support it"
-            )
-        if kind == "line" and axis_data_type_kind(axes_spec["xAxis"]) == "timeSeries" and artist.get("xOverride") is None:
-            # A line's x is its source's index. On a time axis that index has
-            # to be a time or calendar one; noIndex would plot row numbers,
-            # and the app cannot turn row 0 into a date.
-            source_id, _ = refs.parse_column_ref(artist["y"])
-            source = self.sources.get(source_id)
-            if source is not None and source.get("index") == "noIndex":
-                raise LimelightError(
-                    f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                    f"draws against a time axis, but source {source_id!r} has no index to take its x values from"
-                )
-            if source is not None:
-                self._require_absolute_time_on_time_axis(figure_id, axes_spec, artist, source_id, source.get("index"))
-        fields = ("x", "y") if kind in ("scatter", "stem") else ("y",)
-        for field in fields:
-            source_id, array_name = refs.parse_column_ref(artist[field])
+            raise self._artist_error(figure_id, axes_spec, artist, "cannot use a discrete y-axis; only line/scatter artists support it")
+        # The columns the artist pairs: all in one table of one dataset.
+        fields = ["y", "x"] if kind in ("scatter", "stem") else ["y", "xOverride"]
+        if kind == "scatter":
+            fields += ["colorBy", "sizeBy"]
+        refs_used = [(field, artist[field]) for field in fields if artist.get(field) is not None]
+        dataset_id = None
+        for field, ref in refs_used:
+            source_id, array_name = refs.parse_column_ref(ref)
             if source_id not in self.dataset_arrays:
-                raise LimelightError(
-                    f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                    f"references unknown dataset {source_id!r}"
-                )
-            is_hdf_source = source_id in self.hdf_source_ids
-            if kind == "timeSeries":
-                if not is_hdf_source:
-                    raise LimelightError(
-                        f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} timeSeries artist {artist['id']!r} "
-                        f"must reference an hdf source, got source {source_id!r}"
-                    )
-            elif is_hdf_source:
-                raise LimelightError(
-                    f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                    f"cannot reference hdf source {source_id!r}; use a timeSeries artist"
-                )
+                raise self._artist_error(figure_id, axes_spec, artist, f"{field} references unknown dataset {source_id!r}")
             if array_name not in self.dataset_arrays[source_id]:
-                raise LimelightError(
-                    f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                    f"references missing array {array_name!r} in source {source_id!r}"
+                raise self._artist_error(
+                    figure_id, axes_spec, artist, f"{field} references missing array {array_name!r} in dataset {source_id!r}"
                 )
-        if kind == "timeSeries":
-            # The large-series cache buckets by sample position, and a calendar
-            # index has no fixed sample spacing to turn into an x coordinate.
-            source_id, _ = refs.parse_column_ref(artist["y"])
-            source = self.sources.get(source_id)
-            index = source.get("index") if source is not None else None
-            if isinstance(index, dict) and ("calendarStep" in index or "irregularCalendarCoordArray" in index):
-                raise LimelightError(
-                    f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} timeSeries artist {artist['id']!r} "
-                    f"references source {source_id!r}, whose calendar index a timeSeries artist cannot plot; "
-                    f"use an integer, time or irregular index"
+            if dataset_id is not None and source_id != dataset_id:
+                raise self._artist_error(
+                    figure_id, axes_spec, artist,
+                    f"pairs columns of datasets {dataset_id!r} and {source_id!r}; the columns one artist draws "
+                    "together are in one table of one dataset",
                 )
-        if kind == "timeSeries" and axis_data_type_kind(axes_spec["xAxis"]) == "timeSeries":
-            source_id, _ = refs.parse_column_ref(artist["y"])
-            source = self.sources.get(source_id)
-            if source is not None:
-                self._require_absolute_time_on_time_axis(figure_id, axes_spec, artist, source_id, source.get("index"))
-        if kind == "timeSeries" and artist["transform"] != "identity":
-            raise LimelightError(
-                f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} timeSeries artist {artist['id']!r} "
-                f"has an unsupported transform; only identity is supported"
+            dataset_id = source_id
+        spec = self.datasets[dataset_id]
+        columns = [refs.parse_column_ref(ref)[1] for _, ref in refs_used]
+        tables = {spec.table_of(column).name for column in columns}
+        if len(tables) > 1:
+            raise self._artist_error(
+                figure_id, axes_spec, artist,
+                f"pairs columns of tables {', '.join(sorted(map(repr, tables)))} of dataset {dataset_id!r}; the "
+                "columns one artist draws together are in one table",
             )
+        table = spec.table_of(columns[0])
+        index_kind = lightspeed.axis_kind(table.index)
+        if kind in ("line", "scatter", "stem"):
+            rows = table_rows(spec, table)
+            if rows > MAX_ARTIST_ROWS:
+                raise self._artist_error(
+                    figure_id, axes_spec, artist,
+                    f"draws dataset {dataset_id!r}, whose table {table.name!r} has {rows:,} rows: a {kind} artist "
+                    f"reads at most {MAX_ARTIST_ROWS:,}; draw it with a timeSeries artist",
+                )
+        from_index = kind == "timeSeries" or (kind == "line" and artist.get("xOverride") is None)
+        if from_index and x_kind == "timeSeries":
+            # A line's x is its table's index; on a time axis that index has to
+            # put rows on a clock or a calendar. Elapsed time drawn there would
+            # read as dates near 1970, and row numbers as nothing at all.
+            if isinstance(table.index, ss.NoIndex):
+                raise self._artist_error(
+                    figure_id, axes_spec, artist,
+                    f"draws against a time axis, but dataset {dataset_id!r} has no index to take its x values from",
+                )
+            if index_kind.startswith("elapsed"):
+                raise self._artist_error(
+                    figure_id, axes_spec, artist,
+                    f"draws against a timeSeries axis, but dataset {dataset_id!r} has a relative time index "
+                    f"({index_kind}); give the index a start that is a moment, or use a continuous axis with the "
+                    "time unit as its label",
+                )
+        if kind == "timeSeries" and artist["transform"] != "identity":
+            raise self._artist_error(figure_id, axes_spec, artist, "has an unsupported transform; only identity is supported")
         visible_when = artist.get("visibleWhen")
         if visible_when is not None:
             self._require_text_control_parameter(visible_when["controlParameter"], f"artist {artist['id']!r} visibleWhen")
@@ -532,22 +504,6 @@ class _SemanticValidator:
                 f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
                 f"has linestyle 'none' and no marker, so it would draw nothing"
             )
-        if kind == "scatter":
-            for field in ("colorBy", "sizeBy"):
-                ref = artist.get(field)
-                if ref is None:
-                    continue
-                source_id, array_name = refs.parse_column_ref(ref)
-                if source_id not in self.dataset_arrays:
-                    raise LimelightError(
-                        f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                        f"{field} references unknown dataset {source_id!r}"
-                    )
-                if array_name not in self.dataset_arrays[source_id]:
-                    raise LimelightError(
-                        f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
-                        f"{field} references missing array {array_name!r} in source {source_id!r}"
-                    )
 
     def _validate_table_view_spec(self, figure: dict[str, Any], table_view_spec: dict[str, Any]) -> None:
         source_id = table_view_spec["data"]
@@ -567,7 +523,7 @@ class _SemanticValidator:
                 if column not in self.dataset_arrays[source_id]:
                     raise LimelightError(
                         f"FigureSpec {figure['id']!r} TableViewSpec {table_view_spec['id']!r} "
-                        f"references missing column {column!r} in source {source_id!r}"
+                        f"references missing column {column!r} in dataset {source_id!r}"
                     )
 
         displayed_columns = set(columns) if columns is not None else self.dataset_arrays[source_id]
@@ -657,7 +613,7 @@ class _SemanticValidator:
         if array_name not in self.dataset_arrays[source_id]:
             raise LimelightError(
                 f"FigureSpec {figure['id']!r} MapSpec {map_spec['id']!r} "
-                f"references missing array {array_name!r} in source {source_id!r}"
+                f"references missing array {array_name!r} in dataset {source_id!r}"
             )
 
     def _validate_map_geojson_layer(self, map_spec: dict[str, Any], layer: dict[str, Any]) -> None:

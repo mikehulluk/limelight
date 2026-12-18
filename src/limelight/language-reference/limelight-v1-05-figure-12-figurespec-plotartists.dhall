@@ -1,17 +1,21 @@
 -- Limelight v1 plot artist types.
 --
--- Plot artists bind source data arrays to rendered lines and scatter points.
+-- Plot artists bind dataset columns to rendered lines and scatter points.
 --
 -- Data-binding fields (`y`, `x`, `colorBy`, `sizeBy`, ...) are strings of the
--- form `table_id['column_name']`. Limelight resolves this at load time into an
--- IndexedArray - the named column plus the Index attached to that table. A
--- line/time-series artist's x-axis is implicit (the referenced array's own
--- Index) by default; a line artist may set `xOverride` to instead plot
+-- form `dataset_id['column_name']`: a column of a dataset (a seriessource
+-- recording; column names are unique across a recording). A
+-- line/time-series artist's x-axis is implicit (the index of the column's
+-- table) by default; a line artist may set `xOverride` to instead plot
 -- against an explicit column (e.g. a phase plot, where the x-axis is another
--- data array rather than the table's Index). Scatter-style artists always
--- name both axes explicitly via `x`. Fields on the same artist are not
--- required to name the same table - cross-table references are permitted,
--- not a validation error.
+-- column rather than the table's index). Scatter-style artists always name
+-- both axes explicitly via `x`. The columns one artist pairs are in one
+-- table of one dataset; anything else fails `verify`.
+--
+-- A dataset has no CSV or HDF5 kind: the artist says how a column is drawn.
+-- line, scatter and stem read their columns whole, and refuse a table of
+-- more than 1,000,000 rows (draw it with a timeSeries artist). A line
+-- breaks where a part of the table does not join the one before.
 
 let Core = ./limelight-v1-00-core.dhall
 
@@ -83,7 +87,8 @@ let ScatterArtist =
       , visibleWhen : Optional TextControlParameterMatch
       }
 
--- A large-series (min/max envelope) artist, backed by an entire hdf Source.
+-- A large-series (min/max envelope) artist: one column of any dataset, drawn
+-- by lightspeed from its pyramids.
 -- The envelope is drawn at one min/max bucket per pixel column; `targetBuckets`
 -- caps that, for a series that need not be drawn at full resolution.
 -- `color` is the envelope's edge lines (and the line itself once zoomed in

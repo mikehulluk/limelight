@@ -78,7 +78,7 @@ let StorySpacing =
 -- One face of a bundled font: a static file, at one weight, upright or italic.
 --
 -- `path` is where the file sits in the package and `sha256Prefix8` the first
--- eight hex digits of its SHA-256, the same fingerprint a Source carries, so
+-- eight hex digits of its SHA-256, the same fingerprint an image carries, so
 -- `verify` can tell a swapped file from the one the manifest was written
 -- against. `weight` is the CSS weight the file is (400 regular, 700 bold);
 -- a document asking for a weight the font has no face for gets the nearest.

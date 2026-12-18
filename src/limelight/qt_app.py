@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import calendar
 import html
+import math
 import io
 import json
 import logging
@@ -168,7 +169,9 @@ from .pdf_export import (
     write_story_pdf,
 )
 from .qt_downloads import RemoteDataBar, SettingsDialog, fetch_remote_files
-from .remote_files import RemoteFileNotDownloaded
+import seriessource as ss
+
+from .datasets import column_cells, column_coordinates, files_of, table_rows
 from .date_axis import format_date_axis, format_month_ordinal_axis
 from .settings import load_settings
 from . import updates
@@ -357,6 +360,12 @@ def _ensure_application() -> tuple[QApplication, bool]:
 
     _owned_application = app
     _configure_figure_typography()
+    from .settings import migrate_host_decisions
+
+    try:
+        migrate_host_decisions()
+    except OSError as error:
+        logger.warning("Could not move the remembered download hosts to seriessource: %s", error)
     return app, True
 
 
@@ -1960,9 +1969,13 @@ def _draw_plot_contents(
             artist_start_time = runtime.timing.start()
             try:
                 zoom_sync = _install_timeseries_artist(runtime, axes, artist)
-            except RemoteFileNotDownloaded as error:
-                logger.warning("Figure %r panel %r not drawn: %s", figure_id, axes_spec["id"], error)
-                axes.text(0.5, 0.5, str(error), ha="center", va="center", wrap=True, fontproperties=text.body)
+            except ss.NotDownloaded as error:
+                # Not downloaded, and no pyramid to draw its overview from:
+                # blanked, saying so; the remote-data bar downloads it.
+                dataset_id = refs.parse_column_ref(artist["y"])[0]
+                message = f"{dataset_id}: not downloaded - Download it from the bar above ({error})"
+                logger.warning("Figure %r panel %r not drawn: %s", figure_id, axes_spec["id"], message)
+                axes.text(0.5, 0.5, message, ha="center", va="center", wrap=True, fontproperties=text.body)
                 axes.set_axis_off()
                 return [], []
             if zoom_sync is not None:
@@ -1982,7 +1995,7 @@ def _draw_plot_contents(
         if not series.points:
             continue
         artist_start_time = runtime.timing.start()
-        x_values = _plot_x_values([x for x, _ in series.points], x_axis_binding)
+        x_values = _plot_x_values([x for x, _ in series.points], x_axis_binding, series.x_kind)
         y_values = [y for _, y in series.points]
         alpha = _to_float(artist.get("alpha"))
         y_name = artist.get("y") or ""
@@ -2026,17 +2039,6 @@ def _draw_plot_contents(
                 fill_baseline=_to_float(artist.get("fillBaseline")) or 0.0,
             )
             line_colors[y_name] = line.get_color()
-            if artist.get("missingMarker") != "none":
-                # The same red cross the large-series view draws at a missing
-                # sample, at the height of the last good one.
-                from lightspeed.mpl import add_missing_marks
-                from lightspeed.view import missing_sample_marks
-
-                mx, my = missing_sample_marks(
-                    np.asarray(x_values, dtype=float), np.array([np.nan if y is None else y for y in y_values], dtype=float)
-                )
-                if mx.size:
-                    add_missing_marks(axes).set_data(mx, my)
             artist_kind = "line"
             hover_label = series.label
         if hover_sink is not None:
@@ -2318,49 +2320,45 @@ class MapScatterSeries:
 
 
 def _map_scatter_points(runtime: LimelightRuntime, scatter: dict[str, Any]) -> MapScatterSeries:
-    longitude_table, longitude_column = refs.parse_column_ref(scatter["longitude"])
-    latitude_table, latitude_column = refs.parse_column_ref(scatter["latitude"])
-    longitude_rows = runtime.rows_for_source(longitude_table)
-    latitude_rows = (
-        longitude_rows if latitude_table == longitude_table else runtime.rows_for_source(latitude_table)
-    )
+    """A map scatter's points, its columns read from one table of one dataset."""
+    named = {field: refs.parse_column_ref(scatter[field]) for field in ("longitude", "latitude", "sizeBy", "colorBy")
+             if scatter.get(field) is not None}
+    datasets = {dataset_id for dataset_id, _ in named.values()}
+    if len(datasets) != 1:
+        raise LimelightError(f"map scatter {scatter.get('id')!r} pairs columns of datasets {sorted(datasets)}; "
+                             "the columns it draws are in one table of one dataset")
+    (dataset_id,) = datasets
+    columns = list(dict.fromkeys(column for _, column in named.values()))
+    data = runtime.table(dataset_id, columns, what=f"map scatter {scatter.get('id')!r}: ")
+    longitudes = column_coordinates(data.values[named["longitude"][1]])
+    latitudes = column_coordinates(data.values[named["latitude"][1]])
 
-    size_ref = scatter.get("sizeBy")
     size_values: list[float | None] | None = None
-    if size_ref is not None:
-        size_table, size_column = refs.parse_column_ref(size_ref)
-        size_rows = longitude_rows if size_table == longitude_table else runtime.rows_for_source(size_table)
-        size_values = [_to_float(row.get(size_column)) for row in size_rows]
+    if "sizeBy" in named:
+        size_values = column_coordinates(data.values[named["sizeBy"][1]])
 
-    color_ref = scatter.get("colorBy")
     color_values: list[Any] | None = None
     color_kind: str | None = None
     color_label: str | None = None
-    if color_ref is not None:
-        color_table, color_column = refs.parse_column_ref(color_ref)
-        color_rows = longitude_rows if color_table == longitude_table else runtime.rows_for_source(color_table)
-        raw_color_values = [row.get(color_column) for row in color_rows]
+    if "colorBy" in named:
+        color_column = named["colorBy"][1]
         color_label = color_column
-        non_null = [value for value in raw_color_values if value is not None]
-        if non_null and all(_to_float(value) is not None for value in non_null):
+        if data.table.columns[color_column].dtype in ("integer", "natural", "double"):
             color_kind = "continuous"
-            color_values = [_to_float(value) for value in raw_color_values]
+            color_values = column_coordinates(data.values[color_column])
         else:
             color_kind = "categorical"
-            color_values = [str(value) if value is not None else None for value in raw_color_values]
-
-    count = min(len(longitude_rows), len(latitude_rows))
-    if size_values is not None:
-        count = min(count, len(size_values))
-    if color_values is not None:
-        count = min(count, len(color_values))
+            color_values = [
+                str(value) if value is not None else None
+                for value in column_cells(data.values[color_column], data.table.columns[color_column])
+            ]
 
     points = []
     sizes = [] if size_values is not None else None
     colors = [] if color_values is not None else None
-    for index in range(count):
-        longitude = _to_float(longitude_rows[index].get(longitude_column))
-        latitude = _to_float(latitude_rows[index].get(latitude_column))
+    for index in range(data.rows):
+        longitude = longitudes[index]
+        latitude = latitudes[index]
         if longitude is not None and latitude is not None:
             points.append((longitude, latitude))
             if sizes is not None:
@@ -2691,8 +2689,8 @@ def _axis_is_utc(axis_binding: dict[str, Any]) -> bool:
     """A timeSeries axis whose coordinates are matplotlib date numbers.
 
     That is every timeSeries axis except the two that draw period ordinals
-    (CalendarDay, monthOrdinal1970): the UTC limits, an absolute time index
-    (refs.time_axis_affine) and a matplotlibDateNumber column all land in
+    (CalendarDay, monthOrdinal1970): the UTC limits, a table's index on a
+    clock or calendar (lightspeed.axis_kind) and a datetime column all land in
     days since the epoch, and CalendarDay's ordinals are converted to it
     before drawing (_plot_x_values), so the date formatter fits them too.
     """
@@ -3078,6 +3076,9 @@ class LimelightWindow(QMainWindow):
         dbg_server_port: int | None = None,
     ) -> None:
         super().__init__()
+        # The app reads with downloads off: a url file is fetched only once the
+        # reader agrees (qt_downloads), and a series not downloaded is blanked.
+        ss.downloads("never")
         self.debug_timing = debug_timing
         self.runtime = LimelightRuntime(package, manifest, debug_timing=debug_timing)
         self._dbg_server: Any = None
@@ -3124,7 +3125,7 @@ class LimelightWindow(QMainWindow):
         self._remote_bar_toolbar.toggleViewAction().setVisible(False)
         self._remote_bar_toolbar.addWidget(self.remote_bar)
         self.addToolBar(Qt.ToolBarArea.TopToolBarArea, self._remote_bar_toolbar)
-        self._remote_bar_toolbar.setVisible(bool(self.runtime.remote_files()))
+        self._remote_bar_toolbar.setVisible(bool(self.runtime.urls()))
 
         self._build_central_tabs()
 
@@ -3167,7 +3168,7 @@ class LimelightWindow(QMainWindow):
 
     def _fetch_remote_data(self) -> None:
         """Fetch the open package's remote files (asking first), then redraw if any arrived."""
-        has_remote = bool(self.runtime.remote_files())
+        has_remote = bool(self.runtime.urls())
         self._remote_bar_toolbar.setVisible(has_remote)
         if not has_remote or self._fetching_remote_data:
             return
@@ -3181,13 +3182,14 @@ class LimelightWindow(QMainWindow):
             self._build_central_tabs()
 
     def _sign_out_of(self, resource: str) -> None:
-        from . import remote_auth
+        from seriessource import signin
+
         from .qt_downloads import run_off_gui_thread, summarize
 
-        store = remote_auth.default_store()
+        store = signin.store()
         try:
             run_off_gui_thread(lambda: store.sign_out(resource))
-        except remote_auth.SignInError as error:
+        except ss.SignInError as error:
             QMessageBox.warning(self, "Sign Out", str(error))
         self.remote_bar.show_summary(summarize(self.runtime, store))
 
@@ -3234,7 +3236,7 @@ class LimelightWindow(QMainWindow):
             (self._build_story_tab(), "Story", bool(runtime.story_blocks)),
             (self._build_figures_tab(), "Figures", bool(self._plot_spec_ids())),
             (self._build_tables_tab(), "Tables", bool(self._table_spec_ids())),
-            (self._build_data_tab(), "Data", bool(runtime.sources)),
+            (self._build_data_tab(), "Data", bool(runtime.datasets)),
             (self._build_control_parameters_tab(), "Parameters", bool(runtime.control_parameters)),
         ):
             index = tabs.addTab(widget, title)
@@ -3353,8 +3355,8 @@ class LimelightWindow(QMainWindow):
         try:
             package = open_limelight(path)
             manifest = package.manifest_json()
-            validate_manifest_semantics(manifest)
-        except (FileNotFoundError, LimelightError, OSError) as error:
+            validate_manifest_semantics(manifest, package.datasets(manifest))
+        except (FileNotFoundError, LimelightError, OSError, ss.Error) as error:
             logger.exception("%s failed while reading %s", error_title, path)
             QMessageBox.critical(self, error_title, str(error))
             return
@@ -3666,18 +3668,17 @@ class LimelightWindow(QMainWindow):
         info_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(info_label)
 
-        sources = self.runtime.manifest.get("sources") or []
         provenance_rows = []
-        for source in sources:
-            provenance = source.get("provenance")
+        for dataset_id, spec in self.runtime.datasets.items():
+            provenance = spec.provenance
             if not provenance:
                 continue
             provenance_rows.append(
                 (
-                    optional_field(source, "title") or source["id"],
-                    optional_field(provenance, "origin") or "",
-                    optional_field(provenance, "releaseDate") or "",
-                    optional_field(provenance, "url") or "",
+                    spec.title or dataset_id,
+                    provenance.get("origin") or "",
+                    provenance.get("releaseDate") or "",
+                    provenance.get("url") or "",
                 )
             )
 
@@ -3755,7 +3756,7 @@ class LimelightWindow(QMainWindow):
             if not progress.wasCanceled():
                 QMessageBox.warning(self, "Export to PDF", str(error))
             return
-        except (LimelightError, OSError) as error:
+        except (LimelightError, OSError, ss.Error) as error:
             progress.close()
             logger.exception("Could not export the story to PDF")
             QMessageBox.critical(
@@ -3996,7 +3997,7 @@ class LimelightWindow(QMainWindow):
             return
         try:
             self.runtime.export_table_csv(source_id, None, path)
-        except (OSError, LimelightError) as error:
+        except (OSError, LimelightError, ss.Error) as error:
             logger.exception("Save to CSV failed for %s", path)
             QMessageBox.critical(self, "Save to CSV", str(error))
             return
@@ -4011,56 +4012,22 @@ class LimelightWindow(QMainWindow):
         tree.itemDoubleClicked.connect(self._on_data_double_clicked)
         layout.addWidget(tree)
 
-        for source in self.runtime.manifest["sources"]:
-            if "yArrays" in source:
-                source_item = QTreeWidgetItem(
-                    [
-                        optional_field(source, "title") or source["id"],
-                        "hdf source",
-                        source["remote"]["url"] if source.get("remote")
-                        else source["local"]["path"] if source.get("local")
-                        else source["path"],
-                        "",
-                    ]
-                )
-                source_item.setData(0, Qt.UserRole, ("table", source["id"]))
-                tree.addTopLevelItem(source_item)
-                for y_array in source["yArrays"]:
-                    array_schema = y_array["schema"]
-                    array_item = QTreeWidgetItem(
-                        [
-                            optional_field(array_schema, "label") or array_schema["name"],
-                            array_schema["dtype"],
-                            optional_field(array_schema, "unit") or "",
-                            "",
-                        ]
-                    )
-                    array_item.setData(0, Qt.UserRole, ("array", source["id"], array_schema["name"]))
-                    source_item.addChild(array_item)
-                source_item.setExpanded(True)
-                continue
-
-            source_item = QTreeWidgetItem(
-                [
-                    optional_field(source, "title") or source["id"],
-                    "source",
-                    source["path"],
-                    "",
-                ]
-            )
-            source_item.setData(0, Qt.UserRole, ("table", source["id"]))
+        for dataset_id, spec in self.runtime.datasets.items():
+            files = [str(file) for file in files_of(spec)]
+            source_item = QTreeWidgetItem([spec.title or dataset_id, "dataset", ", ".join(files), ""])
+            source_item.setData(0, Qt.UserRole, ("table", dataset_id))
             tree.addTopLevelItem(source_item)
-            for array in source.get("schema") or []:
-                array_item = QTreeWidgetItem(
-                    [
-                        optional_field(array, "label") or array["name"],
-                        array["dtype"],
-                        optional_field(array, "unit") or "",
-                        "",
-                    ]
-                )
-                array_item.setData(0, Qt.UserRole, ("array", source["id"], array["name"]))
-                source_item.addChild(array_item)
+            for table in spec.tables:
+                try:
+                    rows: int | None = table_rows(spec, table)
+                except ss.Error:
+                    rows = None
+                for column in table.columns:
+                    array_item = QTreeWidgetItem(
+                        [column.label or column.name, column.dtype, column.unit or "", "" if rows is None else f"{rows:,}"]
+                    )
+                    array_item.setData(0, Qt.UserRole, ("array", dataset_id, column.name))
+                    source_item.addChild(array_item)
             source_item.setExpanded(True)
 
         tree.resizeColumnToContents(0)
@@ -4928,7 +4895,7 @@ class TableViewWindow(QMainWindow):
                 return
         try:
             self.runtime.export_table_csv(self.source_id, self.column, path)
-        except (OSError, LimelightError) as error:
+        except (OSError, LimelightError, ss.Error) as error:
             logger.exception("Save to CSV failed for %s", path)
             QMessageBox.critical(self, "Save to CSV", str(error))
             return
@@ -6122,7 +6089,7 @@ class InteractiveFigureViewPanel(QWidget):
 
     def _disconnect_zoom_syncs(self) -> None:
         for zoom_sync in self._zoom_syncs:
-            zoom_sync.disconnect()
+            zoom_sync.close()
         self._zoom_syncs = []
 
     def _on_hover(self, event: Any) -> None:
@@ -6143,7 +6110,9 @@ class InteractiveFigureViewPanel(QWidget):
                 continue
             display = point.axes.transData.transform(np.column_stack([point.x, point.y]))
             distances_sq = (display[:, 0] - event.x) ** 2 + (display[:, 1] - event.y) ** 2
-            index = int(np.argmin(distances_sq))
+            if np.isnan(distances_sq).all():
+                continue
+            index = int(np.nanargmin(distances_sq))
             distance_sq = float(distances_sq[index])
             if distance_sq < best_distance_sq:
                 best_distance_sq = distance_sq
@@ -6323,9 +6292,13 @@ class InteractiveFigureViewPanel(QWidget):
         else:
             self.redraw()
 
-def _plot_x_values(values: Sequence[float], axis_binding: dict[str, Any]) -> list[float]:
-    if _axis_calendar(axis_binding) == "CalendarDay":
-        return [_calendar_day_to_matplotlib(value) for value in values]
+def _plot_x_values(values: Sequence[float], axis_binding: dict[str, Any], x_kind: str | None = None) -> list[float]:
+    """x as the axis draws it. A table's index is already in its axis kind's
+    coordinates (`lightspeed.axis_kind`: days since 1970 for dates), as a
+    lightspeed series on the same axes is; a column's dates are day
+    ordinals, which a CalendarDay axis draws as days since 1970 too."""
+    if x_kind is None and _axis_calendar(axis_binding) == "CalendarDay":
+        return [value if math.isnan(value) else _calendar_day_to_matplotlib(value) for value in values]
     return list(values)
 
 
@@ -6404,28 +6377,44 @@ def _is_timeseries_artist(artist: dict[str, Any]) -> bool:
 
 
 def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dict[str, Any]) -> Any | None:
-    from . import largeseries_bridge
+    """A timeSeries artist: its column drawn by lightspeed (`plot_series`),
+    which builds the pyramids it has none of in lightspeed's cache folder.
+    Returns the `SeriesPlot`, which follows the zoom until closed."""
+    import lightspeed
 
     source_id, column = refs.parse_column_ref(artist["y"])
-    source = runtime.sources.get(source_id)
-    if source is None:
+    spec = runtime.datasets.get(source_id)
+    if spec is None:
         return None
+    report = runtime.cache_progress
+    progress = (lambda done, total: report(source_id, column, done, total)) if report is not None else None
+    options: dict[str, Any] = {}
+    if artist.get("missingMarker") is not None:
+        options["missing_marker"] = artist["missingMarker"]
+    try:
+        return _plot_series(lightspeed, runtime, axes, spec, column, artist, progress, options)
+    except ss.NotDownloaded:
+        raise
+    except (ss.Error, lightspeed.InvalidSeriesError) as error:
+        # Shown in the figure's place: say which dataset.
+        raise LimelightError(f"{source_id}: {error}") from error
 
-    handle = largeseries_bridge.get_or_build_cache(runtime, source_id, column, source)
-    spec = largeseries_bridge.hdf_source_spec(source, runtime.package, column)
-    return largeseries_bridge.install_timeseries_artist(
+
+def _plot_series(lightspeed: Any, runtime: LimelightRuntime, axes: Any, spec: Any, column: str,
+                 artist: dict[str, Any], progress: Any, options: dict[str, Any]) -> Any:
+    return lightspeed.plot_series(
         axes,
-        handle,
         spec,
+        column,
         target_buckets=artist.get("targetBuckets"),
         color=artist.get("color"),
         fill_color=artist.get("fillColor"),
         fill_alpha=artist.get("fillAlpha"),
-        missing_marker=artist.get("missingMarker"),
-        missing_styles=largeseries_bridge.missing_styles_of(source),
         indicator=runtime.debug_ui,
         indicator_font=runtime.figure_text().badge,
         timing=runtime.timing,
+        progress=progress,
+        **options,
     )
 
 
