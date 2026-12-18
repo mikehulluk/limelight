@@ -21,9 +21,8 @@ from __future__ import annotations
 import html
 import logging
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
-from urllib.parse import urlsplit
 
 from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication
@@ -48,54 +47,12 @@ from PySide6.QtWidgets import (
 import seriessource as ss
 from seriessource import signin
 from seriessource.errors import format_size
-from seriessource.fetching import MAX_TRIES, is_downloaded
+from seriessource.fetching import MAX_TRIES
 from seriessource.signin import Device, SignInPlan, Token, TokenStore
 
-ALLOWED = "allow"
-BLOCKED = "block"
+from .download_policy import ALLOWED, BLOCKED, Wanted, consent_decisions, plan
 
 logger = logging.getLogger("limelight.downloads")
-
-# (dataset title or id, the file it names)
-Wanted = tuple[str, ss.Url]
-
-
-def host_of(url: ss.Url) -> str:
-    return urlsplit(url.url).hostname or ""
-
-
-def host_decision(host: str) -> str | None:
-    """"allow", "block", or None: the user's decision for exactly `host`."""
-    return ss.downloads.decisions().get(host)
-
-
-# ---------------------------------------------------------------- decisions (no widgets)
-
-
-@dataclass
-class HostPlan:
-    """What to do with each host's missing files before anything is fetched."""
-
-    blocked: dict[str, list[Wanted]] = field(default_factory=dict)
-    allowed: dict[str, list[Wanted]] = field(default_factory=dict)
-    to_ask: dict[str, list[Wanted]] = field(default_factory=dict)
-
-
-def plan_hosts(wanted: list[Wanted], decision_of: Callable[[str], str | None] = host_decision) -> HostPlan:
-    """Sort missing files by their host's remembered decision; Blocked beats Allowed (settings)."""
-    plan = HostPlan()
-    for item in wanted:
-        host = host_of(item[1])
-        decision = decision_of(host)
-        bucket = plan.blocked if decision == BLOCKED else plan.allowed if decision == ALLOWED else plan.to_ask
-        bucket.setdefault(host, []).append(item)
-    return plan
-
-
-def consent_decisions(download: bool, remembered_hosts: list[str]) -> dict[str, str]:
-    """What the consent dialog's answer remembers: only for the hosts ticked, exact hosts only."""
-    decision = ALLOWED if download else BLOCKED
-    return {host: decision for host in remembered_hosts}
 
 
 def describe_host(host: str) -> tuple[str, str | None, str | None]:
@@ -509,7 +466,7 @@ class HostSummary:
 def summarize(runtime: Any, store: TokenStore) -> list[HostSummary]:
     by_host: dict[str, list[ss.Url]] = {}
     for _, url in runtime.urls():
-        by_host.setdefault(host_of(url), []).append(url)
+        by_host.setdefault(url.host, []).append(url)
     entries = []
     for host, urls in sorted(by_host.items()):
         token = None
@@ -520,8 +477,8 @@ def summarize(runtime: Any, store: TokenStore) -> list[HostSummary]:
         entries.append(
             HostSummary(
                 host=host,
-                missing=sum(1 for url in urls if not is_downloaded(url)),
-                blocked=host_decision(host) == BLOCKED,
+                missing=sum(1 for url in urls if not url.downloaded()),
+                blocked=ss.downloads.decisions().get(host) == BLOCKED,
                 token=token,
             )
         )
@@ -547,28 +504,23 @@ def fetch_remote_files(
 ) -> bool:
     """Download what the open package needs, asking first; True if anything new was downloaded."""
     store = store if store is not None else signin.store()
-    missing: dict[str, Wanted] = {}
-    for dataset_id, url in runtime.urls():
-        if not is_downloaded(url) and url.sha256 not in missing:
-            missing[url.sha256] = (runtime.datasets[dataset_id].title or dataset_id, url)
-    if not missing:
+    hosts = plan((runtime.datasets[dataset_id].title or dataset_id, url) for dataset_id, url in runtime.urls())
+    if not (hosts.blocked or hosts.allowed or hosts.to_ask):
         if bar is not None:
             bar.show_summary(summarize(runtime, store))
         return False
 
-    plan = plan_hosts(list(missing.values()))
-    for host in plan.blocked:
+    for host in hosts.blocked:
         logger.info("Not contacting %s: it is Blocked", host)
-    approved = [item for items in plan.allowed.values() for item in items]
-    if plan.to_ask:
-        dialog = ConsentDialog(parent, plan.to_ask)
+    accepted = False
+    if hosts.to_ask:
+        dialog = ConsentDialog(parent, hosts.to_ask)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         for host, decision in dialog.decisions(accepted).items():
             ss.downloads.decide(host, decision)
-        if accepted:
-            approved.extend(item for items in plan.to_ask.values() for item in items)
-        else:
-            logger.info("Reader declined to download from %s", ", ".join(sorted(plan.to_ask)))
+        if not accepted:
+            logger.info("Reader declined to download from %s", ", ".join(sorted(hosts.to_ask)))
+    approved = hosts.approved(also_to_ask=accepted)
 
     downloaded = False
     failures: list[str] = []
@@ -581,7 +533,7 @@ def fetch_remote_files(
         retry: list[ss.Url] = []
         signed_in_hosts: dict[str, bool] = {}
         for remote, need in needs:
-            host = host_of(remote)
+            host = remote.host
             if host not in signed_in_hosts:
                 signed_in_hosts[host] = sign_in(parent, need, store, bar=bar) is not None
             if signed_in_hosts[host]:
@@ -624,7 +576,7 @@ def _download_in_background(
         for index, remote in enumerate(remotes):
             if cancel.is_set():
                 break
-            host = host_of(remote)
+            host = remote.host
             signals.progress.emit(index + 1, host)
             try:
                 ss.fetch(

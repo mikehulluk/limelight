@@ -18,7 +18,6 @@ import pytest
 import seriessource as ss
 from conftest import Reply
 from seriessource import signin
-from seriessource.fetching import is_downloaded
 
 from limelight import Figure, cli, hdf_dataset, settings
 from limelight.app import LimelightRuntime
@@ -92,7 +91,7 @@ def test_a_url_without_a_local_copy_is_downloaded_once_to_be_checked(tmp_path: P
     dataset = hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1),
                           url=URL, sha256=url.sha256, size_bytes=url.size_bytes)
     assert len(https_server.requests_to("/recordings/rec.h5")) == 1
-    assert is_downloaded(url) and dataset["v"][5] == 5.0
+    assert url.downloaded() and dataset["v"][5] == 5.0
     with pytest.raises(ValueError, match="sha256 and size_bytes"):
         hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], url=URL)
 
@@ -172,14 +171,14 @@ def test_verify_with_allow_downloads_fetches_and_checks(tmp_path: Path, https_se
     assert cli.main(["verify", "--allow-downloads", str(folder)]) == 0
     out = capsys.readouterr().out
     assert "UNCHECKED" not in out and f"OK {folder}" in out
-    assert is_downloaded(_url(h5))
+    assert _url(h5).downloaded()
 
 
 def test_verify_fails_when_the_served_file_is_not_the_one_described(tmp_path: Path, https_server, capsys) -> None:
     folder, h5 = _package(tmp_path)
     https_server.route("GET", URL, Reply(200, b"x" * h5.stat().st_size))
     assert cli.main(["verify", "--allow-downloads", str(folder)]) == 1
-    assert not is_downloaded(_url(h5))
+    assert not _url(h5).downloaded()
 
 
 def test_blocked_hosts_are_refused_even_with_allow_downloads(tmp_path: Path, https_server, capsys) -> None:
@@ -249,9 +248,9 @@ def test_downloaded_data_can_be_deleted(tmp_path: Path, https_server) -> None:
     h5 = _h5(tmp_path / "rec.h5")
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
     ss.fetch(_url(h5))
-    assert is_downloaded(_url(h5))
+    assert _url(h5).downloaded()
     ss.delete_downloads()
-    assert not is_downloaded(_url(h5))
+    assert not _url(h5).downloaded()
 
 
 def _runtime(folder: Path):
@@ -270,7 +269,7 @@ def test_an_allowed_host_is_downloaded_without_asking(qt_app, tmp_path: Path, mo
     try:
         bar = qt_downloads.RemoteDataBar()
         assert qt_downloads.fetch_remote_files(None, runtime, bar=bar) is True
-        assert is_downloaded(_url(h5))
+        assert _url(h5).downloaded()
         assert "Data from data.<b>example.org</b>" in bar.text()
     finally:
         runtime.close()
@@ -319,7 +318,7 @@ def test_the_reader_is_asked_and_can_remember_allow(qt_app, tmp_path: Path, monk
     package, runtime = _runtime(folder)
     try:
         qt_downloads.fetch_remote_files(None, runtime)
-        assert is_downloaded(_url(h5))
+        assert _url(h5).downloaded()
     finally:
         runtime.close()
         package.close()
@@ -364,7 +363,7 @@ def test_a_declined_download_fetches_nothing(qt_app, tmp_path: Path, monkeypatch
     package, runtime = _runtime(folder)
     try:
         qt_downloads.fetch_remote_files(None, runtime)
-        assert not is_downloaded(_url(h5))
+        assert not _url(h5).downloaded()
     finally:
         runtime.close()
         package.close()

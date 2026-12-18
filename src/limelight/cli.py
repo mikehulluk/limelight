@@ -7,7 +7,6 @@ import logging
 import sys
 from pathlib import Path
 from typing import Any, Sequence
-from urllib.parse import urlsplit
 
 import seriessource as ss
 
@@ -54,34 +53,28 @@ def _download(specs: Sequence[Any], allow_all: bool) -> None:
     it reads after is read with downloads off: a file left behind is
     UNCHECKED (verify) or a figure that cannot be drawn (pdf). A download
     that fails is an error."""
-    from seriessource.fetching import is_downloaded
+    from .download_policy import plan
 
-    decisions = ss.downloads.decisions()
-    for spec in specs:
-        for url in spec.urls():
-            host = urlsplit(url.url).hostname or ""
-            if is_downloaded(url) or decisions.get(host) == "block":
-                continue
-            if not (allow_all or decisions.get(host) == "allow"):
-                continue
-            print(f"Downloading {url.url} ({url.size_bytes:,} bytes)", file=sys.stderr)
-            last = [-1]
+    for _, url in plan(("", url) for spec in specs for url in spec.urls()).approved(also_to_ask=allow_all):
+        host = url.host
+        print(f"Downloading {url.url} ({url.size_bytes:,} bytes)", file=sys.stderr)
+        last = [-1]
 
-            def progress(_url: str, done: int, total: int) -> None:
-                tenth = 10 * done // max(total, 1)
-                if tenth != last[0]:
-                    last[0] = tenth
-                    print(f"  {10 * tenth}% of {url.url}", file=sys.stderr)
+        def progress(_url: str, done: int, total: int) -> None:
+            tenth = 10 * done // max(total, 1)
+            if tenth != last[0]:
+                last[0] = tenth
+                print(f"  {10 * tenth}% of {url.url}", file=sys.stderr)
 
-            def waiting(_url: str, seconds: float, attempt: int, host: str = host) -> None:
-                print(f"  {host} is busy; trying again in {seconds:.0f} s (try {attempt + 1})", file=sys.stderr)
+        def waiting(_url: str, seconds: float, attempt: int, host: str = host) -> None:
+            print(f"  {host} is busy; trying again in {seconds:.0f} s (try {attempt + 1})", file=sys.stderr)
 
-            try:
-                ss.fetch(url, progress=progress, on_wait=waiting)
-            except ss.NeedsSignIn as need:
-                raise LimelightError(f"{need}; run: LL login {url.url}") from None
-            except ss.Error as error:
-                raise LimelightError(str(error)) from None
+        try:
+            ss.fetch(url, progress=progress, on_wait=waiting)
+        except ss.NeedsSignIn as need:
+            raise LimelightError(f"{need}; run: LL login {url.url}") from None
+        except ss.Error as error:
+            raise LimelightError(str(error)) from None
 
 
 def _run_login(url: str) -> int:

@@ -14,7 +14,6 @@ import pytest
 import seriessource as ss
 from conftest import FakeKeyring, Reply, Seen
 from seriessource import signin
-from seriessource.fetching import is_downloaded
 from seriessource.signin import DEVICE_CODE_GRANT, Device, SignInPlan, Token, TokenStore
 
 from limelight import cli
@@ -78,28 +77,39 @@ def qt_app():
     return QApplication.instance() or QApplication([])
 
 
-def test_blocked_beats_allowed_and_unknown_hosts_are_asked(qt_app) -> None:
-    from limelight import qt_downloads
+def test_blocked_beats_allowed_and_unknown_hosts_are_asked() -> None:
+    from limelight.download_policy import plan
 
     ss.downloads.decide("a.example.org", "block")
     ss.downloads.decide("b.example.org", "allow")
     wanted = [
-        ("one", _url("https://a.example.org/x.h5")),
-        ("two", _url("https://b.example.org/y.h5")),
-        ("three", _url("https://c.example.org/z.h5")),
+        ("one", _url("https://a.example.org/x.h5", b"x")),
+        ("two", _url("https://b.example.org/y.h5", b"y")),
+        ("three", _url("https://c.example.org/z.h5", b"z")),
     ]
-    plan = qt_downloads.plan_hosts(wanted)
-    assert list(plan.blocked) == ["a.example.org"]
-    assert list(plan.allowed) == ["b.example.org"]
-    assert list(plan.to_ask) == ["c.example.org"]
+    hosts = plan(wanted)
+    assert list(hosts.blocked) == ["a.example.org"]
+    assert list(hosts.allowed) == ["b.example.org"]
+    assert list(hosts.to_ask) == ["c.example.org"]
+    assert [title for title, _ in hosts.approved(also_to_ask=False)] == ["two"]
+    assert [title for title, _ in hosts.approved(also_to_ask=True)] == ["two", "three"]
+
+
+def test_a_host_is_named_as_seriessource_names_it() -> None:
+    from limelight.download_policy import plan
+
+    ss.downloads.decide("xn--bcher-kva.example", "allow")
+    hosts = plan([("one", _url("https://BÜCHER.example./x.h5"))])
+    assert list(hosts.allowed) == ["xn--bcher-kva.example"]
 
 
 def test_the_consent_dialog_decisions(qt_app) -> None:
     from limelight import qt_downloads
+    from limelight.download_policy import consent_decisions
 
-    assert qt_downloads.consent_decisions(True, ["a.example.org"]) == {"a.example.org": "allow"}
-    assert qt_downloads.consent_decisions(False, ["a.example.org"]) == {"a.example.org": "block"}
-    assert qt_downloads.consent_decisions(True, []) == {}
+    assert consent_decisions(True, ["a.example.org"]) == {"a.example.org": "allow"}
+    assert consent_decisions(False, ["a.example.org"]) == {"a.example.org": "block"}
+    assert consent_decisions(True, []) == {}
 
     dialog = qt_downloads.ConsentDialog(None, {
         "data.instrument.example.org": [("rec", _url("https://data.instrument.example.org/a.h5"))],
@@ -186,7 +196,7 @@ def test_the_app_signs_in_on_the_gui_thread_and_retries_the_file(qt_app, https_s
     bar = qt_downloads.RemoteDataBar()
     assert qt_downloads.fetch_remote_files(None, Runtime(), bar=bar, store=store) is True
     assert shown == ["BKDF-QRTW"]
-    assert is_downloaded(_url())
+    assert _url().downloaded()
     assert "signed in as x@y" in bar.text() and RESOURCE in bar.sign_out_buttons
 
 
@@ -218,4 +228,4 @@ def test_the_cli_uses_a_stored_token(https_server, monkeypatch) -> None:
     ss.downloads.decide("data.example.org", "allow")
     spec = SimpleNamespace(urls=lambda: [_url()])
     cli._download([spec], False)
-    assert is_downloaded(_url())
+    assert _url().downloaded()

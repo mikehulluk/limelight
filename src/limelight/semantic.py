@@ -34,11 +34,9 @@ def verify_datasets(datasets: dict[str, Any]) -> list[str]:
     block and checks it, and every value as reading does (types, categories,
     status codes, the order of times). A dataset reading a `url` file not
     downloaded is not read: returned, a line each, for UNCHECKED."""
-    from seriessource.fetching import is_downloaded
-
     unchecked = []
     for dataset_id, spec in datasets.items():
-        missing = [url for url in spec.urls() if not is_downloaded(url)]
+        missing = [url for url in spec.urls() if not url.downloaded()]
         if missing:
             unchecked.extend(f"{dataset_id}: {url.url} is not downloaded" for url in missing)
             continue
