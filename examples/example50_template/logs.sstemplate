@@ -1,0 +1,55 @@
+{
+ "seriessource": 1,
+ "kind": "template",
+ "files": {
+  "kind": "glob",
+  "glob": "raw/logs/run-*.csv"
+ },
+ "updates": "append",
+ "id": "rig",
+ "title": "Test rig logs",
+ "tables": [
+  {
+   "name": "force",
+   "index": {
+    "kind": "irregularTime",
+    "column": "time",
+    "unit": "s",
+    "start": "2026-12-18T09:00:00Z"
+   },
+   "columns": [
+    {
+     "name": "time",
+     "dtype": "double",
+     "unit": "s"
+    },
+    {
+     "name": "force",
+     "dtype": "double",
+     "label": "Force",
+     "unit": "N"
+    }
+   ],
+   "part": {
+    "arrays": {
+     "time": {
+      "kind": "csv",
+      "file": {
+       "kind": "pattern",
+       "pattern": "{file}"
+      },
+      "column": "Time (s)"
+     },
+     "force": {
+      "kind": "csv",
+      "file": {
+       "kind": "pattern",
+       "pattern": "{file}"
+      },
+      "column": "Force (N)"
+     }
+    }
+   }
+  }
+ ]
+}
