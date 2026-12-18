@@ -1,5 +1,9 @@
 # Design: dataset packages (`.llds` / `.lldsf` / `.lldsf.local`)
 
+> **Superseded** by `~/dev/lightspeed/doc/seriessource.md` §15: datasets are
+> seriessource recordings (`.ssrec`). Kept for its history; what it says of
+> dataset packages, their names and their manifests no longer holds.
+
 **Status: implemented, 2026-12-03.** Replaces the dedupe TODO
 (`figure-package-dataset-dedupe.md`, now deleted): figures share a dataset by
 referring to one dataset package, rather than by each carrying a copy that

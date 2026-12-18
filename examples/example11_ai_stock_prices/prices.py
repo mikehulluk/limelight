@@ -62,7 +62,7 @@ def summary(prices: Prices) -> list[dict]:
     return rows
 
 
-def sources(prices: Prices) -> list:
+def datasets(prices: Prices) -> list:
     """The three datasets: the closes, the closes indexed to the first day, and the summary."""
     first, last = prices.days[0], prices.days[-1]
     provenance = SourceProvenance(

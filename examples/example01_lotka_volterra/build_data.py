@@ -24,11 +24,11 @@ STATISTICS = ["min", "max", "mean", "sd"]
 
 def main() -> None:
     run_here(__file__)
-    sources = []
+    datasets = []
     runs = simulations()
     for dataset_id, (times, prey, predator) in runs.items():
         title, prey_label, predator_label = TITLES[dataset_id]
-        sources.append(
+        datasets.append(
             csv_dataset(
                 id=dataset_id,
                 title=title,
@@ -48,7 +48,7 @@ def main() -> None:
             )
         )
     prey_stats = summary_statistics(runs["population-simulation"][1])
-    sources.append(
+    datasets.append(
         csv_dataset(
             id="prey-summary-stats",
             title="Prey population summary statistics",
@@ -59,8 +59,8 @@ def main() -> None:
             },
         )
     )
-    for source in sources:
-        print(write_dataset(source, dataset_path(source.id), overwrite=True))
+    for dataset in datasets:
+        print(write_dataset(dataset, dataset_path(dataset.id), overwrite=True))
 
 
 if __name__ == "__main__":

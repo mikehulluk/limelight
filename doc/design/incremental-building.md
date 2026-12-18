@@ -1,5 +1,9 @@
 # Incremental building
 
+> **Superseded** by `~/dev/lightspeed/doc/seriessource.md` §15: datasets are
+> seriessource recordings (`.ssrec`). Kept for its history; what it says of
+> the `.local` names, local residency and dataset packages no longer holds.
+
 **Status: design doc. Phases 1-3 - suffixes, local residency, the
 local-path rules, `LL bundle`, `FigureContext` and figure packages - are
 implemented (unreleased, after 0.0.28); `LL preview-figures` and bundling a

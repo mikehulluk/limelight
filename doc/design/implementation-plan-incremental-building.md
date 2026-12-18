@@ -1,5 +1,9 @@
 # Implementation plan: incremental building (`.pfig`/`.pfigf`, `.llf`/`.llf.local`, `FigureContext`)
 
+> **Superseded** by `~/dev/lightspeed/doc/seriessource.md` §15: datasets are
+> seriessource recordings (`.ssrec`). Kept for its history; what it says of
+> the `.local` names, local residency and dataset packages no longer holds.
+
 **Status: Phases 1-3 implemented (unreleased, after 0.0.28):
 `src/limelight/local_files.py`, `src/limelight/bundle.py`,
 `src/limelight/figure_package.py`, `FigureContext` in

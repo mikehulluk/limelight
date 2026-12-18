@@ -12,7 +12,7 @@ from limelight.build import run_here
 def main() -> None:
     run_here(__file__)
     signal = build_signal()
-    sources = [
+    datasets = [
         csv_dataset(
             id="composite-signal",
             title="Composite sinusoidal signal",
@@ -32,8 +32,8 @@ def main() -> None:
             index=Index.no_index(),
         ),
     ]
-    for source in sources:
-        print(write_dataset(source, dataset_path(source.id), overwrite=True))
+    for dataset in datasets:
+        print(write_dataset(dataset, dataset_path(dataset.id), overwrite=True))
 
 
 if __name__ == "__main__":

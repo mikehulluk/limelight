@@ -13,9 +13,9 @@ CACHE_DIR_ENV_VAR = "LIMELIGHT_CACHE_DIR"
 def resolve_cache_dir(cache_dir: str | Path | None = None) -> Path:
     """Resolve (and create) Limelight's cache directory.
 
-    Everything Limelight caches lives here: large-series caches (built by
-    lightspeed, which is passed this directory), downloaded remote files and
-    instanced fonts.
+    Limelight caches the fonts it instances here. A large series' pyramids
+    are lightspeed's, in its own cache folder, and downloaded files are
+    seriessource's, in its download folder.
     """
     if cache_dir is not None:
         path = Path(cache_dir).expanduser().resolve()

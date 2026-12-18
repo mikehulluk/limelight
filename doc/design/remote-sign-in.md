@@ -1,5 +1,9 @@
 # Design: signing in to fetch remote data, and saying where data comes from
 
+> **Superseded** by `~/dev/lightspeed/doc/seriessource.md` §15: datasets are
+> seriessource recordings (`.ssrec`). Kept for its history; what it says of
+> remote files, host decisions and their storage (now seriessource's) no longer holds.
+
 Status: **design, 2026-11-07; reviewed (§9), decisions taken; nothing built.** Branch
 `feat/remote-sign-in`. Issue ID prefix: **RSI**. Follows SES-A (`ses-hdf-support.md` §2, remote
 hdf files, 0.0.23). Its first user is the SES cloud,

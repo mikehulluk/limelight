@@ -1,5 +1,9 @@
 # Design: Limelight support for SES recording HDF5
 
+> **Superseded** by `~/dev/lightspeed/doc/seriessource.md` §15: datasets are
+> seriessource recordings (`.ssrec`). Kept for its history; what it says of
+> HDF5 sources, remote files and host decisions no longer holds.
+
 Status: **Part A built (unreleased, after 0.0.22); Parts B–C proposed, for review.**
 2026-11-07. Issue ID prefix: **SES** (e.g. SES-C3).
 

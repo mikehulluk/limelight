@@ -604,7 +604,7 @@ class CapturingDataset:
             raise ValueError(f"two different datasets are both called {dataset.id!r}")
         self._declared.setdefault(dataset.id, dataset)
 
-    def source_id(self, ref: tuple[str, str], dataset_id: str) -> str:
+    def series_dataset_id(self, ref: tuple[str, str], dataset_id: str) -> str:
         kind, name = ref
         return name if kind in ("declared", "shared") else f"{dataset_id}-{name}"
 
@@ -774,7 +774,7 @@ class CapturingAxes:
         # whether the script gave it a colour bar.
         self._scatter_collections: list[Any] = []
         # Large series drawn on this panel: each artist, with where its
-        # source's id comes from (`CapturingDataset.source_id`).
+        # dataset's id comes from (`CapturingDataset.series_dataset_id`).
         self._series: list[tuple[TimeSeriesArtist, tuple[str, str]]] = []
         # The control parameters this panel's `visible_when=` matches name,
         # by id: adding the figure adds them, and its package carries them.
@@ -1884,7 +1884,7 @@ class CapturingAxes:
             lines=[bound(line) for line in self.lines],
             scatters=[bound(self._with_colorbar(scatter, collection)) for scatter, collection in zip(self.scatters, self._scatter_collections)],
             stems=[bound(stem) for stem in self.stems],
-            time_series=[dataclasses.replace(artist, data=self.dataset.source_id(ref, data)) for artist, ref in self._series],
+            time_series=[dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, data)) for artist, ref in self._series],
             actions=[resolved(action) for action in self.actions],
             data=data,
             title=self.title,
@@ -2077,9 +2077,9 @@ class CapturingFigure:
         file of its own, for `LimelightProject.add_figure_package` to add to a
         report without this script or matplotlib (see figure_package).
 
-        `path` ends `.pfig` (a zip), `.pfigf` (a folder) or `.pfigf.local` (a
-        folder whose HDF5 data may stay where it is on this computer; a
-        `.pfig` copies such data in). It captures what `add_figure` would,
+        `path` ends `.pfig` (a zip, holding every file its datasets read) or
+        `.pfigf` (a folder, which names the files the script read where they
+        are). It captures what `add_figure` would,
         so `configure(id=..., title=...)` first. `views` are this figure's
         views - `fig.view(id=...)` builders or `FigureView`s - which travel
         with it; with none, it holds one plain view with the figure's id, so

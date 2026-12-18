@@ -88,7 +88,7 @@ class FakeRuntime:
 
     def table_preview(
         self,
-        source_id: str,
+        dataset_id: str,
         columns: Any = None,
         *,
         limit: int = 2000,

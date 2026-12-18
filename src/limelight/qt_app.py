@@ -2951,7 +2951,7 @@ class CacheProgressSignals(QObject):
 class CacheProgressIndicator(QWidget):
     """A status-bar widget: which large series are being cached, and how far along.
 
-    One entry per (source, column) build in flight; the bar shows the samples
+    One entry per (dataset, column) build in flight; the bar shows the samples
     streamed across all of them, and the widget hides itself once every
     build has finished.
     """
@@ -3183,9 +3183,9 @@ class LimelightWindow(QMainWindow):
             QMessageBox.warning(self, "Sign Out", str(error))
         self.remote_bar.show_summary(summarize(self.runtime, store))
 
-    def _report_cache_progress(self, source_id: str, column: str, done: int, total: int) -> None:
+    def _report_cache_progress(self, dataset_id: str, column: str, done: int, total: int) -> None:
         # Runs on whichever thread is building the cache; only the signal crosses.
-        self._cache_progress_signals.progress.emit(f"{source_id}['{column}']", done, total)
+        self._cache_progress_signals.progress.emit(f"{dataset_id}['{column}']", done, total)
 
     def _on_cache_progress(self, series: str, done: int, total: int) -> None:
         self._cache_progress.report(series, done, total)
@@ -3672,10 +3672,10 @@ class LimelightWindow(QMainWindow):
             )
 
         if provenance_rows:
-            layout.addWidget(_section_label("Data sources"))
+            layout.addWidget(_section_label("Datasets"))
 
             table = QTableWidget(len(provenance_rows), 4)
-            table.setHorizontalHeaderLabels(["Source", "Origin", "Release date", "URL"])
+            table.setHorizontalHeaderLabels(["Dataset", "Origin", "Release date", "URL"])
             table.setEditTriggers(QAbstractItemView.NoEditTriggers)
             for row_index, (title, origin, release_date, url) in enumerate(provenance_rows):
                 table.setItem(row_index, 0, QTableWidgetItem(title))
@@ -3980,12 +3980,12 @@ class LimelightWindow(QMainWindow):
     def _on_save_table_csv(self) -> None:
         if self._shown_table_id is None:
             return
-        source_id = self.runtime.figure_specs[self._shown_table_id]["tableViewSpecs"][0]["data"]
-        path, _ = QFileDialog.getSaveFileName(self, "Save to CSV", f"{source_id}.csv", "CSV Files (*.csv)")
+        dataset_id = self.runtime.figure_specs[self._shown_table_id]["tableViewSpecs"][0]["data"]
+        path, _ = QFileDialog.getSaveFileName(self, "Save to CSV", f"{dataset_id}.csv", "CSV Files (*.csv)")
         if not path:
             return
         try:
-            self.runtime.export_table_csv(source_id, None, path)
+            self.runtime.export_table_csv(dataset_id, None, path)
         except (OSError, LimelightError, ss.Error) as error:
             logger.exception("Save to CSV failed for %s", path)
             QMessageBox.critical(self, "Save to CSV", str(error))
@@ -4003,9 +4003,9 @@ class LimelightWindow(QMainWindow):
 
         for dataset_id, spec in self.runtime.datasets.items():
             files = [str(file) for file in files_of(spec)]
-            source_item = QTreeWidgetItem([spec.title or dataset_id, "dataset", ", ".join(files), ""])
-            source_item.setData(0, Qt.UserRole, ("table", dataset_id))
-            tree.addTopLevelItem(source_item)
+            dataset_item = QTreeWidgetItem([spec.title or dataset_id, "dataset", ", ".join(files), ""])
+            dataset_item.setData(0, Qt.UserRole, ("table", dataset_id))
+            tree.addTopLevelItem(dataset_item)
             for table in spec.tables:
                 rows = table_rows(table)
                 for column in table.columns:
@@ -4013,8 +4013,8 @@ class LimelightWindow(QMainWindow):
                         [column.label or column.name, column.dtype, column.unit or "", f"{rows:,}"]
                     )
                     array_item.setData(0, Qt.UserRole, ("array", dataset_id, column.name))
-                    source_item.addChild(array_item)
-            source_item.setExpanded(True)
+                    dataset_item.addChild(array_item)
+            dataset_item.setExpanded(True)
 
         tree.resizeColumnToContents(0)
         return panel
@@ -4352,13 +4352,13 @@ class LimelightWindow(QMainWindow):
         window.raise_()
         window.activateWindow()
 
-    def _open_or_focus_table(self, source_id: str, column: str | None) -> None:
-        window_key = (source_id, column)
+    def _open_or_focus_table(self, dataset_id: str, column: str | None) -> None:
+        window_key = (dataset_id, column)
         window = self.table_view_windows.get(window_key)
         if window is None:
             window = TableViewWindow(
                 self.runtime,
-                source_id,
+                dataset_id,
                 column,
                 on_closed=lambda closed_id, closed_column: self.table_view_windows.pop(
                     (closed_id, closed_column), None
@@ -4784,7 +4784,7 @@ def _populate_table_widget(
 
     # A table in the document reads as one: its cells start at the top of
     # their row, by the text they go with, and it has no row numbers. A
-    # source's raw data keeps both, as a data grid does.
+    # dataset's raw data keeps both, as a data grid does.
     is_document_table = table_view_spec is not None
     table.verticalHeader().setVisible(not is_document_table)
     # A table is page content, set like the PDF's: dark text on white, under a
@@ -4824,19 +4824,19 @@ class TableViewWindow(QMainWindow):
     def __init__(
         self,
         runtime: LimelightRuntime,
-        source_id: str,
+        dataset_id: str,
         column: str | None,
         *,
         on_closed: Callable[[str, str | None], None],
     ) -> None:
         super().__init__()
         self.runtime = runtime
-        self.source_id = source_id
+        self.dataset_id = dataset_id
         self.column = column
         self._on_closed = on_closed
         self.setWindowIcon(_application_icon())
 
-        preview = runtime.table_preview(source_id, column, limit=2000)
+        preview = runtime.table_preview(dataset_id, column, limit=2000)
         self.setWindowTitle(f"{preview.title} - Limelight")
 
         content = QWidget()
@@ -4863,11 +4863,11 @@ class TableViewWindow(QMainWindow):
         self.setCentralWidget(content)
 
     def _on_save_csv(self) -> None:
-        default_name = self.column or self.source_id
+        default_name = self.column or self.dataset_id
         path, _ = QFileDialog.getSaveFileName(self, "Save to CSV", f"{default_name}.csv", "CSV Files (*.csv)")
         if not path:
             return
-        estimated_bytes = self.runtime.estimate_table_csv_size_bytes(self.source_id, self.column)
+        estimated_bytes = self.runtime.estimate_table_csv_size_bytes(self.dataset_id, self.column)
         if estimated_bytes > 100 * 1024 * 1024:
             estimated_mb = estimated_bytes / (1024 * 1024)
             answer = QMessageBox.question(
@@ -4880,7 +4880,7 @@ class TableViewWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 return
         try:
-            self.runtime.export_table_csv(self.source_id, self.column, path)
+            self.runtime.export_table_csv(self.dataset_id, self.column, path)
         except (OSError, LimelightError, ss.Error) as error:
             logger.exception("Save to CSV failed for %s", path)
             QMessageBox.critical(self, "Save to CSV", str(error))
@@ -4888,7 +4888,7 @@ class TableViewWindow(QMainWindow):
         self.statusBar().showMessage(f"Saved to {path}", 4000)
 
     def closeEvent(self, event: Any) -> None:
-        self._on_closed(self.source_id, self.column)
+        self._on_closed(self.dataset_id, self.column)
         super().closeEvent(event)
 
 
@@ -6368,10 +6368,10 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
     Returns the `SeriesPlot`, which follows the zoom until closed."""
     import lightspeed
 
-    source_id, column = refs.parse_column_ref(artist["y"])
-    spec = runtime.datasets[source_id]
+    dataset_id, column = refs.parse_column_ref(artist["y"])
+    spec = runtime.datasets[dataset_id]
     report = runtime.cache_progress
-    progress = (lambda done, total: report(source_id, column, done, total)) if report is not None else None
+    progress = (lambda done, total: report(dataset_id, column, done, total)) if report is not None else None
     options: dict[str, Any] = {}
     if artist.get("missingMarker") is not None:
         options["missing_marker"] = artist["missingMarker"]
@@ -6394,7 +6394,7 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
         raise
     except (ss.Error, lightspeed.InvalidSeriesError) as error:
         # Shown in the figure's place: say which dataset.
-        raise LimelightError(f"{source_id}: {error}") from error
+        raise LimelightError(f"{dataset_id}: {error}") from error
 
 
 _DEFAULT_DECORATOR_COLOR = "#1f5f73"

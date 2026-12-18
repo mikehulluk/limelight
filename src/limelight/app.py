@@ -214,11 +214,11 @@ class TablePreview:
     total_rows: int
     truncated: bool
     column_kinds: list[str]
-    # What each column is headed with: its label and unit where the source
+    # What each column is headed with: its label and unit where the dataset
     # declares them, else its name. `columns` stays the names, which is what
     # a ColumnFormat or a column filter refers to.
     headers: list[str] = field(default_factory=list)
-    # Why there are no rows, when the source's data is at a URL and has not
+    # Why there are no rows, when the dataset's data is at a URL and has not
     # been downloaded; None otherwise.
     unavailable: str | None = None
 
@@ -936,19 +936,19 @@ class LimelightRuntime:
                 self.timing.log("data.read", start_time, [("dataset", dataset_id), ("rows", found.rows)])
             return found
 
-    def rows_for_source(self, source_id: str) -> list[dict[str, Any]]:
+    def rows_for_dataset(self, dataset_id: str) -> list[dict[str, Any]]:
         """The rows of a dataset's first table, each a dict of its columns'
         values (`column_cells`): an adapter over `table`."""
-        spec = self.dataset(source_id)
+        spec = self.dataset(dataset_id)
         table = spec.tables[0]
         names = table.columns.names()
-        data = self.table(source_id, names)
+        data = self.table(dataset_id, names)
         cells = [column_cells(data.values[name], table.columns[name]) for name in names]
         return [dict(zip(names, row)) for row in zip(*cells)]
 
     def table_preview(
         self,
-        source_id: str,
+        dataset_id: str,
         column: str | Sequence[str] | None,
         *,
         limit: int = 2000,
@@ -958,12 +958,12 @@ class LimelightRuntime:
         table's, or `column`), for a table view. A regular index is shown as
         an `index` column. A `url` file not downloaded leaves it without
         rows, saying why (`unavailable`)."""
-        spec = self.dataset(source_id)
+        spec = self.dataset(dataset_id)
         columns_filter = _normalize_columns_filter(column)
         if columns_filter is not None and len(columns_filter) == 1:
-            title = f"{source_id}['{columns_filter[0]}']"
+            title = f"{dataset_id}['{columns_filter[0]}']"
         else:
-            title = spec.title or source_id
+            title = spec.title or dataset_id
         names = columns_filter if columns_filter is not None else spec.tables[0].columns.names()
         table = table_of(spec, names)
         schemas = [table.columns[name] for name in names]
@@ -998,8 +998,8 @@ class LimelightRuntime:
             unavailable=unavailable,
         )
 
-    def estimate_table_csv_size_bytes(self, source_id: str, column: str | None) -> int:
-        preview = self.table_preview(source_id, column, limit=_CSV_SIZE_ESTIMATE_SAMPLE_ROWS)
+    def estimate_table_csv_size_bytes(self, dataset_id: str, column: str | None) -> int:
+        preview = self.table_preview(dataset_id, column, limit=_CSV_SIZE_ESTIMATE_SAMPLE_ROWS)
 
         header_buffer = io.StringIO()
         csv.writer(header_buffer).writerow(preview.columns)
@@ -1014,10 +1014,10 @@ class LimelightRuntime:
         average_row_bytes = len(sample_buffer.getvalue().encode("utf-8")) / len(preview.rows)
         return header_bytes + int(average_row_bytes * preview.total_rows)
 
-    def export_table_csv(self, source_id: str, column: str | None, dest_path: str) -> None:
+    def export_table_csv(self, dataset_id: str, column: str | None, dest_path: str) -> None:
         """Writes a dataset's first table (or one column) as a CSV, a block of
         rows at a time; a regular index is its first column."""
-        spec = self.dataset(source_id)
+        spec = self.dataset(dataset_id)
         names = [column] if column is not None else spec.tables[0].columns.names()
         table = table_of(spec, names)
         with_index = column is None and (table.index.regular or isinstance(table.index, ss.NoIndex))
@@ -1142,7 +1142,7 @@ class LimelightRuntime:
             "data.plot_series",
             start_time,
             [
-                ("source", y_table),
+                ("dataset", y_table),
                 ("y", y_column),
                 ("points", len(points)),
             ],

@@ -387,20 +387,20 @@ class _SemanticValidator:
         refs_used = [(field, artist[field]) for field in fields if artist.get(field) is not None]
         dataset_id = None
         for field, ref in refs_used:
-            source_id, array_name = refs.parse_column_ref(ref)
-            if source_id not in self.dataset_arrays:
-                raise self._artist_error(figure_id, axes_spec, artist, f"{field} references unknown dataset {source_id!r}")
-            if array_name not in self.dataset_arrays[source_id]:
+            ref_dataset_id, array_name = refs.parse_column_ref(ref)
+            if ref_dataset_id not in self.dataset_arrays:
+                raise self._artist_error(figure_id, axes_spec, artist, f"{field} references unknown dataset {ref_dataset_id!r}")
+            if array_name not in self.dataset_arrays[ref_dataset_id]:
                 raise self._artist_error(
-                    figure_id, axes_spec, artist, f"{field} references missing array {array_name!r} in dataset {source_id!r}"
+                    figure_id, axes_spec, artist, f"{field} references missing array {array_name!r} in dataset {ref_dataset_id!r}"
                 )
-            if dataset_id is not None and source_id != dataset_id:
+            if dataset_id is not None and ref_dataset_id != dataset_id:
                 raise self._artist_error(
                     figure_id, axes_spec, artist,
-                    f"pairs columns of datasets {dataset_id!r} and {source_id!r}; the columns one artist draws "
+                    f"pairs columns of datasets {dataset_id!r} and {ref_dataset_id!r}; the columns one artist draws "
                     "together are in one table of one dataset",
                 )
-            dataset_id = source_id
+            dataset_id = ref_dataset_id
         spec = self.datasets[dataset_id]
         columns = [refs.parse_column_ref(ref)[1] for _, ref in refs_used]
         tables = {spec.table_of(column).name for column in columns}
@@ -530,11 +530,11 @@ class _SemanticValidator:
                 )
 
     def _validate_table_view_spec(self, figure: dict[str, Any], table_view_spec: dict[str, Any]) -> None:
-        source_id = table_view_spec["data"]
-        if source_id not in self.dataset_arrays:
+        dataset_id = table_view_spec["data"]
+        if dataset_id not in self.dataset_arrays:
             raise LimelightError(
                 f"FigureSpec {figure['id']!r} TableViewSpec {table_view_spec['id']!r} "
-                f"references unknown dataset {source_id!r}"
+                f"references unknown dataset {dataset_id!r}"
             )
         row_limit = optional_field(table_view_spec, "rowLimit")
         if row_limit is not None and int(row_limit) < 1:
@@ -544,13 +544,13 @@ class _SemanticValidator:
         columns = optional_field(table_view_spec, "columns")
         if columns is not None:
             for column in columns:
-                if column not in self.dataset_arrays[source_id]:
+                if column not in self.dataset_arrays[dataset_id]:
                     raise LimelightError(
                         f"FigureSpec {figure['id']!r} TableViewSpec {table_view_spec['id']!r} "
-                        f"references missing column {column!r} in dataset {source_id!r}"
+                        f"references missing column {column!r} in dataset {dataset_id!r}"
                     )
 
-        displayed_columns = set(columns) if columns is not None else self.dataset_arrays[source_id]
+        displayed_columns = set(columns) if columns is not None else self.dataset_arrays[dataset_id]
         for column_format in table_view_spec["columnFormats"]:
             column = column_format["column"]
             if column not in displayed_columns:
@@ -637,13 +637,13 @@ class _SemanticValidator:
                 )
 
     def _require_column_ref(self, figure: dict[str, Any], map_spec: dict[str, Any], ref: str) -> None:
-        source_id, array_name = refs.parse_column_ref(ref)
-        if source_id not in self.dataset_arrays:
-            raise LimelightError(f"FigureSpec {figure['id']!r} MapSpec {map_spec['id']!r} references unknown dataset {source_id!r}")
-        if array_name not in self.dataset_arrays[source_id]:
+        dataset_id, array_name = refs.parse_column_ref(ref)
+        if dataset_id not in self.dataset_arrays:
+            raise LimelightError(f"FigureSpec {figure['id']!r} MapSpec {map_spec['id']!r} references unknown dataset {dataset_id!r}")
+        if array_name not in self.dataset_arrays[dataset_id]:
             raise LimelightError(
                 f"FigureSpec {figure['id']!r} MapSpec {map_spec['id']!r} "
-                f"references missing array {array_name!r} in dataset {source_id!r}"
+                f"references missing array {array_name!r} in dataset {dataset_id!r}"
             )
 
     def _validate_map_geojson_layer(self, map_spec: dict[str, Any], layer: dict[str, Any]) -> None:
