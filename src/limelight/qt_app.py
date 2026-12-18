@@ -1969,19 +1969,18 @@ def _draw_plot_contents(
                 axes.text(0.5, 0.5, message, ha="center", va="center", wrap=True, fontproperties=text.body)
                 axes.set_axis_off()
                 return [], []
-            if zoom_sync is not None:
-                if zoom_syncs is not None:
-                    zoom_syncs.append(zoom_sync)
-                runtime.timing.log(
-                    "plot.envelope.build",
-                    artist_start_time,
-                    [
-                        ("figure", figure_id),
-                        ("artist", artist.get("id") or artist["y"]),
-                        ("kind", "timeSeries"),
-                    ],
-                )
-                has_data = True
+            if zoom_syncs is not None:
+                zoom_syncs.append(zoom_sync)
+            runtime.timing.log(
+                "plot.envelope.build",
+                artist_start_time,
+                [
+                    ("figure", figure_id),
+                    ("artist", artist.get("id") or artist["y"]),
+                    ("kind", "timeSeries"),
+                ],
+            )
+            has_data = True
             continue
         if not series.points:
             continue
@@ -6363,16 +6362,14 @@ def _is_timeseries_artist(artist: dict[str, Any]) -> bool:
     return refs.artist_kind(artist) == "timeSeries"
 
 
-def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dict[str, Any]) -> Any | None:
+def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dict[str, Any]) -> Any:
     """A timeSeries artist: its column drawn by lightspeed (`plot_series`),
     which builds the pyramids it has none of in lightspeed's cache folder.
     Returns the `SeriesPlot`, which follows the zoom until closed."""
     import lightspeed
 
     source_id, column = refs.parse_column_ref(artist["y"])
-    spec = runtime.datasets.get(source_id)
-    if spec is None:
-        return None
+    spec = runtime.datasets[source_id]
     report = runtime.cache_progress
     progress = (lambda done, total: report(source_id, column, done, total)) if report is not None else None
     options: dict[str, Any] = {}

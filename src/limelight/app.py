@@ -1053,11 +1053,8 @@ class LimelightRuntime:
         x_ref = artist["x"] if kind in ("scatter", "stem") else artist.get("xOverride")
         size_ref = artist.get("sizeBy")
         color_ref = artist.get("colorBy")
+        # One table of one dataset: the package was checked when opened.
         named = [ref for ref in (x_ref, size_ref, color_ref) if ref is not None]
-        for ref in named:
-            if refs.parse_column_ref(ref)[0] != y_table:
-                raise LimelightError(f"artist {artist.get('id')!r} pairs columns of datasets {y_table!r} and "
-                                     f"{refs.parse_column_ref(ref)[0]!r}; the columns one artist draws are in one table")
         columns = [y_column, *(refs.parse_column_ref(ref)[1] for ref in named)]
         data = self.table(y_table, columns, x=x_ref is None, what=f"artist {artist.get('id')!r}: ")
         spec_table = data.table
