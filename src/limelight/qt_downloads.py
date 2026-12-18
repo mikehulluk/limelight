@@ -1,13 +1,19 @@
-"""The app's side of remote hdf files: asking, signing in, downloading, the bar, Settings.
+"""The app's side of `url` files: asking, signing in, downloading, the bar, Settings.
+
+Downloading itself is seriessource's (`ss.fetch`, `ss.signin`, and the
+host decisions of `ss.downloads.decide`, which every tool of this user
+shares); this module is the windows around it. The app reads with
+`ss.downloads("never")`, so nothing is fetched behind the reader's back.
 
 The window is shown first, then `fetch_remote_files` runs (first open, Open
-and Reload alike). Files already downloaded need nothing. For the rest, by
-host: a Blocked host is never contacted; an Allowed one is fetched; any other
-is shown in the consent dialog (§4.1) before any request at all. A host that
-answers 401 is signed in to on the GUI thread (§4.2), and that file is tried
-once more. The window's bar (§4.3) says where the data comes from for as long
-as the package is open. A file that is not fetched leaves its figures and
-tables saying so in its place; reloading the package asks again.
+and Reload alike), over the files the datasets name (`spec.urls()`). Files
+already downloaded need nothing. For the rest, by host: a Blocked host is
+never contacted; an Allowed one is fetched; any other is shown in the
+consent dialog (§4.1) before any request at all. A host that answers 401 is
+signed in to on the GUI thread (§4.2), and that file is tried once more. The
+window's bar (§4.3) says where the data comes from for as long as the
+package is open. A file that is not fetched leaves its figures and tables
+saying so in its place; reloading the package asks again.
 """
 
 from __future__ import annotations
@@ -17,6 +23,7 @@ import logging
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFont, QGuiApplication
@@ -38,34 +45,28 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import remote_auth
-from .remote_auth import (
-    DeviceAuthorization,
-    SignInDenied,
-    SignInError,
-    SignInExpired,
-    SignInPlan,
-    Token,
-    TokenStore,
-    describe_host,
-)
-from .remote_files import (
-    MAX_TRIES,
-    DownloadCancelled,
-    NeedsSignIn,
-    RemoteFile,
-    RemoteFileError,
-    delete_downloaded_data,
-    download_dir,
-    fetch,
-    format_size,
-)
-from .settings import ALLOWED, BLOCKED, host_decision, host_decisions, set_host_decision
+import seriessource as ss
+from seriessource import signin
+from seriessource.errors import format_size
+from seriessource.fetching import MAX_TRIES, is_downloaded
+from seriessource.signin import Device, SignInPlan, Token, TokenStore
+
+ALLOWED = "allow"
+BLOCKED = "block"
 
 logger = logging.getLogger("limelight.downloads")
 
-# (source title or id, the file it names)
-Wanted = tuple[str, RemoteFile]
+# (dataset title or id, the file it names)
+Wanted = tuple[str, ss.Url]
+
+
+def host_of(url: ss.Url) -> str:
+    return urlsplit(url.url).hostname or ""
+
+
+def host_decision(host: str) -> str | None:
+    """"allow", "block", or None: the user's decision for exactly `host`."""
+    return ss.downloads.decisions().get(host)
 
 
 # ---------------------------------------------------------------- decisions (no widgets)
@@ -84,7 +85,7 @@ def plan_hosts(wanted: list[Wanted], decision_of: Callable[[str], str | None] = 
     """Sort missing files by their host's remembered decision; Blocked beats Allowed (settings)."""
     plan = HostPlan()
     for item in wanted:
-        host = item[1].host
+        host = host_of(item[1])
         decision = decision_of(host)
         bucket = plan.blocked if decision == BLOCKED else plan.allowed if decision == ALLOWED else plan.to_ask
         bucket.setdefault(host, []).append(item)
@@ -95,6 +96,22 @@ def consent_decisions(download: bool, remembered_hosts: list[str]) -> dict[str, 
     """What the consent dialog's answer remembers: only for the hosts ticked, exact hosts only."""
     decision = ALLOWED if download else BLOCKED
     return {host: decision for host in remembered_hosts}
+
+
+def describe_host(host: str) -> tuple[str, str | None, str | None]:
+    """(the host as ASCII, its Unicode form if it is an IDN, its registrable domain)."""
+    ascii_form = host.lower()
+    unicode_form = None
+    if any(label.startswith("xn--") for label in ascii_form.split(".")):
+        try:
+            unicode_form = ascii_form.encode("ascii").decode("idna")
+        except UnicodeError:
+            unicode_form = None
+    try:
+        domain = signin.registrable_domain(ascii_form)
+    except Exception:  # no public suffix list: just the host
+        domain = None
+    return ascii_form, unicode_form, domain
 
 
 def host_label_html(host: str) -> str:
@@ -175,7 +192,7 @@ class ConsentDialog(QDialog):
             self.host_labels[host] = host_label
             row_layout.addWidget(host_label)
 
-            total = sum(remote.size_bytes for _, remote in wanted)
+            total = sum(url.size_bytes for _, url in wanted)
             noun = "file" if len(wanted) == 1 else "files"
             summary = QHBoxLayout()
             summary.addWidget(QLabel(f"{len(wanted)} {noun} · {format_size(total)}"))
@@ -187,7 +204,7 @@ class ConsentDialog(QDialog):
             row_layout.addLayout(summary)
 
             tree = QTreeWidget()
-            tree.setHeaderLabels(["Source", "Size", "URL"])
+            tree.setHeaderLabels(["Dataset", "Size", "URL"])
             tree.setRootIsDecorated(False)
             for title, remote in wanted:
                 item = QTreeWidgetItem([title, format_size(remote.size_bytes), remote.url])
@@ -250,29 +267,23 @@ class SignInDialog(QDialog):
     def __init__(
         self,
         parent: QWidget | None,
-        plan: SignInPlan,
-        authorization: DeviceAuthorization,
+        device: Device,
         *,
         keychain_available: bool,
-        https_handler: Any = None,
         open_url: Callable[[str], None] | None = None,
         poll: Callable[..., Token] | None = None,
     ) -> None:
         super().__init__(parent)
-        uri = authorization.verification_uri
-        # Checked again here: the browser goes only to an https page on the
-        # sign-in server's registrable domain, and never to _complete.
-        if not remote_auth.is_https(uri) or not remote_auth.same_registrable_domain(
-            remote_auth.origin(uri)[1], remote_auth.origin(plan.issuer)[1]
-        ):
-            raise remote_auth.SignInRefused(f"{plan.host} asks you to sign in somewhere Limelight does not allow")
+        # `ss.signin.start` sends the browser only to an https page on the
+        # sign-in server's registrable domain.
+        plan = device.plan
+        uri = device.verification_uri
         self.plan = plan
-        self.authorization = authorization
+        self.device = device
         self.token: Token | None = None
-        self.error: SignInError | None = None
-        self._https_handler = https_handler
+        self.error: ss.SignInError | None = None
         self._open_url = open_url or open_in_browser
-        self._poll = poll or remote_auth.poll_for_token
+        self._poll = poll or signin.poll
         self._cancel = threading.Event()
         self._started = False
         self._signals = _PollSignals()
@@ -294,7 +305,7 @@ class SignInDialog(QDialog):
         self.uri_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(self.uri_label)
         layout.addWidget(QLabel("Sign in there and type this code:"))
-        self.code_label = QLabel(authorization.user_code)
+        self.code_label = QLabel(device.user_code)
         self.code_label.setTextFormat(Qt.TextFormat.PlainText)
         self.code_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.code_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -340,17 +351,15 @@ class SignInDialog(QDialog):
 
     def start(self) -> None:
         """Open the browser and start polling (called once the dialog is up)."""
-        self._open_url(self.authorization.verification_uri)
+        self._open_url(self.device.verification_uri)
 
         def poll() -> None:
             try:
-                result: Any = self._poll(
-                    self.plan, self.authorization, https_handler=self._https_handler, wait=self._cancel.wait
-                )
-            except SignInError as error:
+                result: Any = self._poll(self.device, cancelled=self._cancel.is_set)
+            except ss.SignInError as error:
                 result = error
             except Exception as error:  # a bug or a network surprise: never a token in it
-                result = SignInError(f"The sign-in failed ({type(error).__name__})")
+                result = ss.SignInError(f"The sign-in failed ({type(error).__name__})")
             self._signals.finished.emit(result)
 
         threading.Thread(target=poll, name="limelight-sign-in", daemon=True).start()
@@ -363,9 +372,9 @@ class SignInDialog(QDialog):
             self.accept()
             return
         self.error = result
-        if isinstance(result, SignInDenied):
+        if isinstance(result, ss.SignInDenied):
             self.status_label.setText("Denied")
-        elif isinstance(result, SignInExpired):
+        elif isinstance(result, ss.SignInExpired):
             self.status_label.setText("Expired: start again")
         else:
             self.status_label.setText(str(result))
@@ -382,24 +391,22 @@ class SignInDialog(QDialog):
 
 def sign_in(
     parent: QWidget | None,
-    need: NeedsSignIn,
+    need: ss.NeedsSignIn,
     store: TokenStore,
     *,
-    https_handler: Any = None,
     bar: "RemoteDataBar | None" = None,
 ) -> Token | None:
-    """Discovery (§5 rules 2-4) and the §4.2 dialog, on the GUI thread; the token, or None."""
+    """The §4.2 dialog for the plan seriessource discovered, on the GUI thread; the token, or None."""
+    plan: SignInPlan | None = need.plan  # type: ignore[assignment]
+    if plan is None:
+        QMessageBox.warning(parent, "Sign In", f"{need}\n\nSigning in needs seriessource[signin] installed.")
+        return None
     if bar is not None:
-        bar.show_signing_in(need.host)
+        bar.show_signing_in(plan.host)
     try:
-        plan = run_off_gui_thread(lambda: remote_auth.discover(need.url, need.challenge, https_handler=https_handler))
-        authorization = run_off_gui_thread(
-            lambda: remote_auth.start_device_authorization(plan, https_handler=https_handler)
-        )
-        dialog = SignInDialog(
-            parent, plan, authorization, keychain_available=store.keychain_available(), https_handler=https_handler
-        )
-    except SignInError as error:
+        device = run_off_gui_thread(lambda: signin.start(plan))
+        dialog = SignInDialog(parent, device, keychain_available=store.keychain_available())
+    except ss.SignInError as error:
         logger.warning("Signing in for %s failed: %s", need.url, error)
         QMessageBox.warning(parent, "Sign In", str(error))
         return None
@@ -500,20 +507,20 @@ class HostSummary:
 
 
 def summarize(runtime: Any, store: TokenStore) -> list[HostSummary]:
-    by_host: dict[str, list[RemoteFile]] = {}
-    for _, remote in runtime.remote_files():
-        by_host.setdefault(remote.host, []).append(remote)
+    by_host: dict[str, list[ss.Url]] = {}
+    for _, url in runtime.urls():
+        by_host.setdefault(host_of(url), []).append(url)
     entries = []
-    for host, remotes in sorted(by_host.items()):
+    for host, urls in sorted(by_host.items()):
         token = None
-        for remote in remotes:
-            token = store.peek(remote.url)
+        for url in urls:
+            token = store.token_for(url.url)
             if token is not None:
                 break
         entries.append(
             HostSummary(
                 host=host,
-                missing=sum(1 for remote in remotes if remote.cached_path() is None),
+                missing=sum(1 for url in urls if not is_downloaded(url)),
                 blocked=host_decision(host) == BLOCKED,
                 token=token,
             )
@@ -537,14 +544,13 @@ def fetch_remote_files(
     *,
     bar: RemoteDataBar | None = None,
     store: TokenStore | None = None,
-    https_handler: Any = None,
 ) -> bool:
     """Download what the open package needs, asking first; True if anything new was downloaded."""
-    store = store if store is not None else remote_auth.default_store()
+    store = store if store is not None else signin.store()
     missing: dict[str, Wanted] = {}
-    for source, remote in runtime.remote_files():
-        if remote.cached_path() is None and remote.sha256 not in missing:
-            missing[remote.sha256] = (source.get("title") or source["id"], remote)
+    for dataset_id, url in runtime.urls():
+        if not is_downloaded(url) and url.sha256 not in missing:
+            missing[url.sha256] = (runtime.datasets[dataset_id].title or dataset_id, url)
     if not missing:
         if bar is not None:
             bar.show_summary(summarize(runtime, store))
@@ -558,7 +564,7 @@ def fetch_remote_files(
         dialog = ConsentDialog(parent, plan.to_ask)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         for host, decision in dialog.decisions(accepted).items():
-            set_host_decision(host, decision)
+            ss.downloads.decide(host, decision)
         if accepted:
             approved.extend(item for items in plan.to_ask.values() for item in items)
         else:
@@ -568,21 +574,22 @@ def fetch_remote_files(
     failures: list[str] = []
     if approved:
         remotes = [remote for _, remote in approved]
-        needs, errors, got = _download_in_background(remotes, store, bar, https_handler)
+        needs, errors, got = _download_in_background(remotes, bar)
         downloaded = downloaded or got
         failures.extend(errors)
         # Sign in on the GUI thread, once per host, then try those files once more.
-        retry: list[RemoteFile] = []
+        retry: list[ss.Url] = []
         signed_in_hosts: dict[str, bool] = {}
         for remote, need in needs:
-            if need.host not in signed_in_hosts:
-                signed_in_hosts[need.host] = sign_in(parent, need, store, https_handler=https_handler, bar=bar) is not None
-            if signed_in_hosts[need.host]:
+            host = host_of(remote)
+            if host not in signed_in_hosts:
+                signed_in_hosts[host] = sign_in(parent, need, store, bar=bar) is not None
+            if signed_in_hosts[host]:
                 retry.append(remote)
             else:
                 failures.append(str(need))
         if retry:
-            needs, errors, got = _download_in_background(retry, store, bar, https_handler)
+            needs, errors, got = _download_in_background(retry, bar)
             downloaded = downloaded or got
             failures.extend(errors)
             failures.extend(str(need) for _, need in needs)
@@ -595,12 +602,12 @@ def fetch_remote_files(
 
 
 def _download_in_background(
-    remotes: list[RemoteFile], store: TokenStore, bar: RemoteDataBar | None, https_handler: Any
-) -> tuple[list[tuple[RemoteFile, NeedsSignIn]], list[str], bool]:
+    remotes: list[ss.Url], bar: RemoteDataBar | None
+) -> tuple[list[tuple[ss.Url, ss.NeedsSignIn]], list[str], bool]:
     """Fetch `remotes` in a worker thread; (needing a sign-in, failures, anything downloaded)."""
     signals = _DownloadSignals()
     cancel = threading.Event()
-    needs: list[tuple[RemoteFile, NeedsSignIn]] = []
+    needs: list[tuple[ss.Url, ss.NeedsSignIn]] = []
     failures: list[str] = []
     got: list[bool] = []
     loop = QEventLoop()
@@ -617,21 +624,20 @@ def _download_in_background(
         for index, remote in enumerate(remotes):
             if cancel.is_set():
                 break
-            signals.progress.emit(index + 1, remote.host)
+            host = host_of(remote)
+            signals.progress.emit(index + 1, host)
             try:
-                fetch(
+                ss.fetch(
                     remote,
-                    tokens=store,
                     cancelled=cancel.is_set,
-                    on_wait=lambda seconds, attempt, host=remote.host: signals.waiting.emit(host, seconds, attempt),
-                    https_handler=https_handler,
+                    on_wait=lambda _url, seconds, attempt, host=host: signals.waiting.emit(host, seconds, attempt),
                 )
                 got.append(True)
-            except DownloadCancelled:
+            except ss.DownloadCancelled:
                 break
-            except NeedsSignIn as need:
+            except ss.NeedsSignIn as need:
                 needs.append((remote, need))
-            except (RemoteFileError, OSError) as error:
+            except (ss.Error, OSError) as error:
                 logger.warning("Download of %s failed: %s", remote.url, error)
                 failures.append(str(error))
             except Exception as error:
@@ -658,12 +664,9 @@ def _download_in_background(
 class SettingsDialog(QDialog):
     """Settings › Data from the internet: remembered hosts, sign-ins, the download cache."""
 
-    def __init__(
-        self, parent: QWidget | None = None, *, store: TokenStore | None = None, https_handler: Any = None
-    ) -> None:
+    def __init__(self, parent: QWidget | None = None, *, store: TokenStore | None = None) -> None:
         super().__init__(parent)
-        self.store = store if store is not None else remote_auth.default_store()
-        self._https_handler = https_handler
+        self.store = store if store is not None else signin.store()
         self.setWindowTitle("Settings")
         layout = QVBoxLayout(self)
 
@@ -671,7 +674,8 @@ class SettingsDialog(QDialog):
         group_layout = QVBoxLayout(group)
         intro = QLabel(
             "A package can name data on the internet rather than hold it. Limelight asks before "
-            "contacting a site, unless you told it to remember your decision for that exact site:"
+            "contacting a site, unless you told it (or another program reading seriessource "
+            "recordings) to remember your decision for that exact site:"
         )
         intro.setWordWrap(True)
         group_layout.addWidget(intro)
@@ -702,7 +706,7 @@ class SettingsDialog(QDialog):
         group_layout.addLayout(sign_in_row)
 
         cache_row = QHBoxLayout()
-        location = QLabel(f"Downloads are kept in {download_dir()}")
+        location = QLabel(f"Downloads are kept in {ss.download_folder()}")
         location.setWordWrap(True)
         location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         cache_row.addWidget(location, stretch=1)
@@ -725,7 +729,7 @@ class SettingsDialog(QDialog):
 
     def refresh(self) -> None:
         self.host_list.clear()
-        for host, decision in host_decisions().items():
+        for host, decision in ss.downloads.decisions().items():
             item = QListWidgetItem(f"{host} · {'Allowed' if decision == ALLOWED else 'Blocked'}")
             item.setData(Qt.ItemDataRole.UserRole, host)
             self.host_list.addItem(item)
@@ -739,12 +743,12 @@ class SettingsDialog(QDialog):
         self.sign_out_button.setEnabled(False)
 
     def hosts(self) -> dict[str, str]:
-        return host_decisions()
+        return ss.downloads.decisions()
 
     def forget_selected_host(self) -> None:
         item = self.host_list.currentItem()
         if item is not None:
-            set_host_decision(item.data(Qt.ItemDataRole.UserRole), None)
+            ss.downloads.decide(item.data(Qt.ItemDataRole.UserRole), None)
             self.refresh()
 
     def sign_out_selected(self) -> None:
@@ -753,8 +757,8 @@ class SettingsDialog(QDialog):
             return
         resource = item.data(Qt.ItemDataRole.UserRole)
         try:
-            run_off_gui_thread(lambda: self.store.sign_out(resource, https_handler=self._https_handler))
-        except SignInError as error:
+            run_off_gui_thread(lambda: self.store.sign_out(resource))
+        except ss.SignInError as error:
             QMessageBox.warning(self, "Sign Out", str(error))
         self.refresh()
 
@@ -762,8 +766,8 @@ class SettingsDialog(QDialog):
         answer = QMessageBox.question(
             self,
             "Delete Downloaded Data",
-            f"Delete everything Limelight has downloaded, in {download_dir()}? Packages that need it will "
+            f"Delete everything downloaded, in {ss.download_folder()}? Packages that need it will "
             "ask to download it again.",
         )
         if answer == QMessageBox.StandardButton.Yes:
-            delete_downloaded_data()
+            ss.delete_downloads()

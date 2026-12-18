@@ -1,4 +1,9 @@
-"""Shared fixtures: no test touches the real keychain or the network.
+"""Shared fixtures: no test touches the real keychain, the network, or the
+user's folders.
+
+Downloading is seriessource's: its downloads go to tmp_path/downloads, its
+host decisions to tmp_path/config/seriessource/hosts.json, its sign-ins to a
+store with no keychain, and its waits are not slept.
 
 `https_server` is a local https server with its own CA. It answers for any
 host name in its certificate (data.example.org, auth.example.org, ...): the
@@ -24,9 +29,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-import pytest
+import importlib
 
-from limelight import remote_auth
+import pytest
+from seriessource import _web, signin
+
+_fetching = importlib.import_module("seriessource.fetching")
 
 HOSTS = [
     "data.example.org",
@@ -44,13 +52,18 @@ class _RefuseNetwork(urllib.request.HTTPSHandler):
 
 
 @pytest.fixture(autouse=True)
-def _no_keychain_and_no_network(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(remote_auth, "https_handler_factory", _RefuseNetwork)
-    monkeypatch.delenv(remote_auth.TOKEN_ENV, raising=False)
-    monkeypatch.delenv(remote_auth.RESOURCE_ENV, raising=False)
-    remote_auth.set_default_store(remote_auth.TokenStore(keyring_backend=None))
+def _no_keychain_and_no_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(_web, "https_handler_factory", _RefuseNetwork)
+    monkeypatch.delenv(signin.TOKEN_ENV, raising=False)
+    monkeypatch.delenv(signin.RESOURCE_ENV, raising=False)
+    monkeypatch.setenv("SERIESSOURCE_DOWNLOADS", str(tmp_path / "downloads"))
+    monkeypatch.setattr(_fetching, "hosts_file", lambda: tmp_path / "config" / "seriessource" / "hosts.json")
+    monkeypatch.setattr(_fetching, "_mode", "auto")
+    monkeypatch.setattr(_web, "sleep", lambda seconds: None)
+    monkeypatch.setattr(signin, "_store", signin.TokenStore(keyring_backend=None))
+    # limelight's own settings (app-settings.json) in the test's folder too.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     yield
-    remote_auth.set_default_store(None)
 
 
 class FakeKeyring:
@@ -258,8 +271,8 @@ def https_server(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
     state["server"] = local
     thread = threading.Thread(target=httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
-    # Everything the app builds an opener for goes to this server, over TLS.
-    monkeypatch.setattr(remote_auth, "https_handler_factory", local.handler)
+    # Everything seriessource builds an opener for goes to this server, over TLS.
+    monkeypatch.setattr(_web, "https_handler_factory", local.handler)
     yield local
     httpd.shutdown()
     httpd.server_close()

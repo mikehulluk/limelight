@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
+import seriessource as ss
+
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from limelight.app import run_app
@@ -65,7 +67,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         run_app(args.package, debug_timing=args.debug_timing, dbg_server_port=args.dbg_server)
-    except (FileNotFoundError, LimelightError) as error:
+    except (FileNotFoundError, LimelightError, ss.Error) as error:
         logger.exception("Limelight failed: %s", error)
         return 1
     except Exception:
@@ -79,7 +81,7 @@ def _self_check() -> int:
     """Exit 0 if the bundled sign-in dependencies work (a keychain backend may still be absent)."""
     import keyring
 
-    from .remote_auth import registrable_domain
+    from seriessource.signin import registrable_domain
 
     # A windowed bundle has no stdout; the exit status is the answer there.
     if registrable_domain("a.b.example.co.uk") != "example.co.uk":
