@@ -6,7 +6,10 @@ import json
 import logging
 import sys
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Sequence
+from urllib.parse import urlsplit
+
+import seriessource as ss
 
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,7 +17,6 @@ if __package__ in {None, ""}:
     from limelight.logging_config import configure_logging
     from limelight.metadata import metadata_entries
     from limelight.reader import LimelightError, LimelightPackage, open_limelight
-    from limelight.hdf_sources import verify_hdf_sources
     from limelight.typography import verify_fonts
     from limelight.story_syntax import verify_code_tokens
     from limelight.story_markdown import unknown_story_figure_views
@@ -25,7 +27,6 @@ else:
     from .logging_config import configure_logging
     from .metadata import metadata_entries
     from .reader import LimelightError, LimelightPackage, open_limelight
-    from .hdf_sources import verify_hdf_sources
     from .typography import verify_fonts
     from .story_syntax import verify_code_tokens
     from .story_markdown import unknown_story_figure_views
@@ -41,68 +42,66 @@ COMMANDS = ("json", "summary", "verify", "pdf", "meta", "bundle", "login", "logo
 
 
 _ALLOW_DOWNLOADS_HELP = (
-    "Download hdf files a package names by URL from hosts not yet Allowed in Settings. "
+    "Download the url files a package's datasets name from hosts not yet Allowed in Settings. "
     "Hosts Blocked in Settings are refused even with this. A sign-in made with `LL login` is used."
 )
 
 
-def _download_policy(allow_all: bool) -> Callable[[Any], bool]:
-    """Whether the CLI may fetch a remote file; fetches it (with any stored token) if so.
+def _download(specs: Sequence[Any], allow_all: bool) -> None:
+    """What the CLI does before reading a package's datasets: downloads each
+    `url` file not downloaded yet from a host Allowed in Settings (or, with
+    --allow-downloads, any host not Blocked), with progress on stderr. What
+    it reads after is read with downloads off: a file left behind is
+    UNCHECKED (verify) or a figure that cannot be drawn (pdf). A download
+    that fails is an error."""
+    from seriessource.fetching import is_downloaded
 
-    Blocked hosts are refused even with --allow-downloads. Progress and every
-    URL go to stderr.
-    """
-    from .remote_files import NeedsSignIn, RemoteFileError, fetch, format_size
-    from .settings import ALLOWED, BLOCKED, host_decision
+    decisions = ss.downloads.decisions()
+    for spec in specs:
+        for url in spec.urls():
+            host = urlsplit(url.url).hostname or ""
+            if is_downloaded(url) or decisions.get(host) == "block":
+                continue
+            if not (allow_all or decisions.get(host) == "allow"):
+                continue
+            print(f"Downloading {url.url} ({url.size_bytes:,} bytes)", file=sys.stderr)
+            last = [-1]
 
-    def allow(remote: Any) -> bool:
-        decision = host_decision(remote.host)
-        if decision == BLOCKED:
-            print(f"Not downloading {remote.url}: {remote.host} is Blocked in Settings", file=sys.stderr)
-            return False
-        if not (allow_all or decision == ALLOWED):
-            return False
-        print(f"Downloading {remote.url} ({format_size(remote.size_bytes)})", file=sys.stderr)
-        last = [-1]
+            def progress(_url: str, done: int, total: int) -> None:
+                tenth = 10 * done // max(total, 1)
+                if tenth != last[0]:
+                    last[0] = tenth
+                    print(f"  {10 * tenth}% of {url.url}", file=sys.stderr)
 
-        def progress(done: int, total: int) -> None:
-            tenth = 10 * done // max(total, 1)
-            if tenth != last[0]:
-                last[0] = tenth
-                print(f"  {10 * tenth}% of {remote.url}", file=sys.stderr)
+            def waiting(_url: str, seconds: float, attempt: int, host: str = host) -> None:
+                print(f"  {host} is busy; trying again in {seconds:.0f} s (try {attempt + 1})", file=sys.stderr)
 
-        def waiting(seconds: float, attempt: int) -> None:
-            print(f"  {remote.host} is busy; trying again in {seconds:.0f} s (try {attempt + 1})", file=sys.stderr)
-
-        try:
-            fetch(remote, progress=progress, on_wait=waiting)
-        except NeedsSignIn as need:
-            raise RemoteFileError(f"{need}; run: LL login {remote.url}") from None
-        except RemoteFileError:
-            raise
-        return True
-
-    return allow
+            try:
+                ss.fetch(url, progress=progress, on_wait=waiting)
+            except ss.NeedsSignIn as need:
+                raise LimelightError(f"{need}; run: LL login {url.url}") from None
+            except ss.Error as error:
+                raise LimelightError(str(error)) from None
 
 
 def _run_login(url: str) -> int:
-    from . import remote_auth
+    from seriessource import signin
 
-    store = remote_auth.default_store()
+    store = signin.store()
     if not store.keychain_available():
         print("login: there is no keychain on this computer, so there is nowhere safe to keep a sign-in", file=sys.stderr)
         return 1
     try:
-        plan = remote_auth.discover(url, None)
-        authorization = remote_auth.start_device_authorization(plan)
-        print(f"Sign in to {plan.host} at {authorization.verification_uri}", file=sys.stderr)
-        print(f"and type this code: {authorization.user_code}", file=sys.stderr)
+        plan = signin.discover(url, None)
+        device = signin.start(plan)
+        print(f"Sign in to {plan.host} at {device.verification_uri}", file=sys.stderr)
+        print(f"and type this code: {device.user_code}", file=sys.stderr)
         print("Only type it on that site. Waiting for you to approve...", file=sys.stderr)
-        token = remote_auth.poll_for_token(plan, authorization)
+        token = signin.poll(device)
     except KeyboardInterrupt:
         print("login: cancelled", file=sys.stderr)
         return 1
-    except remote_auth.SignInError as error:
+    except ss.SignInError as error:
         print(f"login: {error}", file=sys.stderr)
         return 1
     if not store.put(token, remember=True):
@@ -114,12 +113,12 @@ def _run_login(url: str) -> int:
 
 
 def _run_logout(resource: str) -> int:
-    from . import remote_auth
+    from seriessource import signin
 
-    store = remote_auth.default_store()
+    store = signin.store()
     try:
         signed_out = store.sign_out(resource)
-    except remote_auth.SignInError as error:
+    except ss.SignInError as error:
         print(f"logout: {error}", file=sys.stderr)
         return 1
     if not signed_out:
@@ -196,18 +195,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     bundle_parser = subparsers.add_parser(
         "bundle",
-        help=(
-            "Make a package folder self-contained: copy a .llf.local (or .lldsf.local) package's "
-            "local data files in, or zip a .llf (.lldsf) folder"
-        ),
+        help="Make a .llf package folder self-contained: copy the data files its datasets name outside it in, and zip it",
     )
-    bundle_parser.add_argument("package", help="Path to a .llf.local, .llf, .lldsf.local or .lldsf folder")
+    bundle_parser.add_argument("package", help="Path to a .llf folder")
     bundle_parser.add_argument(
         "--out",
-        help=(
-            "Where to write: a .llf (.lldsf) folder, or a .limelight/.ll (.llds) zip "
-            "(default: a .local folder's name without .local; a .llf (.lldsf) folder's as a .limelight (.llds) zip)"
-        ),
+        help="Where to write: a .llf folder, or a .limelight/.ll zip (default: the folder's name as a .limelight zip)",
     )
     bundle_parser.add_argument("--overwrite", action="store_true", help="Replace the output if it exists")
 
@@ -257,7 +250,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "bundle":
         return _run_bundle(args.package, args.out, overwrite=args.overwrite)
     if args.command == "verify":
-        return _run_verify(args.packages, allow_download=_download_policy(args.allow_downloads))
+        return _run_verify(args.packages, allow_downloads=args.allow_downloads)
     if args.command == "pdf":
         try:
             figure_options = _figure_pdf_options(pdf_settings, args.rasterize_above, args.raster_dpi)
@@ -267,22 +260,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.packages,
             rolling_build=args.rolling_build,
             figure_options=figure_options,
-            allow_download=_download_policy(args.allow_downloads),
+            allow_downloads=args.allow_downloads,
         )
 
     try:
         with open_limelight(args.package) as package:
             logger.info("Reading Limelight package %s", package.path)
             manifest = package.manifest_json()
-            validate_manifest_semantics(manifest)
+            validate_manifest_semantics(manifest, package.datasets(manifest))
             if args.command == "json":
                 print(json.dumps(manifest, indent=2))
             elif args.command == "meta":
                 print(json.dumps(metadata_entries(manifest), indent=2))
             else:
                 print(_summarize(package, manifest))
-    except (FileNotFoundError, LimelightError) as error:
+    except (FileNotFoundError, LimelightError, ss.Error) as error:
         logger.exception("Limelight failed: %s", error)
+        print(f"error: {error}", file=sys.stderr)
         return 1
     except Exception:
         logger.exception("Unexpected Limelight failure")
@@ -300,7 +294,7 @@ def _run_mpl_compare(script: str, out: str | None, *, dpi: float, threshold: flo
         results = mpl_compare.compare(
             script_path, out_dir, dpi=dpi, threshold=mpl_compare.DEFAULT_THRESHOLD if threshold is None else threshold
         )
-    except (FileNotFoundError, ValueError, LimelightError) as error:
+    except (FileNotFoundError, ValueError, LimelightError, ss.Error) as error:
         print(f"mpl-compare: {error}", file=sys.stderr)
         return 1
     for result in results:
@@ -331,14 +325,14 @@ def _run_desktop_entry(*, remove: bool) -> int:
 def _summarize(package: LimelightPackage, manifest: dict[str, Any]) -> str:
     project = manifest["project"]
     story = manifest["story"]
-    sources = manifest["sources"]
+    datasets = manifest["datasets"]
     figure_specs = manifest["figures"]
     figure_views = manifest["figureViews"]
 
     lines = [
         f"Package: {package.path}",
         f"Project: {project['title']}",
-        f"Sources: {len(sources)}",
+        f"Datasets: {len(datasets)}",
         f"Figure specs: {len(figure_specs)}",
         f"Figure views: {len(figure_views)}",
         f"Story: {story['documentPath']} ({story['format']})",
@@ -366,33 +360,30 @@ def _run_bundle(package: str, out: str | None, *, overwrite: bool) -> int:
 
     try:
         target = bundle(package, out, overwrite=overwrite)
-    except (FileExistsError, FileNotFoundError, LimelightError) as error:
+    except (FileExistsError, FileNotFoundError, LimelightError, ss.Error) as error:
         print(f"bundle: {error}", file=sys.stderr)
         return 1
     print(f"Wrote {target}")
     return 0
 
 
-def _run_verify(paths: Sequence[str], *, allow_download: Callable[[Any], bool] | None = None) -> int:
-    from .local_files import is_local_package_name
+def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
+    from .semantic import verify_datasets
 
+    ss.downloads("never")
     failed = False
     for raw_path in paths:
-        if is_local_package_name(raw_path):
-            # Verifying is a promise about a package's exact bytes, and a
-            # .local package's data are not in it to promise anything about.
-            print(f"INVALID {raw_path}: a .local package cannot be verified; bundle it first (LL bundle)")
-            failed = True
-            continue
         try:
             with open_limelight(raw_path) as package:
                 manifest = package.manifest_json()
-                validate_manifest_semantics(manifest)
-                unchecked = verify_hdf_sources(package, manifest, allow_download=allow_download)
+                datasets = package.datasets(manifest)
+                validate_manifest_semantics(manifest, datasets)
+                _download(list(datasets.values()), allow_downloads)
+                unchecked = verify_datasets(datasets)
                 verify_fonts(package, manifest)
                 verify_code_tokens(package, manifest)
                 _verify_story_figure_views(package, manifest)
-                signature_checks = verify_manifest_signatures(package, manifest)
+                signature_checks = verify_manifest_signatures(package, manifest, datasets)
             for line in unchecked:
                 print(f"UNCHECKED {line}")
             for line in _signature_check_lines(signature_checks):
@@ -400,7 +391,7 @@ def _run_verify(paths: Sequence[str], *, allow_download: Callable[[Any], bool] |
                 if line.startswith("INVALID"):
                     failed = True
             print(f"OK {raw_path}")
-        except (FileNotFoundError, LimelightError) as error:
+        except (FileNotFoundError, LimelightError, ss.Error) as error:
             print(f"INVALID {raw_path}: {error}")
             failed = True
     return 1 if failed else 0
@@ -498,9 +489,11 @@ def _run_pdf(
     *,
     rolling_build: bool = False,
     figure_options: Any = None,
-    allow_download: Callable[[Any], bool] | None = None,
+    allow_downloads: bool = False,
 ) -> int:
     import os
+
+    ss.downloads("never")
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -524,16 +517,17 @@ def _run_pdf(
         input_path = Path(raw_path)
         try:
             package = open_limelight(raw_path)
-        except (FileNotFoundError, LimelightError) as error:
+        except (FileNotFoundError, LimelightError, ss.Error) as error:
             print(f"FAILED {raw_path}: {error}")
             failed = True
             continue
 
         try:
             manifest = package.manifest_json()
-            validate_manifest_semantics(manifest)
+            datasets = package.datasets(manifest)
+            validate_manifest_semantics(manifest, datasets)
+            _download(list(datasets.values()), allow_downloads)
             runtime = LimelightRuntime(package, manifest)
-            runtime.allow_download = allow_download
             try:
                 renderers = story_pdf_renderers(runtime, figure_options)
                 if rolling_build:
@@ -558,7 +552,7 @@ def _run_pdf(
                     print(f"OK {raw_path} -> {output_path}")
             finally:
                 runtime.close()
-        except (LimelightError, PdfExportError, OSError) as error:
+        except (LimelightError, PdfExportError, OSError, ss.Error) as error:
             print(f"FAILED {raw_path}: {error}")
             failed = True
 

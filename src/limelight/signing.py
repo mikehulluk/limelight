@@ -143,25 +143,18 @@ def _document_signature_from_payload(payload: dict[str, Any]) -> DocumentSignatu
     )
 
 
-def verify_manifest_signatures(package: "LimelightPackage", manifest: dict[str, Any]) -> list[SignatureCheck]:
+def verify_manifest_signatures(
+    package: "LimelightPackage", manifest: dict[str, Any], datasets: dict[str, Any]
+) -> list[SignatureCheck]:
+    """Every signature the package carries: each dataset's (in its .ssrec,
+    over seriessource's `signing_digest()`, which covers its values through
+    their block checks), and the story's (over its file's SHA-256)."""
     checks: list[SignatureCheck] = []
-
-    for source in manifest["sources"]:
-        remote = source.get("remote")
-        if remote:
+    for dataset_id, spec in datasets.items():
+        if spec.signatures:
             checks.extend(
-                _verify_digest_signatures(remote["url"], bytes.fromhex(remote["sha256"]), source.get("signatures") or [])
+                _verify_digest_signatures(f"dataset {dataset_id!r}", spec.signing_digest(), list(spec.signatures))
             )
-            continue
-        local = source.get("local")
-        if local:
-            # Not in the package: the signature is over the file's digest,
-            # which reading the file checks it against.
-            checks.extend(
-                _verify_digest_signatures(local["path"], bytes.fromhex(local["sha256"]), source.get("signatures") or [])
-            )
-            continue
-        checks.extend(_verify_document_signatures(package, source["path"], source.get("signatures") or []))
 
     story = manifest["story"]
     checks.extend(_verify_document_signatures(package, story["documentPath"], story.get("signatures") or []))
@@ -185,7 +178,7 @@ def _verify_digest_signatures(
 ) -> list[SignatureCheck]:
     checks: list[SignatureCheck] = []
     for payload in signature_payloads:
-        signature = _document_signature_from_payload(payload)
+        signature = _document_signature_from_payload(dict(payload))
         ok, reason = verify_digest_signature(digest, signature)
         checks.append(SignatureCheck(document_path=document_path, signer=signature.signer, ok=ok, reason=reason))
     return checks
