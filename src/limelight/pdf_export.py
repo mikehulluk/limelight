@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -556,6 +557,10 @@ def write_story_pdf(
                 output=str(destination),
                 root=str(root),
                 font_paths=_font_paths(runtime),
+                # The PDF's creation time: SOURCE_DATE_EPOCH (seconds since
+                # 1970) when set, else 1970 itself, so the same story sets
+                # the same bytes.
+                timestamp=int(os.environ.get("SOURCE_DATE_EPOCH", "0")),
             )
         except typst.TypstError as error:
             raise PdfExportError(f"Typst could not set the story: {error}") from error
