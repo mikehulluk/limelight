@@ -312,10 +312,9 @@ def test_a_tampered_reference_is_refused(tmp_path: Path) -> None:
     manifest = _manifest(figure_package)
     manifest["datasetReferences"][0]["dataSha256"] = "0" * 64
     (figure_package / "manifest.json").write_text(json.dumps(manifest))
-    from limelight.figure_package import FigurePackageError, read_figure_package
-
-    with pytest.raises(FigurePackageError, match="dataSha256"):
-        read_figure_package(figure_package)
+    project = _report(_package(tmp_path))
+    with pytest.raises(ValueError, match="drawn from other data"):
+        project.add_figure_package(figure_package)
 
 
 def test_the_same_figure_writes_the_same_bytes(tmp_path: Path) -> None:

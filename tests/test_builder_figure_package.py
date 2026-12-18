@@ -92,8 +92,7 @@ def test_a_builder_figure_refers_to_the_dataset_it_read_and_carries_its_own_data
     assert [(item["datasetId"], item["columns"]) for item in manifest["datasetReferences"]] == [
         ("waves", ["time", "y"])
     ]
-    assert [entry["path"] for entry in manifest["datasets"]] == ["datasets/marks.ssrec"]
-    assert len(manifest["dataSha256"]) == 64
+    assert [entry["id"] for entry in manifest["datasets"]] == ["marks"]
     assert (figure / "preview.png").read_bytes().startswith(b"\x89PNG")
     package = read_figure_package(figure)
     assert [view.id for view in package.views] == ["waves-zoom"]
@@ -149,7 +148,7 @@ def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> N
     elsewhere = csv_dataset(id="elsewhere", arrays={"v": array([1.0], dtype="double")}, index=Index.no_index())
     figure = _figure(_waves(tmp_path), elsewhere).write_pfig(tmp_path / "waves.pfigf")
     manifest = json.loads((figure / "manifest.json").read_text())
-    assert [entry["path"] for entry in manifest["datasets"]] == ["datasets/marks.ssrec"]
+    assert [entry["id"] for entry in manifest["datasets"]] == ["marks"]
 
 
 def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:

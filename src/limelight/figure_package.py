@@ -10,11 +10,10 @@ Like a project, a figure package comes as a zip (`.pfig`, self-contained)
 or a folder (`.pfigf`, which may name data files outside it, as a build's
 working folder holds them). It holds:
 
-- `manifest.json`: the format and its version (2), the figure's id, each of
-  its datasets (`datasets/<id>.ssrec`) with its `dataSha256` (seriessource's
-  identity of its values), the datasets it plots from but does not hold
-  (`datasetReferences`, which the report must add), and `dataSha256`, one
-  digest of all of those, which changes whenever the figure's data does;
+- `manifest.json`: the format and its version (2), the figure's id, the id
+  of each of its datasets (`datasets/<id>.ssrec`) with its `dataSha256`
+  (seriessource's identity of its values), and the datasets it plots from
+  but does not hold (`datasetReferences`, which the report must add);
 - `spec.json`: the figure, the views that come with it, and the control
   parameters it uses (which the report adds with it). Each object is
   written with the name of its class, and only the writer's own data
@@ -42,11 +41,9 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-import hashlib
 import io
 import os
 import re
-import shutil
 import tempfile
 import warnings
 import zipfile
@@ -58,7 +55,7 @@ from . import package_io as _io
 from . import writer as _writer
 from .datasets import Dataset, load_spec, scratch_folder
 from .package_io import MANIFEST, SPEC, PackageError
-from .reader import LimelightError
+from .reader import LimelightError, extract_zip
 from .writer import (
     ControlParameter,
     DropdownCtrlSpec,
@@ -116,7 +113,6 @@ class FigurePackage:
     figure: FigureSpec
     views: list[FigureView]
     datasets: list[Dataset]
-    data_sha256: str
     references: list[DatasetReference] = dataclasses.field(default_factory=list)
     control_parameters: list[ControlParameter] = dataclasses.field(default_factory=list)
 
@@ -134,13 +130,6 @@ def decode(data: Any, classes: dict[str, type] | None = None) -> Any:
     """The value `encode` wrote (package_io.decode)."""
     with _figure_errors():
         return _io.decode(data, classes)
-
-
-def _data_digest(datasets: Sequence[dict[str, Any]], references: Sequence[dict[str, Any]]) -> str:
-    """One SHA-256 over the identity of every dataset the figure draws, held or referred to."""
-    parts = sorted(f"held:{entry['id']}\0{entry['dataSha256']}" for entry in datasets)
-    parts += sorted(f"dataset:{entry['datasetId']}\0{entry['dataSha256']}" for entry in references)
-    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()
 
 
 # --- writing ----------------------------------------------------------------
@@ -197,81 +186,85 @@ def write_figure_package(
     views: Sequence[FigureView | FigureViewBuilder] = (),
     overwrite: bool = False,
 ) -> Path:
-    """Write the `CapturingFigure` `figure` as the figure package `path`; return `path`.
+    """Write `figure`, captured (`CapturingFigure`) or built (`Figure`), as
+    the figure package `path`; return `path`. See `CapturingFigure.write_pfig`
+    and `Figure.write_pfig`.
 
-    See `CapturingFigure.write_pfig`.
+    It holds the figure's own datasets, not those it refers to (a dataset
+    the script read from a file), and its manifest, spec and preview. A zip
+    holds every file its datasets read; a folder holds the files the writer
+    API and capture wrote, and names the script's own where they are. Either
+    is written beside `path` and then takes its place.
     """
 
     target = Path(path)
     kind = package_kind(target)
-    context = context if context is not None else FigureContext.default()
-    if target.exists() and not overwrite:
+    if (target.exists() or target.is_symlink()) and not overwrite:
         raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-
-    # Captured as add_figure captures it, into a project of its own that is
-    # never written: what it registers is what the package holds.
-    scratch = _writer.LimelightProject(title="figure package", authors=["figure package"])
-    # The datasets the figure plots from files the script read are referred
-    # to, not held: added to the scratch project so the figure can be, then
-    # left out.
-    shared = dict(figure.dataset.shared)
-    for dataset in shared.values():
-        scratch.add_dataset(dataset)
-    figure_spec = _stable_share_groups(scratch.add_figure(figure))
-    package_views = _checked_views(views, figure_spec.id)
-
-    return _write_package(
-        target,
-        kind,
-        figure_spec,
-        package_views,
-        scratch.datasets,
-        shared,
-        scratch.control_parameters,
-        lambda: render_preview(figure.mpl_figure, figure_spec, context),
-        overwrite=overwrite,
-    )
-
-
-def write_builder_figure_package(
-    figure: Any,
-    path: str | os.PathLike[str],
-    *,
-    context: FigureContext | None = None,
-    views: Sequence[FigureView | FigureViewBuilder] = (),
-    overwrite: bool = False,
-) -> Path:
-    """See `Figure.write_pfig`."""
-
-    target = Path(path)
-    kind = package_kind(target)
-    if target.exists() and not overwrite:
-        raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-    figure_id = figure.id
-    if any(getattr(action, "files", ()) for map_spec in figure.spec.map_specs for action in map_spec.actions):
-        raise ValueError(
-            f"figure {figure_id!r} draws a GeoJSON layer, which a figure package cannot carry yet; "
-            "add the figure in the report"
-        )
     # Added as a report adds it, into a project of its own that is never
     # written: what it registers is what the package holds.
-    project = _writer.LimelightProject(title=figure.title, authors=["figure package"])
-    figure_spec = project.add_figure(figure)
-    package_views = _checked_views(views, figure_id)
-    used = _used_dataset_ids(figure_spec, project.datasets)
-    datasets = [dataset for dataset in project.datasets if dataset.id in used]
-    return _write_package(
-        target,
-        kind,
-        figure_spec,
-        package_views,
-        datasets,
-        # A dataset the script read from a file is referred to, not held.
-        {dataset.id: dataset for dataset in datasets if dataset.path is not None},
-        project.control_parameters,
-        lambda: _render_builder_preview(project, figure_id, figure_spec, context),
-        overwrite=overwrite,
-    )
+    if isinstance(figure, _writer.Figure):
+        if any(getattr(action, "files", ()) for map_spec in figure.spec.map_specs for action in map_spec.actions):
+            raise ValueError(
+                f"figure {figure.id!r} draws a GeoJSON layer, which a figure package cannot carry yet; "
+                "add the figure in the report"
+            )
+        project = _writer.LimelightProject(title=figure.title, authors=["figure package"])
+        figure_spec = project.add_figure(figure)
+        used = _used_dataset_ids(figure_spec, project.datasets)
+        datasets = [dataset for dataset in project.datasets if dataset.id in used]
+        shared = {dataset.id: dataset for dataset in datasets if dataset.path is not None}
+
+        def preview() -> bytes:
+            return _render_builder_preview(project, figure.id, figure_spec, context)
+    else:
+        project = _writer.LimelightProject(title="figure package", authors=["figure package"])
+        # Added so the figure can be, then left out.
+        shared = dict(figure.dataset.shared)
+        for dataset in shared.values():
+            project.add_dataset(dataset)
+        figure_spec = _stable_share_groups(project.add_figure(figure))
+        datasets = project.datasets
+
+        def preview() -> bytes:
+            return render_preview(figure.mpl_figure, figure_spec, context or FigureContext.default())
+
+    package_views = _checked_views(views, figure_spec.id)
+    references = _references(figure_spec, shared)
+    used_parameters = used_control_parameter_ids(figure_spec)
+    own = [dataset for dataset in datasets if dataset.id not in shared]
+    spec = {
+        "figure": encode(figure_spec),
+        "views": encode(package_views),
+        "controlParameters": encode([item for item in project.control_parameters if item.id in used_parameters]),
+    }
+    manifest = {
+        "format": FORMAT,
+        "formatVersion": FORMAT_VERSION,
+        "figureId": figure_spec.id,
+        "datasets": sorted(({"id": dataset.id, "dataSha256": dataset.data_sha256} for dataset in own),
+                           key=lambda entry: entry["id"]),
+        "datasetReferences": references,
+        "preview": PREVIEW,
+    }
+    members: dict[str, Path | bytes] = {
+        MANIFEST: _io.json_bytes(manifest),
+        SPEC: _io.json_bytes(spec),
+        PREVIEW: preview(),
+    }
+    with _figure_errors(), _io.replacing(target, folder=kind == "folder", overwrite=overwrite) as staged:
+        if kind == "folder":
+            # Beside `target`, so the paths its datasets name outside it
+            # are relative to where its .ssrec files will be.
+            write_datasets(own, staged, bundle=False)
+            _io.write_members(staged, members)
+        else:
+            with tempfile.TemporaryDirectory(prefix="limelight-pfig-") as tmp:
+                write_datasets(own, Path(tmp), bundle=True)
+                members.update({item.relative_to(tmp).as_posix(): item
+                                for item in Path(tmp).rglob("*") if item.is_file()})
+                _io.write_zip(staged, members)
+    return target
 
 
 def _used_dataset_ids(figure_spec: FigureSpec, datasets: Sequence[Any]) -> set[str]:
@@ -303,8 +296,6 @@ def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpe
 
     It needs the `gui` extra, as `LL pdf` does.
     """
-    import tempfile
-
     from .app import CSS_PIXELS_PER_INCH, GUI_MISSING_MESSAGE, LimelightRuntime, figure_aspect, figure_width_px
     from .reader import open_limelight
     from .semantic import validate_manifest_semantics
@@ -423,74 +414,6 @@ def _checked_views(views: Sequence[FigureView | FigureViewBuilder], figure_id: s
             raise ValueError(f"two views are both called {view.id!r}")
         seen_view_ids.add(view.id)
     return package_views
-
-
-def _write_package(
-    target: Path,
-    kind: str,
-    figure_spec: FigureSpec,
-    package_views: list[FigureView],
-    datasets: Sequence[Dataset],
-    shared: dict[str, Dataset],
-    control_parameters: Sequence[ControlParameter],
-    preview: Any,
-    *,
-    overwrite: bool,
-) -> Path:
-    """Write the figure's own datasets (not those it refers to), the manifest, spec and preview.
-
-    A zip holds every file its datasets read; a folder holds the files the
-    writer API and capture wrote, and names the script's own where they are.
-    """
-    references = _references(figure_spec, shared)
-    used_parameters = used_control_parameter_ids(figure_spec)
-    carried_parameters = [parameter for parameter in control_parameters if parameter.id in used_parameters]
-    own = [dataset for dataset in datasets if dataset.id not in shared]
-    held = [{"id": dataset.id, "path": dataset_path(dataset.id), "dataSha256": dataset.data_sha256} for dataset in own]
-    spec = {
-        "figure": encode(figure_spec),
-        "views": encode(package_views),
-        "controlParameters": encode(carried_parameters),
-    }
-    manifest = {
-        "format": FORMAT,
-        "formatVersion": FORMAT_VERSION,
-        "figureId": figure_spec.id,
-        "dataSha256": _data_digest(held, references),
-        "datasets": sorted(held, key=lambda entry: entry["id"]),
-        "datasetReferences": references,
-        "preview": PREVIEW,
-    }
-    members: dict[str, Path | bytes] = {
-        MANIFEST: _io.json_bytes(manifest),
-        SPEC: _io.json_bytes(spec),
-        PREVIEW: preview(),
-    }
-    if target.exists() or target.is_symlink():
-        if not overwrite:
-            raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-    if kind == "zip":
-        with tempfile.TemporaryDirectory(prefix="limelight-pfig-") as tmp:
-            staged = Path(tmp)
-            write_datasets(own, staged, bundle=True)
-            for item in sorted(staged.rglob("*")):
-                if item.is_file():
-                    members[item.relative_to(staged).as_posix()] = item
-            with _figure_errors():
-                _io.replace_with(target, members, as_zip=True, overwrite=overwrite)
-        return target
-    # A folder is written where it is: the paths its datasets name outside
-    # it are relative to where its .ssrec files are.
-    if target.is_dir() and not target.is_symlink():
-        shutil.rmtree(target)
-    elif target.exists() or target.is_symlink():
-        target.unlink()
-    target.mkdir(parents=True)
-    write_datasets(own, target, bundle=False)
-    for name, data in members.items():
-        assert isinstance(data, bytes)
-        (target / name).write_bytes(data)
-    return target
 
 
 def used_control_parameter_ids(value: Any) -> set[str]:
@@ -660,11 +583,10 @@ def read_figure_package(path: str | os.PathLike[str]) -> FigurePackage:
     if not zipfile.is_zipfile(package_path):
         raise FigurePackageError(f"{package_path}: not a figure package (neither a folder nor a zip)")
     root = Path(tempfile.mkdtemp(prefix="pfig-", dir=scratch_folder()))
-    with zipfile.ZipFile(package_path) as archive:
-        for info in archive.infolist():
-            with _figure_errors():
-                _io.check_member_name(info.filename.rstrip("/"), str(package_path), set())
-        archive.extractall(root)
+    try:
+        extract_zip(package_path, root)
+    except LimelightError as error:
+        raise FigurePackageError(str(error)) from None
     return _read(package_path, root, confine=True)
 
 
@@ -689,8 +611,6 @@ def _read(package_path: Path, root: Path, *, confine: bool | str) -> FigurePacka
         )
     held = _held_entries(manifest, package_path)
     references = _reference_entries(manifest, package_path)
-    if manifest.get("dataSha256") != _data_digest(held, references):
-        raise FigurePackageError(f"{package_path}: dataSha256 does not match the datasets the manifest lists")
 
     spec = load(SPEC)
     if not isinstance(spec, dict):
@@ -715,13 +635,13 @@ def _read(package_path: Path, root: Path, *, confine: bool | str) -> FigurePacka
 
     datasets = []
     for entry in held:
-        ssrec = root / entry["path"]
+        relative = dataset_path(entry["id"])
         try:
-            spec_of = load_spec(ssrec, confine=confine, what=f"{package_path}: dataset {entry['path']}")
+            spec_of = load_spec(root / relative, confine=confine, what=f"{package_path}: dataset {relative}")
         except LimelightError as error:
             raise FigurePackageError(str(error)) from error
         if spec_of.id != entry["id"]:
-            raise FigurePackageError(f"{package_path}: {entry['path']} is dataset {spec_of.id!r}, not {entry['id']!r}")
+            raise FigurePackageError(f"{package_path}: {relative} is dataset {spec_of.id!r}, not {entry['id']!r}")
         dataset = Dataset(spec_of)
         if dataset.data_sha256 != entry["dataSha256"]:
             raise FigurePackageError(f"{package_path}: dataset {entry['id']!r} is not the data the manifest gives")
@@ -736,7 +656,6 @@ def _read(package_path: Path, root: Path, *, confine: bool | str) -> FigurePacka
         figure=figure,
         views=views,
         datasets=datasets,
-        data_sha256=manifest["dataSha256"],
         control_parameters=control_parameters,
         references=[
             DatasetReference(entry["datasetId"], entry["dataSha256"], tuple(entry["columns"])) for entry in references
@@ -753,10 +672,11 @@ def _held_entries(manifest: dict[str, Any], package_path: Path) -> list[dict[str
         if (
             not isinstance(entry, dict)
             or not isinstance(entry.get("id"), str)
-            or entry.get("path") != dataset_path(entry["id"])
             or not _io.is_sha256(entry.get("dataSha256"))
         ):
             raise FigurePackageError(f"{package_path}: manifest datasets holds an entry that is not one")
+        with _figure_errors():
+            _io.check_member_name(dataset_path(entry["id"]), f"{package_path}: dataset {entry['id']!r}", set())
         if entry["id"] in seen:
             raise FigurePackageError(f"{package_path}: manifest lists dataset {entry['id']!r} twice")
         seen.add(entry["id"])
@@ -868,6 +788,5 @@ __all__ = [
     "package_kind",
     "read_figure_package",
     "render_preview",
-    "write_builder_figure_package",
     "write_figure_package",
 ]

@@ -12,12 +12,12 @@ The result reads as a zip does: every dataset confined to the package.
 from __future__ import annotations
 
 import shutil
-import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import seriessource as ss
 
+from .package_io import replace_with
 from .datasets import _extent_end, files_of, load_spec, place, with_files
 from .reader import FOLDER_SUFFIXES, ZIP_SUFFIXES, LimelightError, open_limelight
 from .semantic import validate_manifest_semantics, verify_datasets
@@ -72,19 +72,10 @@ def bundle(package_path: str | Path, output: str | Path | None = None, *, overwr
             place(spec, path.parent, path.name.removesuffix(".ssrec"), bundle=True, within=staged).save(path)
         _check_bundled(staged)
 
-        if target.exists():
-            if target.is_dir():
-                shutil.rmtree(target)
-            else:
-                target.unlink()
-        if as_zip:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-                for item in sorted(staged.rglob("*")):
-                    if item.is_file():
-                        archive.write(item, item.relative_to(staged))
-        else:
-            shutil.copytree(staged, target)
+        members: dict[str, Path | bytes] = {
+            item.relative_to(staged).as_posix(): item for item in staged.rglob("*") if item.is_file()
+        }
+        replace_with(target, members, as_zip=as_zip, overwrite=overwrite)
     return target
 
 

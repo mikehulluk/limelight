@@ -2292,9 +2292,9 @@ class Figure:
         drawn as `LL pdf` draws the figure, in `context`, so it needs the
         `gui` extra.
         """
-        from .figure_package import write_builder_figure_package
+        from .figure_package import write_figure_package
 
-        return write_builder_figure_package(self, path, context=context, views=views, overwrite=overwrite)
+        return write_figure_package(self, path, context=context, views=views, overwrite=overwrite)
 
 
 def carried_control_parameters(value: Any) -> list[ControlParameter]:

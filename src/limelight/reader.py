@@ -74,7 +74,7 @@ class LimelightPackage:
             temporary_directory = TemporaryDirectory(prefix="limelight-open-")
             extraction_root = Path(temporary_directory.name)
             try:
-                _extract_zip_safely(package_path, extraction_root)
+                extract_zip(package_path, extraction_root)
                 root = _find_package_root(extraction_root)
             except Exception:
                 temporary_directory.cleanup()
@@ -208,25 +208,19 @@ def _find_package_root(extraction_root: Path) -> Path:
     raise LimelightError("Limelight archive contains multiple project.dhall files")
 
 
-def _extract_zip_safely(archive_path: Path, destination: Path) -> None:
+def extract_zip(archive_path: Path, destination: Path) -> None:
+    """Extract a package's zip whole into `destination`, refusing a member
+    whose path is not inside it."""
     destination = destination.resolve()
     with zipfile.ZipFile(archive_path) as archive:
         for info in archive.infolist():
-            normalized = info.filename.replace("\\", "/")
-            member = PurePosixPath(normalized)
-            if member.is_absolute() or ".." in member.parts:
-                raise LimelightError(f"Unsafe archive member path: {info.filename}")
-
+            member = PurePosixPath(info.filename)
             target = (destination / Path(*member.parts)).resolve()
-            try:
-                target.relative_to(destination)
-            except ValueError as error:
-                raise LimelightError(f"Unsafe archive member path: {info.filename}") from error
-
+            if "\\" in info.filename or member.is_absolute() or ".." in member.parts or not target.is_relative_to(destination):
+                raise LimelightError(f"{archive_path}: {info.filename!r} is not a path inside the package")
             if info.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
                 continue
-
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(info) as source, target.open("wb") as handle:
                 shutil.copyfileobj(source, handle)

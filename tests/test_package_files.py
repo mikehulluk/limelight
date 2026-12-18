@@ -293,3 +293,18 @@ def test_ll_pdf_fails_when_a_file_has_changed(tmp_path: Path, capsys: pytest.Cap
     out = capsys.readouterr().out
     assert "FAILED " in out
     assert "rec" in out
+
+
+def test_a_package_is_written_beside_its_place_and_then_takes_it(tmp_path: Path) -> None:
+    from limelight.package_io import replacing
+
+    target = tmp_path / "a.pfigf"
+    target.mkdir()
+    (target / "old").write_text("kept")
+    with pytest.raises(RuntimeError), replacing(target, folder=True, overwrite=True) as staged:
+        (staged / "new").write_text("half written")
+        raise RuntimeError("stopped part way")
+    assert [item.name for item in tmp_path.iterdir()] == ["a.pfigf"] and (target / "old").exists()
+    with replacing(target, folder=True, overwrite=True) as staged:
+        (staged / "new").write_text("whole")
+    assert sorted(item.name for item in target.iterdir()) == ["new"]

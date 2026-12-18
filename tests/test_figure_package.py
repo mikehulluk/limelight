@@ -271,7 +271,7 @@ def test_a_folder_package_names_a_scripts_file_where_it_is(tmp_path: Path) -> No
     data = _h5(tmp_path / "data" / "rec.h5")
     package = _local_figure(str(data)).write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf")
     manifest = json.loads((package / "manifest.json").read_text())
-    assert [entry["path"] for entry in manifest["datasets"]] == ["datasets/rec-src.ssrec"]
+    assert [entry["id"] for entry in manifest["datasets"]] == ["rec-src"]
     [file] = files_of(ss.load(_ssrec_of(package, "rec-src")))
     # Relative to the .ssrec (4.1), and loaded with confine="checked".
     assert (_ssrec_of(package, "rec-src").parent / file.path).resolve() == data.resolve()
@@ -339,7 +339,7 @@ def test_the_manifest_gives_each_datasets_full_data_sha256(tmp_path: Path) -> No
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
     manifest = json.loads((package / "manifest.json").read_text())
     [entry] = manifest["datasets"]
-    assert len(entry["dataSha256"]) == 64 and len(manifest["dataSha256"]) == 64
+    assert len(entry["dataSha256"]) == 64 and "dataSha256" not in manifest
     assert entry["dataSha256"] == read_figure_package(package).datasets[0].data_sha256
 
 
@@ -383,7 +383,7 @@ def test_a_changed_data_file_in_a_zip_is_refused_when_read(tmp_path: Path) -> No
 @pytest.mark.parametrize("path", ["../outside.csv", "/etc/passwd", "data/../../x.csv", "C:/x.csv", "data\\x.csv"])
 def test_a_member_path_that_leaves_the_package_is_refused(tmp_path: Path, path: str) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "manifest.json", lambda data: data["datasets"][0].update(path=path))
+    _rewrite(package, "manifest.json", lambda data: data["datasets"][0].update(id=path))
     with pytest.raises(FigurePackageError):
         read_figure_package(package)
 

@@ -10,14 +10,15 @@ seriessource recordings, whose values seriessource checks as they are read.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import os
+import secrets
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 
 import numpy as np
 
@@ -143,33 +144,47 @@ def expect(value: Any, cls: type, what: str) -> Any:
 # --- writing ----------------------------------------------------------------
 
 
-def replace_with(target: Path, members: dict[str, Path | bytes], *, as_zip: bool, overwrite: bool) -> None:
-    """Write `members` to a sibling of `target`, then put it in `target`'s place."""
+@contextlib.contextmanager
+def replacing(target: Path, *, folder: bool, overwrite: bool) -> Iterator[Path]:
+    """Where to write what takes `target`'s place: a new folder (`folder`)
+    or the path of a new file, beside `target`, so a folder's relative paths
+    name what they will from `target`. It takes `target`'s place only once
+    written whole; whatever goes wrong leaves `target` as it was."""
+    if (target.exists() or target.is_symlink()) and not overwrite:
+        raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
     target.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}.", dir=target.parent))
+    # Made as mkdir makes a folder (its mode from the umask), not mkdtemp's 0700.
+    staging = target.with_name(f".{target.name}.{secrets.token_hex(6)}")
+    staging.mkdir()
+    staged = staging if folder else staging / target.name
     try:
-        if as_zip:
-            staged = staging / target.name
-            write_zip(staged, members)
-        else:
-            staged = staging / "package"
-            for name, data in members.items():
-                destination = staged / name
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                if isinstance(data, bytes):
-                    destination.write_bytes(data)
-                else:
-                    shutil.copyfile(data, destination)
-        if target.exists() or target.is_symlink():
-            if not overwrite:
-                raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-            if target.is_dir() and not target.is_symlink():
-                shutil.rmtree(target)
-            else:
-                target.unlink()
+        yield staged
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target)
+        elif target.exists() or target.is_symlink():
+            target.unlink()
         os.replace(staged, target)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+def replace_with(target: Path, members: dict[str, Path | bytes], *, as_zip: bool, overwrite: bool) -> None:
+    """Write `members` as a zip or a folder that takes `target`'s place (`replacing`)."""
+    with replacing(target, folder=not as_zip, overwrite=overwrite) as staged:
+        if as_zip:
+            write_zip(staged, members)
+        else:
+            write_members(staged, members)
+
+
+def write_members(folder: Path, members: dict[str, Path | bytes]) -> None:
+    for name, data in members.items():
+        destination = folder / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, bytes):
+            destination.write_bytes(data)
+        else:
+            shutil.copyfile(data, destination)
 
 
 def write_zip(path: Path, members: dict[str, Path | bytes]) -> None:
