@@ -55,8 +55,9 @@ and `.limelight` files that open with Limelight. `LL desktop-entry --remove`
 takes it away again.
 
 Each folder in `examples/` is a sample report built a step at a time - the
-data written once as dataset packages, each figure a figure package, then
-the report - with an `SConscript` listing its steps.
+data written once as datasets (seriessource `.ssrec` files beside their
+data), each figure a figure package, then the report - with an `SConscript`
+listing its steps.
 `examples/example40_incremental/` is the one to read first. `uv run scons
 -j8` builds every example into `_build/examples/`, each as a `.limelight`
 bundle and a proof PDF; `uv run scons -j8 example01-lotka-volterra` builds
@@ -64,11 +65,32 @@ one. SCons compares contents, so only what changed is rebuilt.
 `src/limelight/language-reference/` holds the Dhall types a manifest is
 written against; the writer copies them into every package it builds.
 
+## Datasets
+
+A package's data is seriessource recordings (seriessource is in the lightspeed repository):
+each dataset is `datasets/<id>.ssrec` with its files beside it, and the
+manifest lists their paths (`datasets = [ "datasets/<id>.ssrec", ... ]`).
+`csv_dataset` and `hdf_dataset` make one (`csv_dataset` writes its CSV with
+`seriessource.RecordingWriter`); `project.add_dataset` also takes a
+`seriessource.RecordingSpec`. Every array has block checks, so a package can
+be moved, extracted or bundled without its data being taken on trust.
+
+A `.limelight` zip holds every file its datasets name. A `.llf` folder may
+name a build's files where they are (an HDF5 file the script wrote, say),
+read with `confine="checked"`: nothing outside it is read unless its blocks
+match. `LL bundle name.llf` copies those files in - each only up to the
+extent its dataset checks - and writes `name.limelight`.
+
+A dataset another build step uses is saved with `write_dataset(dataset,
+"_build/data/name.ssrec")` and read with `read_dataset(path)`; a figure that
+plots its columns refers to it, and the report adds it.
+
 ## Data on the web
 
-A large HDF5 source need not travel inside its package. Given a `url`,
+A large HDF5 file need not travel inside its package. Given a `url`,
 `hdf_dataset` leaves the file out and records the URL with the file's
-SHA-256 and size in bytes instead:
+SHA-256 and size in bytes instead (downloading and reading are
+seriessource's):
 
 ```python
 project.add_dataset(hdf_dataset(
@@ -80,17 +102,20 @@ project.add_dataset(hdf_dataset(
 ```
 
 The file at the URL must be byte for byte that local copy: a download is kept
-only if its digest and size match. Only `https://` URLs are accepted.
+only if its digest and size match. Only `https://` URLs are accepted. Without
+`hdf5_path`, give `sha256=` and `size_bytes=`; the file is downloaded once to
+be checked.
 
 The app shows the window first, then asks before anything leaves the machine:
 one row per host, with its files and sizes. The decision can be remembered
-for that exact host (never its subdomains), as Allowed or Blocked; File ›
-Settings lists those hosts, and Blocked wins. A bar in the window says where
+for that exact host (never its subdomains), as Allowed or Blocked, in
+seriessource's `hosts.json` (shared with every program using seriessource);
+File › Settings lists those hosts, and Blocked wins. A bar in the window says where
 the data comes from for as long as the package is open. A file that isn't
 downloaded leaves the figures and tables drawn from it saying so; reloading
-asks again. Downloads are kept by digest in the user's cache folder (or
-`LIMELIGHT_DOWNLOAD_DIR`), so each file is fetched once; Settings can delete
-them.
+asks again. Downloads are kept by digest in seriessource's download folder
+(`$SERIESSOURCE_DOWNLOADS`, else the user's cache folder), so each file is
+fetched once; Settings can delete them.
 
 Private data needs no secret in the URL: a host that answers `401` with a
 Bearer challenge (RFC 6750 / RFC 9728) is signed in to with the device flow
@@ -103,15 +128,16 @@ the OS keychain; without one it lasts until Limelight quits.
 that isn't Blocked with `--allow-downloads`; `verify` reports a file it didn't
 download as `UNCHECKED`. They use sign-ins made with `LL login <url>` (kept in
 the keychain; `LL logout <resource>` revokes it), or, in CI, one token given
-by `LIMELIGHT_BEARER_TOKEN` for the resource `LIMELIGHT_BEARER_RESOURCE`.
-Signatures on a remote file are checked against the digest the manifest
-declares, so they need no download.
+by seriessource's `SERIESSOURCE_BEARER_TOKEN` for the resource
+`SERIESSOURCE_BEARER_RESOURCE`. A dataset's signatures are over its
+seriessource `signing_digest()`, which covers its values through their block
+checks, so they need no download.
 
 ## Sample status
 
-An HDF5 source can say, sample by sample, why a value is or isn't there.
+An HDF5 dataset can say, sample by sample, why a value is or isn't there.
 Each array names an integer status dataset beside its values (or a column of
-a 2-D one), and the source declares what each code means:
+a 2-D one), and the dataset declares what each code means:
 
 ```python
 from limelight import StatusCode
@@ -137,9 +163,9 @@ project.add_dataset(hdf_dataset(
   axes shows where. The label names it in the legend and in table cells.
 
 Status decides: a value under a code that isn't `valid` is ignored. One table
-serves a whole source; a file whose status datasets give a code different
-meanings is declared as two sources over the same file. A code the table
-doesn't declare is refused by the writer and fails `LL verify`.
+of codes serves a whole dataset; a file whose status datasets give a code
+different meanings is declared as two datasets over the same file. A code
+the table doesn't declare fails when it is read, and so `LL verify`.
 
 ## Type
 

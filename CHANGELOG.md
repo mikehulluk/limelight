@@ -7,6 +7,44 @@ versions may break things.
 
 ## [Unreleased]
 
+### Changed
+
+- **Datasets are seriessource recordings.** Each dataset is
+  `datasets/<id>.ssrec` beside its files, and the manifest lists their paths
+  (`datasets : List Text`, ids unique); the Dhall `Source` types are gone.
+  Columns read as seriessource's types (section 7.1), and a cell that does
+  not parse raises. `csv_dataset` writes with `seriessource.RecordingWriter`;
+  `hdf_array` without `dtype` takes the HDF5 dataset's type;
+  `project.add_dataset` also takes a `RecordingSpec`.
+- **Every array has block checks**, url files included; a zip is loaded
+  confined and extracted whole, a `.llf` folder with `confine="checked"`.
+  Whole-file hashing is gone. `LL bundle` copies a file only up to the extent
+  its dataset checks, and refuses a file that changed.
+- **Dataset packages are replaced by `.ssrec` files**: `write_dataset` and
+  `read_dataset` (`.llds`, `.lldsf`, `.lldsf.local` retired). The `.local`
+  names (`.llf.local`, `.pfigf.local`) are refused: a `.llf` or `.pfigf`
+  folder may name files outside it.
+- **Figure packages are format version 2**: each dataset an `.ssrec`, the
+  full `dataSha256`; version 1 is refused with "rebuild". A project from
+  before this release is refused with "rebuild" too.
+- **Large series are drawn by lightspeed 0.1** (`lightspeed.plot_series`):
+  timeSeries artists draw any dataset with an index, CSV included; axes
+  follow `lightspeed.axis_kind`; pyramids are kept in lightspeed's default
+  folder. A captured big `plot()` is written with `RecordingWriter` (a
+  regular index only where every step is exactly equal); the
+  `__lightspeed_plot_series__` hook records the spec it was given.
+- **Line, scatter and stem artists read at most 1,000,000 rows**, and the
+  columns one artist pairs come from one table of one dataset (capture
+  copies anything else into the figure). A line breaks where a part does not
+  join the one before.
+- **Downloads and sign-in are seriessource's.** Host decisions move once
+  from Limelight's settings to seriessource's `hosts.json`; downloads are
+  kept in seriessource's folder (`$SERIESSOURCE_DOWNLOADS`); the CI token is
+  `SERIESSOURCE_BEARER_TOKEN` / `SERIESSOURCE_BEARER_RESOURCE`. The app reads
+  with downloads off and blanks a series not downloaded, offering Download.
+- `LL verify` runs each dataset's `spec.verify()`; signatures are over
+  `spec.signing_digest()`. A drawing error names its dataset.
+
 ## [0.0.29] - 2026-12-06
 
 ### Added

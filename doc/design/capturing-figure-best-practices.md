@@ -93,11 +93,12 @@ need to end up pointing at one dataset, not two. The rule:
 
 **With one rule per figure, this handshake no longer applies:** it relies
 on object identity, which only works within one project-building process.
-Instead, shared data becomes a **dataset package** (`.lldsf`, see
-`dataset-packages.md`): the data rule writes it once, each figure script
-reads it and plots its columns, and the figure package records a reference
-to it rather than a copy. The report adds the dataset package, then the
-figure packages. `examples/example01_lotka_volterra/` is the pattern: one
+Instead, shared data becomes a **dataset**: the data rule writes it once
+as an `.ssrec` (`write_dataset`), each figure script reads it
+(`read_dataset`) and plots its columns, and the figure package records a
+reference to it rather than a copy, for each artist whose columns all come
+from one table of it. The report adds the dataset, then the figure packages.
+(`dataset-packages.md` describes the dataset packages this replaced.) `examples/example01_lotka_volterra/` is the pattern: one
 data rule writes each simulation once, and a rule per figure plots them.
 
 ## Dev-preview images are a convenience, never a requirement
@@ -125,11 +126,12 @@ figure in the story, not the preview raster).
 ## Keep large series as large series
 
 A plotted array at or past `LARGE_SERIES_POINTS` goes through the HDF5/
-lightspeed path automatically; an explicit `ax.series(source, "column")` or
+lightspeed path automatically; an explicit `ax.series(dataset, "column")` or
 `large=True` forces it either way. Don't let something that should be a
 large series get forced down the small `CapturingDataset`/CSV path (or vice
-versa) - besides the runtime cost, it's what lets a figure's data live in
-its own file that a `.pfigf.local` can simply point at instead of copying.
+versa) - besides the runtime cost, line, scatter and stem artists read at
+most 1,000,000 rows, and a large series lets a figure's data live in its own
+file that a `.pfigf` folder can simply name instead of copying.
 
 ## Lines a control shows and hides
 
