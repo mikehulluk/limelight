@@ -670,13 +670,6 @@ def place(spec: ss.RecordingSpec, folder: Path, stem: str, *, bundle: bool,
     return with_files(spec, moves) if moves else spec
 
 
-def outside(spec: ss.RecordingSpec, folder: Path) -> list[str]:
-    """The files on this computer the spec names outside `folder`."""
-    folder = Path(os.path.abspath(folder))
-    return [file.path for file in files_of(spec) if isinstance(file, ss.Path)
-            and not Path(file.path).is_relative_to(folder)]
-
-
 def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec:
     """A package's `.ssrec`, loaded confined and required to be checked."""
     try:

@@ -12,7 +12,6 @@ matplotlib.use("Agg")
 
 import matplotlib.image as mimage
 import matplotlib.pyplot as plt
-import numpy as np
 import pytest
 
 from limelight import mpl_compare

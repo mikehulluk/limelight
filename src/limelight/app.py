@@ -8,7 +8,7 @@ import math
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from threading import RLock
 from time import perf_counter
 from typing import Any, Callable, Sequence
@@ -316,14 +316,6 @@ def _format_cell(value: Any, format_spec: str | None = None) -> str:
         except (ValueError, TypeError) as error:
             raise LimelightError(f"cannot write {value!r} with the format {format_spec!r}: {error}") from None
     return str(value)
-
-
-def _column_kind(values: Sequence[Any]) -> str:
-    for value in values:
-        if value is not None:
-            is_numeric = isinstance(value, (int, float)) and not isinstance(value, bool)
-            return "numeric" if is_numeric else "text"
-    return "text"
 
 
 def _normalize_columns_filter(column: str | Sequence[str] | None) -> list[str] | None:
@@ -1466,18 +1458,3 @@ def _to_float(value: Any) -> float | None:
     if not math.isfinite(result):
         return None
     return result
-
-
-def _to_plot_coordinate(value: Any) -> float | None:
-    result = _to_float(value)
-    if result is not None:
-        return result
-    if not isinstance(value, str):
-        return None
-    try:
-        return float(date.fromisoformat(value).toordinal())
-    except ValueError:
-        try:
-            return float(datetime.fromisoformat(value.replace("Z", "+00:00")).date().toordinal())
-        except ValueError:
-            return None

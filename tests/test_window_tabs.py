@@ -175,7 +175,7 @@ def test_window_routes_cache_progress_to_its_status_bar(qt_app, tmp_path: Path) 
 
 
 def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> None:
-    from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+    from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
 
     from limelight.qt_app import STORY_ZOOM_STEPS, StoryFigureViewPanel

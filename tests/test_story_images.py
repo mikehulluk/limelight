@@ -10,7 +10,7 @@ from PIL import Image
 from limelight.app import LimelightRuntime
 from limelight.images import ImageConversionError
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import optional_field, validate_manifest_semantics
+from limelight.semantic import validate_manifest_semantics
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.story_markdown import CrossReferenceError
 from limelight.writer import LimelightProject

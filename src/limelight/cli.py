@@ -429,11 +429,10 @@ def _default_pdf_output_path(input_path: Path) -> Path:
 
 
 def _rolling_build_pdf_output_paths(input_path: Path, version: str, manifest_text: str) -> tuple[Path, Path]:
-    from .reader import package_stem
 
     sha8 = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()[:8]
     parent = input_path.parent
-    stem = package_stem(input_path)
+    stem = input_path.stem
     versioned_path = parent / f"{stem}-{version}-{sha8}.pdf"
     symlink_path = parent / f"{stem}.pdf"
     return versioned_path, symlink_path

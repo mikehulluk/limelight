@@ -36,10 +36,9 @@ from .geometry import (
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .datasets import Dataset, HdfArraySpec, Index, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, place, read_dataset, write_dataset  # noqa: F401 - the writer API
 from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES
-from .signing import DocumentSignature, sign_digest, sign_document
+from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
 from .typography import (
-    BOLD,
     REGULAR,
     SyntaxStyle,
     TextStyle,
@@ -529,10 +528,6 @@ def _sign_all(content: bytes, signers: Sequence[tuple[str, bytes]]) -> list[Docu
     return [sign_document(content, signer=name, private_key_bytes=private_key) for name, private_key in signers]
 
 
-def _sign_all_digest(digest: bytes, signers: Sequence[tuple[str, bytes]]) -> list[DocumentSignature]:
-    return [sign_digest(digest, signer=name, private_key_bytes=private_key) for name, private_key in signers]
-
-
 def _optional_double(value: float | None) -> str:
     return f"Some {_dhall_float(value)}" if value is not None else "None Double"
 
@@ -562,22 +557,12 @@ def _constructor(name: str, payload: str | None = None) -> str:
     return f"{name}\n{_indent(payload, 2)}"
 
 
-CALENDARS = {"prolepticGregorian"}
-CALENDAR_UNITS = {"day", "week", "month", "quarter", "year"}
-PERIOD_RENDER_ANCHORS = {"periodStart", "periodMidpoint", "periodEnd"}
 ALIGNMENTS = {"Left", "Center", "Right"}
 FONT_STYLES = {"Bold", "Italic"}
 AXIS_SCALES = {"Linear", "Log"}
 MISSING_MARKERS = {"cross", "none"}
 DRAW_STYLES = {"straight", "stepsPre", "stepsPost", "stepsMid"}
 TRANSFORMS = {"identity"}
-
-
-def _integer(value: int) -> str:
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f"Integer values must be int, got {value!r}")
-    prefix = "+" if value >= 0 else ""
-    return f"{prefix}{value}"
 
 
 def _enum(dhall_type: str, choices: set[str], value: str) -> str:

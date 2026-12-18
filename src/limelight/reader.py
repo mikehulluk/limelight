@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import csv
 import json
 import os
 import shutil
@@ -41,11 +40,6 @@ PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES)
 REBUILD = "it was made by an older Limelight (its datasets are not seriessource recordings); rebuild it with this one"
 
 
-def package_stem(path: Path) -> str:
-    """A package's name without its suffix."""
-    return path.stem
-
-
 def open_limelight(path: str | Path) -> "LimelightPackage":
     return LimelightPackage.open(path)
 
@@ -57,15 +51,10 @@ class LimelightPackage:
         path: Path,
         root: Path,
         temporary_directory: TemporaryDirectory[str] | None = None,
-        opened_path: Path | None = None,
         is_archive: bool = False,
     ) -> None:
         self.path = path.resolve()
         self.root = root.resolve()
-        # The name the package was opened under, made absolute but with no
-        # symlink followed: whether it may name local files is decided by
-        # this, so a link called x.llf to a .llf.local folder stays a .llf.
-        self.opened_path = Path(os.path.abspath(opened_path if opened_path is not None else path))
         self.is_archive = is_archive
         self._temporary_directory = temporary_directory
         self._datasets: dict[str, Any] | None = None
@@ -76,7 +65,7 @@ class LimelightPackage:
         if package_path.is_dir():
             root = package_path.resolve()
             _require_manifest(root)
-            return cls(path=root, root=root, opened_path=package_path)
+            return cls(path=root, root=root)
 
         if package_path.is_file():
             if not zipfile.is_zipfile(package_path):
@@ -95,7 +84,6 @@ class LimelightPackage:
                 path=package_path.resolve(),
                 root=root,
                 temporary_directory=temporary_directory,
-                opened_path=package_path,
                 is_archive=True,
             )
 
@@ -132,10 +120,6 @@ class LimelightPackage:
 
     def read_text(self, relative_path: str | Path, *, encoding: str = "utf-8") -> str:
         return self.package_path(relative_path).read_text(encoding=encoding)
-
-    def read_csv(self, relative_path: str | Path, *, encoding: str = "utf-8") -> list[dict[str, str]]:
-        with self.package_path(relative_path).open(newline="", encoding=encoding) as handle:
-            return list(csv.DictReader(handle))
 
     def manifest_text(self) -> str:
         return self.read_text("project.dhall")

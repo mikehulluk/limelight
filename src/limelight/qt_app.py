@@ -60,7 +60,6 @@ from PySide6.QtGui import (
     QFont,
     QFontDatabase,
     QFontInfo,
-    QGuiApplication,
     QColor,
     QFontMetrics,
     QIcon,
@@ -120,7 +119,6 @@ from .app import (
     LimelightRuntime,
     PageGeometry,
     StorySection,
-    StorySpacing,
     TablePreview,
     TimingProbe,
     CategoryAxis,
@@ -2921,7 +2919,7 @@ class UpdateDialog(QDialog):
     def _python_upgrade_finished(self, exit_code: int, exit_status: object) -> None:
         if self._process is None:
             return
-        process, self._process = self._process, None
+        self._process = None
         if exit_code != 0 or exit_status != QProcess.ExitStatus.NormalExit:
             self.status.setText(
                 f"The upgrade did not complete (exit code {exit_code}). "
@@ -6383,30 +6381,25 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
     if artist.get("missingMarker") is not None:
         options["missing_marker"] = artist["missingMarker"]
     try:
-        return _plot_series(lightspeed, runtime, axes, spec, column, artist, progress, options)
+        return lightspeed.plot_series(
+            axes,
+            spec,
+            column,
+            target_buckets=artist.get("targetBuckets"),
+            color=artist.get("color"),
+            fill_color=artist.get("fillColor"),
+            fill_alpha=artist.get("fillAlpha"),
+            indicator=runtime.debug_ui,
+            indicator_font=runtime.figure_text().badge,
+            timing=runtime.timing,
+            progress=progress,
+            **options,
+        )
     except ss.NotDownloaded:
         raise
     except (ss.Error, lightspeed.InvalidSeriesError) as error:
         # Shown in the figure's place: say which dataset.
         raise LimelightError(f"{source_id}: {error}") from error
-
-
-def _plot_series(lightspeed: Any, runtime: LimelightRuntime, axes: Any, spec: Any, column: str,
-                 artist: dict[str, Any], progress: Any, options: dict[str, Any]) -> Any:
-    return lightspeed.plot_series(
-        axes,
-        spec,
-        column,
-        target_buckets=artist.get("targetBuckets"),
-        color=artist.get("color"),
-        fill_color=artist.get("fillColor"),
-        fill_alpha=artist.get("fillAlpha"),
-        indicator=runtime.debug_ui,
-        indicator_font=runtime.figure_text().badge,
-        timing=runtime.timing,
-        progress=progress,
-        **options,
-    )
 
 
 _DEFAULT_DECORATOR_COLOR = "#1f5f73"

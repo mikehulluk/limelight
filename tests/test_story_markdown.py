@@ -231,7 +231,6 @@ def test_the_story_body_does_not_let_child_margins_escape() -> None:
     still renders it. The panel is sized from that measurement.
     """
 
-    from limelight.app import StorySpacing
     from limelight.qt_app import _story_html
 
     assert "display: flow-root" in _story_html("<p>body</p>", _story_runtime())

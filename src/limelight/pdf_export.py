@@ -566,9 +566,7 @@ def write_story_pdf(
 
 
 def default_pdf_path(package_path: Path) -> Path:
-    from .reader import package_stem
-
-    return package_path.with_name(f"{package_stem(package_path)}.pdf")
+    return package_path.with_name(f"{package_path.stem}.pdf")
 
 
 __all__ = [
