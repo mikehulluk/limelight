@@ -30,7 +30,7 @@ def _points(tmp_path: Path, index, arrays=None, **figure) -> tuple[list[tuple[fl
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
         [artist] = runtime.figure_specs["f"]["axesSpecs"][0]["actions"]
         series = runtime.plot_series(artist)

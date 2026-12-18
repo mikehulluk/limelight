@@ -180,7 +180,7 @@ def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path
 
     with open_limelight(project.write(tmp_path / "r.llf")) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
 
 
 # --- date axes ------------------------------------------------------------------

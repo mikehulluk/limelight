@@ -42,7 +42,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
 
     [figure_spec] = manifest["figures"]
@@ -75,7 +75,7 @@ def test_a_form_can_be_placed_by_a_frame(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
 
     [figure_spec] = manifest["figures"]
     [form_spec] = figure_spec["formSpecs"]
@@ -98,7 +98,7 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
 
     by_id = {figure["id"]: figure for figure in manifest["figures"]}
     [form_spec] = by_id["with"]["formSpecs"]

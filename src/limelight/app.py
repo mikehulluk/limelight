@@ -47,7 +47,6 @@ from .semantic import (
     control_parameter_data_type_payload,
     control_parameter_default_min_max,
     optional_field,
-    validate_manifest_semantics,
 )
 from .story_markdown import (
     CAPTION_LABEL_CLASS,
@@ -114,8 +113,7 @@ def run_app(path: str | None = None, *, debug_timing: bool = False, dbg_server_p
     package = open_limelight(path)
     try:
         logger.debug("Reading manifest for %s", package.path)
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        manifest, _ = package.checked()
         logger.info("Launching Limelight Qt app for %s", package.path)
         # The debug server implies --debug-timing: otherwise /timing has nothing to serve.
         run_qt_app(
@@ -717,7 +715,7 @@ class LimelightRuntime:
         }
         # The datasets, seriessource RecordingSpecs by id: every spec is made
         # when the package opens; values are read when first drawn.
-        self.datasets: dict[str, ss.RecordingSpec] = package.datasets(manifest)
+        self.datasets: dict[str, ss.RecordingSpec] = package.datasets()
         manifest_figure_specs = manifest["figures"]
         self.figure_specs = {item["id"]: item for item in manifest_figure_specs}
         self.figures = self.figure_specs

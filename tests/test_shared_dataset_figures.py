@@ -60,7 +60,7 @@ def _report(*dataset_packages: Path) -> LimelightProject:
 def _written(project: LimelightProject, path: Path) -> dict:
     with open_limelight(project.write(path)) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
     return manifest
 
 

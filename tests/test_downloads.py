@@ -71,7 +71,7 @@ def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path
     folder, h5 = _package(tmp_path, name=name)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        datasets = package.datasets(manifest)
+        datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)
     [file] = files_of(datasets["rec"])
     assert file == _url(h5)
@@ -195,7 +195,7 @@ def test_signatures_on_a_remote_file_verify_without_downloading_it(tmp_path: Pat
     folder, _ = _package(tmp_path, signers=[("Tester", private_key)])
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        [check] = verify_manifest_signatures(package, manifest, package.datasets(manifest))
+        [check] = verify_manifest_signatures(package, manifest, package.datasets())
     assert check.ok and check.document_path == "dataset 'rec'"
 
 

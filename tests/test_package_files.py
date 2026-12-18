@@ -54,7 +54,7 @@ def _folder(tmp_path: Path) -> Path:
 def _rec(package_path: Path) -> ss.RecordingSpec:
     with open_limelight(package_path) as package:
         manifest = package.manifest_json()
-        datasets = package.datasets(manifest)
+        datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)
         return datasets["rec"]
 
@@ -205,7 +205,7 @@ def test_ll_bundle_keeps_the_identity_and_the_signatures(tmp_path: Path) -> None
     assert _rec(bundled).identity() == before
     with open_limelight(bundled) as package:
         manifest = package.manifest_json()
-        [check] = verify_manifest_signatures(package, manifest, package.datasets(manifest))
+        [check] = verify_manifest_signatures(package, manifest, package.datasets())
     assert check.ok
 
 

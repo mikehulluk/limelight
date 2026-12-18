@@ -57,7 +57,7 @@ def test_opening_an_archive_exposes_its_datasets(tmp_path: Path) -> None:
 
     with open_limelight(archive) as package:
         manifest = package.manifest_json()
-        [spec] = package.datasets(manifest).values()
+        [spec] = package.datasets().values()
         rows = LimelightRuntime(package, manifest).rows_for_source(spec.id)
 
     assert [row["value"] for row in rows] == [1.0, 2.0, 3.0]

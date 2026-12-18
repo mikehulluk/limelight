@@ -298,7 +298,6 @@ def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpe
     """
     from .app import CSS_PIXELS_PER_INCH, GUI_MISSING_MESSAGE, LimelightRuntime, figure_aspect, figure_width_px
     from .reader import open_limelight
-    from .semantic import validate_manifest_semantics
 
     try:
         from .qt_app import _static_figure_view
@@ -316,8 +315,7 @@ def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpe
         finally:
             project.page, project.typography = saved
         package = open_limelight(str(folder))
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        manifest, _ = package.checked()
         runtime = LimelightRuntime(package, manifest)
         spec = runtime.figure_specs[figure_id]
         page = printed_page(runtime)

@@ -76,7 +76,7 @@ def _signed_package(tmp_path: Path) -> Path:
 def _checks(folder: Path):
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        return verify_manifest_signatures(package, manifest, package.datasets(manifest))
+        return verify_manifest_signatures(package, manifest, package.datasets())
 
 
 def test_end_to_end_signed_dataset(tmp_path: Path) -> None:

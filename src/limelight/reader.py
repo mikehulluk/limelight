@@ -40,8 +40,9 @@ PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES)
 REBUILD = "it was made by an older Limelight (its datasets are not seriessource recordings); rebuild it with this one"
 
 
-def open_limelight(path: str | Path) -> "LimelightPackage":
-    return LimelightPackage.open(path)
+def open_limelight(path: str | Path, *, confine: bool | str | None = None) -> "LimelightPackage":
+    """The package at `path`, a folder or a zip (see `LimelightPackage.confine`)."""
+    return LimelightPackage.open(path, confine=confine)
 
 
 class LimelightPackage:
@@ -51,21 +52,24 @@ class LimelightPackage:
         path: Path,
         root: Path,
         temporary_directory: TemporaryDirectory[str] | None = None,
-        is_archive: bool = False,
+        confine: bool | str,
     ) -> None:
         self.path = path.resolve()
         self.root = root.resolve()
-        self.is_archive = is_archive
+        # How its datasets are loaded (seriessource's `confine`): a zip's
+        # name only files inside it; a folder's may name checked files
+        # anywhere (a build's working folder), unless opened confined.
+        self.confine = confine
         self._temporary_directory = temporary_directory
         self._datasets: dict[str, Any] | None = None
 
     @classmethod
-    def open(cls, path: str | Path) -> "LimelightPackage":
+    def open(cls, path: str | Path, *, confine: bool | str | None = None) -> "LimelightPackage":
         package_path = Path(path)
         if package_path.is_dir():
             root = package_path.resolve()
             _require_manifest(root)
-            return cls(path=root, root=root)
+            return cls(path=root, root=root, confine="checked" if confine is None else confine)
 
         if package_path.is_file():
             if not zipfile.is_zipfile(package_path):
@@ -84,7 +88,7 @@ class LimelightPackage:
                 path=package_path.resolve(),
                 root=root,
                 temporary_directory=temporary_directory,
-                is_archive=True,
+                confine=True,
             )
 
         raise FileNotFoundError(package_path)
@@ -158,31 +162,38 @@ class LimelightPackage:
         output = _run_dhall_tool([tool, "--file", str(manifest_path)], cwd=self.root)
         return json.loads(output)
 
-    @property
-    def confine(self) -> bool | str:
-        """How its datasets are loaded (seriessource's `confine`): a zip's
-        name only files inside it; a folder's may name checked files
-        anywhere (a build's working folder)."""
-        return True if self.is_archive else "checked"
-
-    def datasets(self, manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+    def datasets(self) -> dict[str, Any]:
         """Its datasets, seriessource `RecordingSpec`s by id, loaded (once)
         from the `.ssrec`s the manifest names: confined (`confine`), every
         array checked. A spec that cannot be made, or two with one id, make
         the package invalid (`LimelightError`)."""
         if self._datasets is None:
-            from .datasets import load_spec
-
-            manifest = manifest if manifest is not None else self.manifest_json()
-            _require_current(manifest, self.path)
-            found: dict[str, Any] = {}
-            for relative in manifest["datasets"]:
-                spec = load_spec(self.package_path(relative), confine=self.confine, what=f"dataset {relative}")
-                if spec.id in found:
-                    raise LimelightError(f"two datasets are called {spec.id!r}: {relative} and another")
-                found[spec.id] = spec
-            self._datasets = found
+            self._datasets = self._load_datasets(self.manifest_json())
         return self._datasets
+
+    def checked(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Its manifest and datasets, the package checked whole
+        (`validate_manifest_semantics`): what every reader of a package opens
+        it for. A package that is not valid raises LimelightError."""
+        from .semantic import validate_manifest_semantics
+
+        manifest = self.manifest_json()
+        if self._datasets is None:
+            self._datasets = self._load_datasets(manifest)
+        validate_manifest_semantics(manifest, self._datasets)
+        return manifest, self._datasets
+
+    def _load_datasets(self, manifest: dict[str, Any]) -> dict[str, Any]:
+        from .datasets import load_spec
+
+        _require_current(manifest, self.path)
+        found: dict[str, Any] = {}
+        for relative in manifest["datasets"]:
+            spec = load_spec(self.package_path(relative), confine=self.confine, what=f"dataset {relative}")
+            if spec.id in found:
+                raise LimelightError(f"two datasets are called {spec.id!r}: {relative} and another")
+            found[spec.id] = spec
+        return found
 
 
 def _require_current(manifest: dict[str, Any], path: Path) -> None:

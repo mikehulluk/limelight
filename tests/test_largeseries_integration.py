@@ -47,7 +47,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, index=None, **artist_fields: 
 def _opened(package_dir: Path) -> tuple[dict, dict]:
     with LimelightPackage.open(package_dir) as package:
         manifest = package.manifest_json()
-        return manifest, package.datasets(manifest)
+        return manifest, package.datasets()
 
 
 def test_an_hdf_dataset_is_an_ssrec_naming_its_file_where_it_is(tmp_path: Path) -> None:

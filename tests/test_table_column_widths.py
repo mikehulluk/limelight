@@ -92,7 +92,7 @@ def test_each_kind_of_width_round_trips_and_validates(tmp_path: Path) -> None:
         )
     )
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
     assert table_view_column_width(table_view_spec, "date") == ("auto", None)
     assert table_view_column_width(table_view_spec, "event") == ("mm", 30.0)
     assert table_view_column_width(table_view_spec, "changes") == ("share", 2.0)
@@ -117,7 +117,7 @@ def test_a_non_positive_width_in_a_manifest_is_rejected(tmp_path: Path) -> None:
     manifest["figures"][0]["tableViewSpecs"][0] = table_view_spec
 
     with pytest.raises(LimelightError, match="must be positive"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
 
 
 def test_the_pdf_table_takes_its_widths_as_typst_tracks() -> None:

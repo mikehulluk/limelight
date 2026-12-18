@@ -76,7 +76,7 @@ def test_writer_types_metadata_from_the_value_and_it_round_trips(tmp_path: Path)
     )
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
 
     assert metadata.metadata_entries(manifest) == [
         {"name": "publishdate", "type": "datetime", "value": "2026-08-08T09:30:00+00:00"},
@@ -102,7 +102,7 @@ def test_verify_checks_the_manifest_entries(tmp_path: Path) -> None:
     folder = _package(tmp_path, run=12)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        datasets = package.datasets(manifest)
+        datasets = package.datasets()
 
     bad = dict(manifest)
     bad["metadata"] = [{"name": "run", "type": "int", "value": "twelve"}]

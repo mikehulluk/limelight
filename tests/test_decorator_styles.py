@@ -39,7 +39,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(manifest))
+        validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         _render_figure_view_to_matplotlib_figure(runtime, figure, "fig")
@@ -128,10 +128,10 @@ def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Pat
 def test_a_negative_scatter_edge_width_is_rejected(tmp_path: Path) -> None:
     manifest = _manifest(tmp_path, scatters=[ScatterArtist(array="y", edge_width=-1.0)])
     with pytest.raises(LimelightError, match="edgeWidth"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
 
 
 def test_a_horizontal_band_with_a_bad_alpha_is_rejected(tmp_path: Path) -> None:
     manifest = _manifest(tmp_path, lines=["y"], actions=[axes_action_add_y_axis_window_decorator(lower=0.0, upper=1.0, alpha=2.0)])
     with pytest.raises(LimelightError, match="AxesDecoratorHSpan alpha"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())

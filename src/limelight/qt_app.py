@@ -181,7 +181,6 @@ from .semantic import (
     axis_limit_shape,
     is_axis_limit_payload,
     optional_field,
-    validate_manifest_semantics,
 )
 
 try:
@@ -3346,8 +3345,7 @@ class LimelightWindow(QMainWindow):
             return
         try:
             package = open_limelight(path)
-            manifest = package.manifest_json()
-            validate_manifest_semantics(manifest, package.datasets(manifest))
+            manifest, _ = package.checked()
         except (FileNotFoundError, LimelightError, OSError, ss.Error) as error:
             logger.exception("%s failed while reading %s", error_title, path)
             QMessageBox.critical(self, error_title, str(error))

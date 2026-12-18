@@ -54,7 +54,7 @@ def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path
     project.write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
-        datasets = package.datasets(manifest)
+        datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)
         assert verify_datasets(datasets) == []
     [part] = datasets["rec"].tables[0].parts

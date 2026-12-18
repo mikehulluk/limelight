@@ -78,7 +78,7 @@ def test_status_round_trips_through_the_dataset(tmp_path: Path) -> None:
     _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
-        datasets = package.datasets(manifest)
+        datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)
         assert verify_datasets(datasets) == []
     spec = datasets["rec"]

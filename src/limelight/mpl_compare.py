@@ -199,12 +199,10 @@ def compare(
         from . import qt_app
         from .app import LimelightRuntime
         from .reader import open_limelight
-        from .semantic import validate_manifest_semantics
 
         results: list[FigureComparison] = []
         with open_limelight(package_dir) as package:
-            manifest = package.manifest_json()
-            validate_manifest_semantics(manifest, package.datasets(manifest))
+            manifest, _ = package.checked()
             runtime = LimelightRuntime(package, manifest)
             try:
                 for number, (figure, (width, height)) in enumerate(zip(captured, sizes), start=1):

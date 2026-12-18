@@ -54,7 +54,7 @@ def _preview(folder: Path):
 def test_a_table_only_figure_needs_no_panels_and_validates(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
 
 
 def test_a_format_spec_applies_to_a_numeric_csv_column(tmp_path: Path) -> None:
@@ -112,7 +112,7 @@ def test_a_zero_row_limit_is_rejected(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path, row_limit=0))
 
     with pytest.raises(LimelightError, match="rowLimit"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
 
 
 def test_a_multi_line_cell_is_set_on_several_lines_in_the_pdf() -> None:

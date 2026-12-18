@@ -90,7 +90,7 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
     manifest = _manifest(_package_with_line(tmp_path, linewidth=4.0, draw_style="stepsPost"))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
     artist = _line_artist(manifest)
     assert artist["linewidth"] == 4.0
     assert artist["drawStyle"] == "stepsPost"
@@ -100,7 +100,7 @@ def test_a_non_positive_linewidth_is_rejected(tmp_path: Path) -> None:
     manifest = _manifest(_package_with_line(tmp_path, linewidth=0.0))
 
     with pytest.raises(LimelightError, match="linewidth"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
 
 
 @pytest.mark.parametrize(

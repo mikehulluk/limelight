@@ -20,7 +20,7 @@ import seriessource as ss
 from .package_io import replace_with
 from .datasets import _extent_end, files_of, load_spec, place, with_files
 from .reader import FOLDER_SUFFIXES, ZIP_SUFFIXES, LimelightError, open_limelight
-from .semantic import validate_manifest_semantics, verify_datasets
+from .semantic import verify_datasets
 
 
 def default_output(package_path: Path) -> Path:
@@ -82,11 +82,8 @@ def bundle(package_path: str | Path, output: str | Path | None = None, *, overwr
 def _check_bundled(staged: Path) -> None:
     """The staged package reads as a zip does (every dataset inside it), and
     every file it holds is the one its dataset checks."""
-    with open_limelight(staged) as package:
-        package.is_archive = True  # confined as a zip's datasets are
-        manifest = package.manifest_json()
-        datasets = package.datasets(manifest)
-        validate_manifest_semantics(manifest, datasets)
+    with open_limelight(staged, confine=True) as package:  # as a zip's datasets are
+        _, datasets = package.checked()
         # Every copy is read back against its checks, so a file that changed
         # since the spec was made is refused here, not by whoever opens it.
         verify_datasets(datasets)

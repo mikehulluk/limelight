@@ -19,7 +19,6 @@ if __package__ in {None, ""}:
     from limelight.typography import verify_fonts
     from limelight.story_syntax import verify_code_tokens
     from limelight.story_markdown import unknown_story_figure_views
-    from limelight.semantic import validate_manifest_semantics
     from limelight.settings import load_settings
 else:
     from .app import LimelightRuntime
@@ -29,7 +28,6 @@ else:
     from .typography import verify_fonts
     from .story_syntax import verify_code_tokens
     from .story_markdown import unknown_story_figure_views
-    from .semantic import validate_manifest_semantics
     from .settings import load_settings
     from .signing import verify_manifest_signatures
 
@@ -259,8 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with open_limelight(args.package) as package:
             logger.info("Reading Limelight package %s", package.path)
-            manifest = package.manifest_json()
-            validate_manifest_semantics(manifest, package.datasets(manifest))
+            manifest, _ = package.checked()
             if args.command == "json":
                 print(json.dumps(manifest, indent=2))
             elif args.command == "meta":
@@ -368,9 +365,7 @@ def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
     for raw_path in paths:
         try:
             with open_limelight(raw_path) as package:
-                manifest = package.manifest_json()
-                datasets = package.datasets(manifest)
-                validate_manifest_semantics(manifest, datasets)
+                manifest, datasets = package.checked()
                 _download(list(datasets.values()), allow_downloads)
                 unchecked = verify_datasets(datasets)
                 verify_fonts(package, manifest)
@@ -515,9 +510,7 @@ def _run_pdf(
             continue
 
         try:
-            manifest = package.manifest_json()
-            datasets = package.datasets(manifest)
-            validate_manifest_semantics(manifest, datasets)
+            manifest, datasets = package.checked()
             _download(list(datasets.values()), allow_downloads)
             runtime = LimelightRuntime(package, manifest)
             try:
