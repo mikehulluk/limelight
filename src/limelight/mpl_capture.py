@@ -967,6 +967,12 @@ class CapturingAxes:
         from_package = self.dataset.package_column(y) is not None
         # Days and months are drawn on a calendar axis, which a large series' time index is not.
         calendar_dates = x is not None and _date_kind(x) in ("day", "month")
+        if large and from_package:
+            raise ValueError("plot(large=True): a dataset's column is drawn from the dataset, not written again "
+                             "as a large series; draw it with ax.series(dataset, column)")
+        if large and calendar_dates:
+            raise ValueError("plot(large=True): days and months are drawn on a calendar axis, which a large "
+                             "series' time index is not")
         if not from_package and not calendar_dates and (large or (large is None and len(y) >= LARGE_SERIES_POINTS)):
             line = self._plot_large(
                 x, y, fmt, kwargs, name=name, explicit=bool(large), fill=fill_color is not None or fill_alpha is not None
@@ -1200,8 +1206,14 @@ class CapturingAxes:
         `RecordingWriter` (15.3): dates as a `datetime` column, or
         `regularTime` with an exact "N ns" step; numbers as `regularFloat`
         only when every step is exactly equal, else `irregularArray` over
-        the x column. None (with a warning) for one that cannot be, which
-        is then drawn as a line."""
+        the x column. For points that cannot be one: with `large=True`
+        (`explicit`) ValueError, else None (with a warning), and the
+        points are drawn as a line."""
+
+        def cannot(reason: str) -> None:
+            if explicit:
+                raise ValueError(f"plot(large=True): these points cannot be a large series ({reason})")
+            _warn(f"plot: these points cannot be a large series ({reason}), so they are drawn as a plain line")
 
         try:
             y_values = np.asarray(y, dtype=float)
@@ -1211,14 +1223,10 @@ class CapturingAxes:
         except (TypeError, ValueError):
             y_values = None
         if y_values is None or y_values.ndim != 1 or (x_values is not None and x_values.shape != y_values.shape):
-            _warn("plot: these points cannot be a large series (not 1-D numbers), so they are drawn as a plain line")
-            return None
+            return cannot("not 1-D numbers")
         if x_values is not None and np.any(x_values[1:] < x_values[:-1]):
-            _warn(
-                f"plot: {len(y_values)} points with an unsorted x cannot be a large series (lightspeed needs x "
-                "non-decreasing), so they are drawn as a plain line - sort them to plot them as one"
-            )
-            return None
+            return cannot(f"{len(y_values)} points with an unsorted x: lightspeed needs x non-decreasing; sort them "
+                          "to plot them as one")
 
         uncaptured = _Uncaptured("plot (a large series, drawn as a min/max envelope)")
         fmt_linestyle, fmt_marker, fmt_color = _process_plot_format(fmt) if fmt else (None, None, None)
@@ -1261,8 +1269,7 @@ class CapturingAxes:
                 out.table(key, time=index, columns=columns)
                 out.write(key, arrays)
         except (ss.Error, ValueError) as error:
-            _warn(f"plot: these points cannot be a large series ({error}), so they are drawn as a plain line")
-            return None
+            return cannot(str(error))
         source = Dataset(out.spec)
 
         zoom = self._draw_series(source.spec, "y", missing_marker=None, label=label, color=color)

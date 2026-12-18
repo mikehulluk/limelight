@@ -170,6 +170,17 @@ def test_unsorted_or_opted_out_points_stay_a_line(tmp_path: Path) -> None:
     assert len(ax.lines) == 2 and not ax._series
 
 
+def test_large_true_raises_for_points_that_cannot_be_a_series() -> None:
+    # Asked for by name, a large series is made or refused: never a quiet line.
+    x = np.random.default_rng(2).uniform(0.0, 1.0, 10)
+    _, ax = mpl_subplots()
+    with pytest.raises(ValueError, match=r"large=True.*unsorted"):
+        ax.plot(x, x, large=True)
+    with pytest.raises(ValueError, match=r"large=True.*calendar axis"):
+        ax.plot(np.arange("2024-01-01", "2024-01-11", dtype="datetime64[D]"), x, large=True)
+    assert not ax.lines and not ax._series
+
+
 def test_line_styling_a_series_cannot_show_warns() -> None:
     _, ax = mpl_subplots()
     with pytest.warns(MplCaptureWarning, match="marker='o'"):
