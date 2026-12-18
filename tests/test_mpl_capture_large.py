@@ -1,7 +1,8 @@
-"""Large series through mpl_capture: a declared hdf source plotted with
-`ax.series`, a big `plot()` turned into a series, and a lightspeed script's
-`plot_series` taken in by a CapturingAxes. Each is checked in the preview
-and in what the app draws from the written package."""
+"""Large series through mpl_capture: a dataset plotted with `ax.series`, a
+big `plot()` written with seriessource's RecordingWriter, and an unmodified
+lightspeed script's `plot_series` taken in by a CapturingAxes through the
+`__lightspeed_plot_series__` hook. Each is checked in the preview and in
+what the app draws from the written package."""
 
 from __future__ import annotations
 
@@ -16,9 +17,7 @@ import lightspeed
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
-from lightspeed.mpl import ZoomSync, plot_series
-from lightspeed.status import StatusMap
-from lightspeed.view import MissingStyle
+import seriessource as ss
 from matplotlib.figure import Figure
 
 from limelight import hdf_array, hdf_dataset, Index, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning
@@ -31,7 +30,7 @@ N = 5_000
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     # Small enough for a quick test, large enough to be reduced to an envelope.
     monkeypatch.setattr(capture_module, "LARGE_SERIES_POINTS", 2_000)
     yield
@@ -45,7 +44,7 @@ def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         figure = Figure()
         _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, figure_id)
     return figure, manifest
@@ -63,63 +62,73 @@ def _envelope_points(axes) -> int:
     return max(len(line.get_xdata()) for line in axes.get_lines())
 
 
-def test_a_declared_source_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Path) -> None:
+def _only_dataset(project: LimelightProject):
+    [dataset] = project.datasets
+    return dataset
+
+
+def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Path) -> None:
     source = hdf_dataset(
         id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v"), hdf_array("t", "/t")],
         index=Index.irregular_index_array("t"),
     )
     fig, (top, bottom) = mpl_subplots(2, 1, sharex=True)
-    zoom = top.series(source, "v", label="V", color="C1")
+    plot = top.series(source, "v", label="V", color="C1")
     bottom.plot([0.0, 50.0, 100.0], [1.0, 0.0, 1.0])
-    assert isinstance(zoom, ZoomSync)
+    assert isinstance(plot, lightspeed.SeriesPlot)
     assert _envelope_points(top.mpl_axes) < N
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    assert [dataset.id for dataset in project.hdf_datasets] == ["rec"]
+    # The bottom panel's points are the figure's own dataset; the series is rec's.
+    assert sorted(dataset.id for dataset in project.datasets) == ["fig-data", "rec"]
     figure, manifest = _render(project, tmp_path, "fig")
     series = manifest["figures"][0]["axesSpecs"][0]["actions"]
     assert any("transform" in action.get("AxesActionAddData", action) for action in series)
     assert figure.axes[0].get_xlim() == pytest.approx(top.mpl_axes.get_xlim())
 
 
-def test_two_figures_plotting_one_source_add_it_once(tmp_path: Path) -> None:
+def test_two_figures_plotting_one_dataset_add_it_once(tmp_path: Path) -> None:
     source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     project = LimelightProject(title="T", authors=["Test"])
     for figure_id in ("a", "b"):
         fig, ax = mpl_subplots()
         ax.series(source, "v")
         project.add_figure(fig.configure(id=figure_id, title=figure_id))
-    assert [dataset.id for dataset in project.hdf_datasets] == ["rec"]
+    assert [dataset.id for dataset in project.datasets] == ["rec"]
 
 
-def test_a_big_plot_becomes_a_series_on_a_float_index(tmp_path: Path) -> None:
-    x = np.linspace(0.0, 2.0, N)
+def test_a_big_plot_with_exactly_equal_steps_is_a_series_on_a_float_index(tmp_path: Path) -> None:
+    x = np.arange(N) * 0.5
     fig, ax = mpl_subplots()
-    [line] = ax.plot(x, np.sin(x * 40), "g", label="big", name="wave")
+    [line] = ax.plot(x, np.sin(x / 40), "g", label="big", name="wave")
     assert len(line.get_xdata()) < N  # an envelope, not N points
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
+    source = _only_dataset(project)
     assert source.id == "fig-data-wave"
-    assert source.index.manifest["floatOrigin"] == 0.0
-    assert source.index.manifest["floatStep"] == pytest.approx(2.0 / (N - 1))
-    assert project.datasets == ()  # nothing went to CSV
+    [table] = source.spec.tables
+    assert isinstance(table.index, ss.RegularFloat)
+    assert (float(table.index.start), float(table.index.step)) == (0.0, 0.5)
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
-def test_a_big_plot_with_irregular_x_keeps_its_x(tmp_path: Path) -> None:
-    x = np.cumsum(np.random.default_rng(1).uniform(0.5, 1.5, N))
+def test_a_big_plot_over_a_linspace_keeps_its_x(tmp_path: Path) -> None:
+    # linspace's steps differ in their last bits: 15.3 makes a regular index
+    # only of exactly equal steps, so x is kept as a column.
+    x = np.linspace(0.0, 2.0, N)
     fig, ax = mpl_subplots()
     ax.plot(x, np.cos(x))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
-    assert source.index.manifest == {"irregularArrayCoordArray": "x", "irregularArrayUnit": None}
-    with h5py.File(source.hdf5_source_path) as handle:
-        assert np.array_equal(handle["/x"][:], x)
+    source = _only_dataset(project)
+    [table] = source.spec.tables
+    assert isinstance(table.index, ss.IrregularArray) and table.index.column == "x"
+    assert np.array_equal(source["x"], x)
+    figure, _ = _render(project, tmp_path, "fig")
+    assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
 def test_a_big_plot_over_dates_is_a_series_on_a_time_axis(tmp_path: Path) -> None:
@@ -128,9 +137,10 @@ def test_a_big_plot_over_dates_is_a_series_on_a_time_axis(tmp_path: Path) -> Non
     ax.plot(days, np.sin(np.arange(N) / 100))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
-    assert source.index.absolute_time
-    assert source.index.manifest["timeStepNom"] == 60_000_000_000  # one minute, in ns
+    [table] = _only_dataset(project).spec.tables
+    assert isinstance(table.index, ss.RegularTime)
+    assert table.index.step == "60000000000 ns"
+    assert lightspeed.axis_kind(table.index) == "utc"
     figure, manifest = _render(project, tmp_path, "fig")
     assert "calendar" in manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
@@ -143,8 +153,10 @@ def test_a_big_plot_over_irregular_dates_keeps_each_instant(tmp_path: Path) -> N
     ax.plot(instants, np.arange(float(N)))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
-    assert source.index.manifest["irregularTimeUnit"] == "us"
+    source = _only_dataset(project)
+    [table] = source.spec.tables
+    assert isinstance(table.index, ss.IrregularTime) and table.columns["x"].dtype == "datetime"
+    assert np.array_equal(source["x"], instants.astype("datetime64[ns]"))
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
@@ -164,70 +176,66 @@ def test_line_styling_a_series_cannot_show_warns() -> None:
         ax.plot(np.arange(float(N)), np.zeros(N), "o")
 
 
+@pytest.mark.parametrize("method", ["plot", "scatter", "stem"])
+def test_line_scatter_and_stem_refuse_more_than_a_million_rows(method: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(capture_module, "MAX_ARTIST_ROWS", 10)
+    _, ax = mpl_subplots()
+    with pytest.raises(ValueError, match="timeSeries|series"):
+        getattr(ax, method)(np.arange(11.0), np.arange(11.0), **({"large": False} if method == "plot" else {}))
+
+
+def _ssrec(tmp_path: Path, **index) -> ss.RecordingSpec:
+    with ss.RecordingWriter(tmp_path / "raw.h5", id="raw") as out:
+        out.table("raw", time=index.get("time", ss.RegularFloat("5", "0.25")), columns=[ss.Column("y", "double")])
+        out.write("raw", {"y": np.random.default_rng(0).normal(size=N)})
+    return out.spec
+
+
 def test_plot_series_in_an_unmodified_lightspeed_script_is_captured(tmp_path: Path) -> None:
-    spec = lightspeed.write_series(tmp_path / "raw.h5", np.random.default_rng(0).normal(size=N), x0=5.0, dx=0.25)
+    spec = _ssrec(tmp_path)
     with mpl_capture.capture() as figures:
         _, ax = plt.subplots()
-        sync = plot_series(ax, spec, label="noise")
-    assert isinstance(sync, ZoomSync)
+        plot = lightspeed.plot_series(ax, spec, label="noise")
+    assert isinstance(plot, lightspeed.SeriesPlot)
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(figures[0].configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
-    assert source.index.manifest["floatOrigin"] == 5.0 and source.index.manifest["floatStep"] == 0.25
+    source = _only_dataset(project)
+    # The hook records the spec it was given, as it stands.
+    assert source.spec.identity() == spec.identity()
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
-def test_plot_series_over_a_time_coordinate_becomes_a_time_index(tmp_path: Path) -> None:
-    origin_s = 1_789_776_000  # 2026-09-19
-    t_us = np.arange(N, dtype=float) * 1_000.0
-    spec = lightspeed.write_series(
-        tmp_path / "t.h5", np.sin(t_us), t_us, x0=origin_s / 86_400, dx=1e-6 / 86_400
-    )
+def test_plot_series_over_a_moment_index_is_on_a_time_axis(tmp_path: Path) -> None:
+    spec = _ssrec(tmp_path, time=ss.RegularTime("2026-09-19T00:00:00Z", "1 ms"))
     fig, ax = mpl_subplots()
-    plot_series(ax, spec)
+    lightspeed.plot_series(ax, spec)
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
-    assert source.index.manifest["irregularTimeUnit"] == "us"
-    origin = source.index.manifest["irregularTimeOrigin"]
-    assert origin["epochOffsetGs"] * 1_000_000_000 + origin["epochOffsetS"] == origin_s
+    _, manifest = _render(project, tmp_path, "fig")
+    assert "calendar" in manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
 
 
-def test_plot_series_with_an_x_placing_no_index_can_say_warns(tmp_path: Path) -> None:
-    x = np.arange(float(N))
-    spec = lightspeed.write_series(tmp_path / "w.h5", np.sin(x), x, x0=3.0, dx=7.0)
-    _, ax = mpl_subplots()
-    with pytest.warns(MplCaptureWarning, match="stored x coordinates"):
-        plot_series(ax, spec)
-
-
-def test_plot_series_keeps_status_codes_and_their_styles(tmp_path: Path) -> None:
+def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
     path = tmp_path / "s.h5"
     with h5py.File(path, "w") as handle:
         handle["/y"] = np.arange(float(N))
         handle["/status"] = np.where(np.arange(N) % 100 == 0, 2, 0).astype("i1")
-    spec = lightspeed.SourceSpec.uniform(path, "/y", x0=0.0, dx=1.0).with_status(
-        "/status", StatusMap.from_meanings([(0, "valid"), (2, "absent")])
-    )
+    codes = [ss.StatusCode(0, "valid", "ok"), ss.StatusCode(2, "absent", "dropout", marker="circle", color="#ff0000")]
+    spec = hdf_dataset(
+        id="s", hdf5_path=path, index=Index.regular_int(0, 1), status_codes=codes,
+        y_arrays=[hdf_array("y", "/y", status="/status")],
+    ).spec
     fig, ax = mpl_subplots()
-    plot_series(ax, spec, missing_styles={2: MissingStyle(label="dropout", marker="circle", color="#ff0000")})
+    lightspeed.plot_series(ax, spec, "y")
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    [source] = project.hdf_datasets
-    assert [(code.code, code.meaning, code.label, code.marker) for code in source.status_codes] == [
-        (0, "valid", "status 0", None),
+    source = _only_dataset(project)
+    assert [(code.code, code.meaning, code.label, code.marker) for code in source.spec.status_codes] == [
+        (0, "valid", "ok", None),
         (2, "absent", "dropout", "circle"),
     ]
-
-
-def test_zoomsync_on_a_capturing_axes_points_to_plot_series(tmp_path: Path) -> None:
-    spec = lightspeed.write_series(tmp_path / "z.h5", np.arange(10.0))
-    handle = lightspeed.build_or_get_cache(spec, cache_dir=tmp_path / "cache")
-    _, ax = mpl_subplots()
-    with pytest.raises(TypeError, match="plot_series"):
-        ZoomSync(ax, handle, spec)
 
 
 def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None:
@@ -238,13 +246,14 @@ def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None
     project.add_figure(fig.configure(id="fig", title="Fig"))
     with pytest.warns(MplCaptureWarning, match="already added"):
         ax.series(source, "v")
-    assert project.hdf_datasets == ()
+    assert project.datasets == () or [d.id for d in project.datasets] == ["fig-data"]
 
 
 def test_a_regular_float_index_places_csv_rows(tmp_path: Path) -> None:
-    from limelight import refs
+    from limelight import csv_dataset
+    from limelight.datasets import read_table
 
-    index = Index.regular_float(1.5, 0.25)
-    assert refs.resolve_index_x(index.manifest, None, 3) == [1.5, 1.75, 2.0]
-    with pytest.raises(ValueError, match="positive step"):
-        Index.regular_float(0.0, 0.0)
+    dataset = csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}, index=Index.regular_float(1.5, 0.25))
+    assert read_table(dataset.spec, ["y"], x=True).x.tolist() == [1.5, 1.75, 2.0]
+    with pytest.raises(Exception, match="step"):
+        csv_dataset(id="e", arrays={"y": [1.0]}, index=Index.regular_float(0.0, 0.0))

@@ -81,7 +81,7 @@ def test_the_writer_refuses_empty_or_repeated_categories(categories: list[str]) 
 def test_categories_round_trip_and_validate(tmp_path: Path) -> None:
     manifest = _manifest(_event_package(tmp_path, categories=EVENTS))
 
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
     y_axis = manifest["figures"][0]["axesSpecs"][0]["yAxis"]
     assert axis_data_type_kind(y_axis) == "discrete"
     assert axis_categories(y_axis) == EVENTS
@@ -90,7 +90,7 @@ def test_categories_round_trip_and_validate(tmp_path: Path) -> None:
 def test_no_categories_round_trip_as_first_appearance(tmp_path: Path) -> None:
     manifest = _manifest(_event_package(tmp_path))
 
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
     y_axis = manifest["figures"][0]["axesSpecs"][0]["yAxis"]
     assert axis_data_type_kind(y_axis) == "discrete"
     assert axis_categories(y_axis) is None
@@ -149,7 +149,7 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
     project.write(folder)
 
     with pytest.raises(LimelightError, match="discrete y-axis"):
-        validate_manifest_semantics(_manifest(folder))
+        validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(_manifest(folder)))
 
 
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:
@@ -162,7 +162,7 @@ def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> Non
     ))
     folder = tmp_path / "pkg"
     project.write(folder)
-    validate_manifest_semantics(_manifest(folder))
+    validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(_manifest(folder)))
 
     [line] = _drawn_axes(folder).get_lines()
     assert line.get_linestyle() == "None"
@@ -193,7 +193,7 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
     folder = _stacked_package(tmp_path, AxisDataType.discrete(), AxisDataType.discrete())
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         figure = Figure()
         _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, "fig")
 
@@ -211,7 +211,7 @@ def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path)
     )
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         figure = Figure()
         _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, "fig")
 
@@ -268,7 +268,7 @@ def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
     project.write(folder)
 
     with pytest.raises(LimelightError, match="no marker"):
-        validate_manifest_semantics(_manifest(folder))
+        validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(_manifest(folder)))
 
 
 def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path: Path) -> None:
@@ -278,4 +278,4 @@ def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path:
         AxisDataType.discrete(categories=["b", "c"], share_group="bottom"),
     )
 
-    validate_manifest_semantics(_manifest(folder))
+    validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(_manifest(folder)))

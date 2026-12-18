@@ -44,7 +44,7 @@ def _render(package_dir: Path, figure_id: str) -> tuple[Figure, dict]:
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         _render_figure_view_to_matplotlib_figure(runtime, figure, figure_id)
@@ -120,7 +120,7 @@ def _three_panel_package(tmp_path: Path) -> Path:
 def test_panels_write_one_axes_spec_each_in_one_share_group(tmp_path: Path) -> None:
     with open_limelight(_three_panel_package(tmp_path)) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, package.datasets(manifest))
 
     [figure_spec] = manifest["figures"]
     axes_specs = figure_spec["axesSpecs"]
@@ -254,7 +254,7 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     folder = _sized_package(tmp_path, size=FigureSize(width=ImageWidth.percent(50), aspect=1.25))
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, package.datasets(manifest))
     [figure_spec] = manifest["figures"]
     assert figure_spec["size"] == {"width": {"value": 50.0, "unit": "percent"}, "aspect": 1.25}
     assert figure_aspect(figure_spec) == 1.25
@@ -294,7 +294,7 @@ def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: st
     with open_limelight(_sized_package(tmp_path, **kwargs)) as package:
         manifest = package.manifest_json()
     with pytest.raises(LimelightError, match=message):
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
 
 
 # --- A Panel is a whole AxesSpec ------------------------------------------
@@ -321,7 +321,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(folder).datasets(manifest))
 
     [figure_spec] = manifest["figures"]
     scatter_panel, stem_panel = figure_spec["axesSpecs"][1:]
@@ -375,7 +375,7 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, package.datasets(manifest))
 
     [figure_spec] = manifest["figures"]
     [action] = figure_spec["axesSpecs"][1]["actions"]
@@ -409,7 +409,7 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(folder).datasets(manifest))
 
     [figure_spec] = manifest["figures"]
     actions = figure_spec["axesSpecs"][1]["actions"]
@@ -442,7 +442,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(folder).datasets(manifest))
 
     [figure_spec] = manifest["figures"]
     top_spec, bottom_spec = figure_spec["axesSpecs"]
@@ -505,7 +505,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, package.datasets(manifest))
 
     [figure_view] = manifest["figureViews"]
     assert [action["ref"] for action in figure_view["actions"]] == ["fig-plot2", "named"]
@@ -547,7 +547,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, package.datasets(manifest))
 
     [figure_spec] = manifest["figures"]
     [axes_spec] = figure_spec["axesSpecs"]

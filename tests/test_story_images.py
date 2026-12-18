@@ -51,7 +51,7 @@ def test_an_image_is_converted_copied_and_the_story_rewritten(tmp_path: Path) ->
 
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, opened.datasets(manifest))
         asset = manifest["assets"][0]
 
     assert asset["id"] == "rig"
@@ -185,7 +185,8 @@ def test_the_story_signature_covers_the_rewritten_document(tmp_path: Path) -> No
     package = _build(tmp_path, project)
 
     with open_limelight(package) as opened:
-        checks = verify_manifest_signatures(opened, opened.manifest_json())
+        manifest = opened.manifest_json()
+        checks = verify_manifest_signatures(opened, manifest, opened.datasets(manifest))
 
     assert [check.ok for check in checks] == [True]
     assert checks[0].signer == "tester"

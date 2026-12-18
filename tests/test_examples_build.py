@@ -64,5 +64,5 @@ def test_example_builds_and_validates(name: str) -> None:
     # and between them they read most of the manifest.
     with open_limelight(bundle) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         LimelightRuntime(package, manifest)

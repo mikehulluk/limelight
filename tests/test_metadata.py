@@ -76,7 +76,7 @@ def test_writer_types_metadata_from_the_value_and_it_round_trips(tmp_path: Path)
     )
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
 
     assert metadata.metadata_entries(manifest) == [
         {"name": "publishdate", "type": "datetime", "value": "2026-08-08T09:30:00+00:00"},
@@ -102,23 +102,24 @@ def test_verify_checks_the_manifest_entries(tmp_path: Path) -> None:
     folder = _package(tmp_path, run=12)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
+        datasets = package.datasets(manifest)
 
     bad = dict(manifest)
     bad["metadata"] = [{"name": "run", "type": "int", "value": "twelve"}]
     with pytest.raises(LimelightError, match="Metadata 'run': 'twelve' is not an int"):
-        validate_manifest_semantics(bad)
+        validate_manifest_semantics(bad, datasets)
 
     bad["metadata"] = [{"name": "run", "type": "int", "value": "1"}, {"name": "run", "type": "int", "value": "2"}]
     with pytest.raises(LimelightError, match="declared more than once"):
-        validate_manifest_semantics(bad)
+        validate_manifest_semantics(bad, datasets)
 
     bad["metadata"] = [{"name": "run", "type": "colour", "value": "red"}]
     with pytest.raises(LimelightError, match="unknown type 'colour'"):
-        validate_manifest_semantics(bad)
+        validate_manifest_semantics(bad, datasets)
 
     # A manifest from before metadata existed simply has none.
     old = {key: value for key, value in manifest.items() if key != "metadata"}
-    validate_manifest_semantics(old)
+    validate_manifest_semantics(old, datasets)
     assert metadata.metadata_entries(old) == []
 
 

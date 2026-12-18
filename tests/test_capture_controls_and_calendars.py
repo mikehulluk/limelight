@@ -23,8 +23,8 @@ from limelight import (
     array,
     csv_dataset,
     mpl_subplots,
-    read_dataset_package,
-    write_dataset_package,
+    read_dataset,
+    write_dataset,
 )
 from limelight.figure_package import read_figure_package
 
@@ -179,7 +179,8 @@ def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path
     from limelight.semantic import validate_manifest_semantics
 
     with open_limelight(project.write(tmp_path / "r.llf")) as package:
-        validate_manifest_semantics(package.manifest_json())
+        manifest = package.manifest_json()
+        validate_manifest_semantics(manifest, package.datasets(manifest))
 
 
 # --- date axes ------------------------------------------------------------------
@@ -231,7 +232,7 @@ def _dated_package(tmp_path: Path):
         arrays={"date": array(DAYS, dtype="date"), "v": array([float(index) for index in range(20)], dtype="double")},
         index=Index.no_index(),
     )
-    return read_dataset_package(write_dataset_package(source, tmp_path / "dated.llds"))
+    return read_dataset(write_dataset(source, tmp_path / "dated.ssrec"))
 
 
 def test_a_packages_date_column_is_drawn_on_a_calendar_day_axis(tmp_path: Path):
@@ -239,26 +240,28 @@ def test_a_packages_date_column_is_drawn_on_a_calendar_day_axis(tmp_path: Path):
     fig, ax = mpl_subplots()
     ax.plot(package["date"], package["v"])
     project = _project()
-    project.add_dataset_package(package.path)
+    project.add_dataset(package)
     fig.configure(id="dates", title="Dates")
     panel = project.add_figure(fig).panels[0]
     assert panel.x_axis.calendar == "CalendarDay"
-    assert (panel.lines[0].data, panel.lines[0].x, panel.lines[0].x_data) == ("dated", "date", None)
+    assert (panel.lines[0].data, panel.lines[0].x, panel.lines[0].array) == ("dated", "date", "v")
 
 
-def test_a_packages_dates_as_months_capture_only_the_months(tmp_path: Path):
+def test_a_packages_dates_as_months_are_the_figures_own_copy(tmp_path: Path):
     package = _dated_package(tmp_path)
     fig, ax = mpl_subplots()
     ax.plot(package["date"].astype("datetime64[M]"), package["v"])
     project = _project()
-    project.add_dataset_package(package.path)
+    project.add_dataset(package)
     fig.configure(id="months", title="Months")
     panel = project.add_figure(fig).panels[0]
     line = panel.lines[0]
+    # The months are the script's, not a column of the package: one artist
+    # draws columns of one table, so both are the figure's own copy.
     assert panel.x_axis.calendar == "monthOrdinal1970"
-    assert (line.data, line.array) == ("dated", "v")
-    assert line.x_data == "months-data"
-    assert list(project.datasets[-1].arrays) == [line.x]
+    assert line.data is None  # the panel's data, the figure's own dataset
+    assert project.datasets[-1].id == "months-data"
+    assert set(project.datasets[-1].arrays) == {line.x, line.array}
 
 
 def test_utc_limits_on_a_monthly_axis_are_months_since_1970():

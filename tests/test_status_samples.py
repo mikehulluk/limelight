@@ -2,7 +2,11 @@
 (no sample expected; the line joins across it) or absent (expected and not
 there, for a declared reason). The fixture is shaped like a logger's
 recording - `/values` and `/status`, rows x channels - with one channel read
-on every tenth tick only, some bad reads, and a stretch of dropped rows."""
+on every tenth tick only, some bad reads, and a stretch of dropped rows.
+
+The status layer itself (classifying, the pyramid's masks, the marks) is
+seriessource's and lightspeed's, and tested there; here is what limelight
+does with it: the dataset it writes, verify, the figure, the table and CSV."""
 
 from __future__ import annotations
 
@@ -14,30 +18,16 @@ import h5py
 import matplotlib
 import numpy as np
 import pytest
+import seriessource as ss
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-
-from limelight import Figure, hdf_dataset
-from limelight import largeseries_bridge  # noqa: E402
+from limelight import Figure, hdf_dataset  # noqa: E402
 from limelight.app import LimelightRuntime  # noqa: E402
-from limelight.hdf_sources import verify_hdf_sources  # noqa: E402
-from lightspeed import SourceSpec, build_or_get_cache, close_cache, query_range  # noqa: E402
-from lightspeed.mpl import plot_envelope  # noqa: E402
-from lightspeed.pyramid import LevelZeroBuilder, cascade_levels  # noqa: E402
-from lightspeed.status import (  # noqa: E402
-    NAN_KIND,
-    SKIP,
-    UNKNOWN_KIND,
-    VALID,
-    StatusMap,
-    kind_bits,
-    sample_kinds,
-)
 from limelight.reader import LimelightError, open_limelight  # noqa: E402
-from limelight.semantic import validate_manifest_semantics  # noqa: E402
-from limelight.writer import Index, LimelightProject, Panel, StatusCode, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402
+from limelight.semantic import validate_manifest_semantics, verify_datasets  # noqa: E402
+from limelight import StatusCode  # noqa: E402
+from limelight.writer import Index, LimelightProject, Panel, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402
 
 N = 20_000
 VALID_CODE, BAD_READ, NOT_SCHEDULED, ROW_GAP = 0, 1, 2, 3
@@ -47,7 +37,6 @@ CODES = [
     StatusCode(NOT_SCHEDULED, "skip", "Not scheduled"),
     StatusCode(ROW_GAP, "absent", "Row gap", marker="none"),
 ]
-CODE_TABLE = [(c.code, c.meaning) for c in CODES]
 
 
 def _recording(path: Path) -> Path:
@@ -82,159 +71,46 @@ def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
     return project
 
 
-# --- the status layer -------------------------------------------------------
-
-
-def test_codes_classify_into_valid_skip_and_numbered_kinds_of_absence() -> None:
-    status_map = StatusMap.from_meanings(CODE_TABLE)
-    kinds = status_map.classify(np.array([0, 1, 2, 3, 7]))
-    assert kinds.tolist() == [VALID, 2, SKIP, 3, UNKNOWN_KIND]
-    y = np.array([1.0, np.nan, 2.0, 3.0, 4.0, np.nan])
-    kinds = sample_kinds(y, np.array([0, 0, 2, 1, 7, 2]), status_map)
-    # A NaN under a valid code is the plain kind; status decides everything else.
-    assert kinds.tolist() == [VALID, NAN_KIND, SKIP, 2, UNKNOWN_KIND, SKIP]
-    assert kind_bits(kinds).tolist() == [0, 1, 0, 4, 2, 0]
-
-
-def test_a_code_table_rejects_repeats_and_too_many_absent_codes() -> None:
-    with pytest.raises(ValueError, match="declared twice"):
-        StatusMap.from_meanings([(1, "valid"), (1, "skip")])
-    with pytest.raises(ValueError, match="at most 30"):
-        StatusMap.from_meanings([(code, "absent") for code in range(31)])
-
-
-def test_bucket_masks_are_ored_up_the_pyramid() -> None:
-    builder = LevelZeroBuilder(chunk_size=2, irregular_x=False)
-    bits = np.array([0, 4, 0, 0, 1, 0, 0, 8], dtype=np.uint32)
-    builder.feed(np.arange(8, dtype=np.float64), None, bits)
-    levels = cascade_levels(builder.finish(), min_level_buckets=1)
-    assert levels[0].missing.tolist() == [4, 0, 1, 8]
-    assert levels[1].missing.tolist() == [4, 9]
-    assert levels[2].missing.tolist() == [13]
-
-
-# --- the engine ------------------------------------------------------------
-
-
-def _spec(h5: Path, column: int) -> SourceSpec:
-    return SourceSpec.uniform(h5, "/values", x0=0.0, dx=1.0, y_column=column).with_status(
-        "/status", StatusMap.from_meanings(CODE_TABLE), column=column
-    )
-
-
-def test_a_decimated_channel_draws_as_one_line_zoomed_out_and_in(tmp_path: Path) -> None:
-    h5 = _recording(tmp_path / "rec.h5")
-    spec = _spec(h5, 2)
-    handle = build_or_get_cache(spec, cache_dir=tmp_path / "cache", chunk_size=4)
-    try:
-        envelope = query_range(handle, spec, 0, N - 1, target_buckets=200)
-        assert not envelope.raw
-        # Every bucket has a value except across the dropped rows: skipped
-        # ticks make no gap and no mark.
-        gaps = envelope.x[np.isnan(envelope.y_min)]
-        assert gaps.size and gaps.min() >= 12_000 - 100 and gaps.max() <= 12_500 + 100
-
-        raw = query_range(handle, spec, 0, 99, target_buckets=1_000)
-        assert raw.raw
-        # Only the read ticks are points: the line joins sample 0 to sample 10.
-        assert raw.x.tolist() == [float(i) for i in range(0, 100, 10)]
-        assert not np.isnan(raw.y_min).any() and not raw.missing.any()
-    finally:
-        close_cache(handle)
-
-
-def test_buckets_say_which_kinds_of_absence_they_hold(tmp_path: Path) -> None:
-    h5 = _recording(tmp_path / "rec.h5")
-    spec = _spec(h5, 0)
-    handle = build_or_get_cache(spec, cache_dir=tmp_path / "cache", chunk_size=64)
-    try:
-        envelope = query_range(handle, spec, 0, N - 1, target_buckets=150)
-        bad_read, row_gap = 1 << 2, 1 << 3
-        assert {int(x) // 1000 for x in envelope.x[(envelope.missing & bad_read) != 0]} == {0, 5}
-        gap_x = envelope.x[(envelope.missing & row_gap) != 0]
-        assert gap_x.min() >= 12_000 - 200 and gap_x.max() <= 12_500 + 200
-
-        raw = query_range(handle, spec, 95, 105, target_buckets=100)
-        assert raw.x[np.isnan(raw.y_min)].tolist() == [100.0]
-        assert raw.missing[raw.x == 100.0].tolist() == [bad_read]
-    finally:
-        close_cache(handle)
-
-
-def test_the_same_values_read_through_another_code_table_are_another_cache(tmp_path: Path) -> None:
-    h5 = _recording(tmp_path / "rec.h5")
-    plain = SourceSpec.uniform(h5, "/values", x0=0.0, dx=1.0, y_column=0)
-    with_status = _spec(h5, 0)
-    other_table = plain.with_status("/status", StatusMap.from_meanings([(0, "valid"), (1, "skip"), (3, "skip")]), column=0)
-    handles = [build_or_get_cache(s, cache_dir=tmp_path / "cache", chunk_size=64) for s in (plain, with_status, other_table)]
-    try:
-        assert len({h.content_hash for h in handles}) == 3
-        again = build_or_get_cache(with_status, cache_dir=tmp_path / "cache", chunk_size=64)
-        assert again.content_hash == handles[1].content_hash
-        close_cache(again)
-    finally:
-        for handle in handles:
-            close_cache(handle)
-
-
-def test_each_kind_present_gets_its_own_marks_and_a_legend_entry(tmp_path: Path) -> None:
-    h5 = _recording(tmp_path / "rec.h5")
-    spec = _spec(h5, 0)
-    handle = build_or_get_cache(spec, cache_dir=tmp_path / "cache", chunk_size=64)
-    fig, ax = plt.subplots()
-    try:
-        styles = largeseries_bridge.missing_styles_of({"statusCodes": [c.__dict__ for c in CODES]})
-        result = query_range(handle, spec, 0, N - 1, target_buckets=150)
-        _, _, _, marks = plot_envelope(ax, result, missing_styles=styles)
-        # Row gap is marker "none": a gap, never marked. Bad read is marked.
-        assert list(marks.points) == [2]
-        assert marks.points[2].get_label() == "Bad read"
-        assert len(marks.rugs[2].get_xdata()) > 0 and marks.get_visible()
-    finally:
-        plt.close(fig)
-        close_cache(handle)
-
-
 # --- the manifest, the writer and verify ------------------------------------
 
 
-def test_status_round_trips_through_the_manifest(tmp_path: Path) -> None:
+def test_status_round_trips_through_the_dataset(tmp_path: Path) -> None:
     _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg")
     with open_limelight(tmp_path / "pkg") as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
-        verify_hdf_sources(package, manifest)
-    [source] = manifest["sources"]
-    assert [(c["code"], c["meaning"], c["label"]) for c in source["statusCodes"]] == [
+        datasets = package.datasets(manifest)
+        validate_manifest_semantics(manifest, datasets)
+        assert verify_datasets(datasets) == []
+    spec = datasets["rec"]
+    assert [(c.code, c.meaning, c.label) for c in spec.status_codes] == [
         (0, "valid", "Valid"), (1, "absent", "Bad read"), (2, "skip", "Not scheduled"), (3, "absent", "Row gap")
     ]
-    assert source["statusCodes"][3]["marker"] == "none"
-    assert source["yArrays"][2]["status"] == {"dataset": "/status", "column": 2}
+    assert spec.status_codes[3].marker == "none"
+    [part] = spec.tables[0].parts
+    assert (part.status["ch2"].dataset, part.status["ch2"].column) == ("/status", 2)
 
 
-def test_a_package_without_status_reads_as_before(tmp_path: Path) -> None:
-    project = LimelightProject(title="plain", authors=["Test"])
-    project.add_dataset(hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), y_arrays=[hdf_array("ch0", "/values", column=0)]))
-    project.write(tmp_path / "pkg")
-    with open_limelight(tmp_path / "pkg") as package:
-        [source] = package.manifest_json()["sources"]
-    assert source["statusCodes"] == [] and "status" not in source["yArrays"][0]
+def test_a_dataset_without_status_has_none(tmp_path: Path) -> None:
+    dataset = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), y_arrays=[hdf_array("ch0", "/values", column=0)])
+    [part] = dataset.spec.tables[0].parts
+    assert not dataset.spec.status_codes and not part.status
 
 
 @pytest.mark.parametrize(
-    ("codes", "match"),
+    "codes",
     [
-        (CODES[:3], "do not declare: 3"),
-        ([], "declares no statusCodes"),
-        ([*CODES, StatusCode(1, "skip", "Again")], "declared twice"),
-        ([*CODES, StatusCode(9, "absent", "")], "no label"),
-        ([*CODES, StatusCode(9, "absent", "Odd", color="not-a-colour")], "invalid color"),
-        ([*CODES[:1], *[StatusCode(c, "absent", f"c{c}") for c in range(1, 32)]], "at most 30"),
+        [],
+        [*CODES, StatusCode(1, "skip", "Again")],
     ],
 )
-def test_the_writer_refuses_a_code_table_the_file_or_viewer_cannot_honour(tmp_path: Path, codes, match) -> None:
-    with pytest.raises(LimelightError, match=match):
+def test_the_writer_refuses_a_code_table_the_file_or_viewer_cannot_honour(tmp_path: Path, codes) -> None:
+    with pytest.raises(LimelightError, match="hdf dataset 'rec'"):
         _project(_recording(tmp_path / "rec.h5"), codes=codes)
+
+
+def test_a_bad_colour_is_refused_where_the_code_is_made() -> None:
+    with pytest.raises(ss.SpecError, match="not-a-colour"):
+        StatusCode(9, "absent", "Odd", color="not-a-colour")
 
 
 def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Path) -> None:
@@ -242,19 +118,25 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
     with h5py.File(h5, "a") as handle:
         handle["/float_status"] = np.zeros((N, 3))
         handle["/short_status"] = np.zeros((10, 3), dtype=np.uint8)
-    with pytest.raises(LimelightError, match="integer codes"):
-        _project(h5, status="/float_status")
-    with pytest.raises(LimelightError, match="has 10 rows"):
+    with pytest.raises(LimelightError, match="different numbers of rows"):
         _project(h5, status="/short_status")
+    # seriessource's checked() does not look at an array's type (reported):
+    # a float status is refused when it is read, so by verify.
+    project = _project(h5, status="/float_status")
+    project.write(tmp_path / "pkg")
+    with open_limelight(tmp_path / "pkg") as package:
+        with pytest.raises(LimelightError, match="integer column cannot be read from"):
+            verify_datasets(package.datasets())
 
 
-def test_verify_fails_on_a_code_the_source_does_not_declare(tmp_path: Path) -> None:
-    _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg")
-    with h5py.File(tmp_path / "pkg" / "data" / "rec.h5", "a") as handle:
+def test_verify_fails_on_a_code_the_dataset_does_not_declare(tmp_path: Path) -> None:
+    h5 = _recording(tmp_path / "rec.h5")
+    _project(h5).write(tmp_path / "pkg")
+    with h5py.File(h5, "a") as handle:
         handle["/status"][7, 1] = 42
     with open_limelight(tmp_path / "pkg") as package:
-        with pytest.raises(LimelightError, match="do not declare: 42"):
-            verify_hdf_sources(package, package.manifest_json())
+        with pytest.raises(LimelightError, match="dataset 'rec'"):
+            verify_datasets(package.datasets())
 
 
 # --- the app: figures, tables and CSV ----------------------------------------

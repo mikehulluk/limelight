@@ -31,17 +31,32 @@ def test_a_calendar_axis_over_an_unindexed_source_is_rejected(tmp_path: Path) ->
     manifest = _package(tmp_path, index=None)
 
     with pytest.raises(LimelightError, match="has no index to take its x values from"):
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
 
 
 def test_a_calendar_index_satisfies_it(tmp_path: Path) -> None:
-    manifest = _package(tmp_path, index=Index.regular_calendar(calendar="prolepticGregorian", unit="day", start_ordinal=739828, step=1, render_anchor="periodStart"))
+    manifest = _package(tmp_path, index=Index.regular_calendar("2026-08-01", render_anchor="periodStart"))
 
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
 
 
 def test_an_explicit_x_column_satisfies_it(tmp_path: Path) -> None:
     # With xOverride the index is not consulted, so noIndex is fine.
     manifest = _package(tmp_path, index=None, x="t")
 
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+
+
+def test_an_elapsed_time_index_is_not_a_calendar(tmp_path: Path) -> None:
+    # lightspeed.axis_kind says "elapsed s" for a regularTime index that
+    # starts at "0 s": no moment to put on a calendar.
+    manifest = _package(tmp_path, index=Index.regular_time("1 s"))
+
+    with pytest.raises(LimelightError, match="elapsed"):
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
+
+
+def test_an_absolute_time_index_satisfies_it(tmp_path: Path) -> None:
+    manifest = _package(tmp_path, index=Index.regular_time("24 h", start="2026-08-01T00:00:00Z"))
+
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))

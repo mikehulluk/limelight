@@ -66,7 +66,7 @@ def test_a_rect_round_trips_and_validates(tmp_path: Path) -> None:
     with open_limelight(_package_with_rect(tmp_path, label="box", color="#2a9d8f", alpha=0.25)) as package:
         manifest = package.manifest_json()
 
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, package.datasets(manifest))
     rect = _flattened_rect(manifest)
     assert rect["xLimit"] == {"xLower": 1.0, "xUpper": 2.0}
     assert rect["yLimit"] == {"yLower": 4.0, "yUpper": 12.0}
@@ -79,7 +79,7 @@ def test_a_rect_with_no_height_is_rejected(tmp_path: Path) -> None:
         manifest = package.manifest_json()
 
     with pytest.raises(LimelightError, match="equal bounds"):
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
 
 
 def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
@@ -87,7 +87,7 @@ def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
         manifest = package.manifest_json()
 
     with pytest.raises(LimelightError, match="invalid color"):
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
 
 
 def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import shutil
@@ -18,7 +19,10 @@ import numpy as np
 import pytest
 from matplotlib import pyplot
 
+import seriessource as ss
+
 from limelight import cli, mpl_capture
+from limelight.datasets import files_of
 from limelight.bundle import bundle
 from limelight.figure_package import (
     FigurePackageError,
@@ -26,7 +30,6 @@ from limelight.figure_package import (
     encode,
     read_figure_package,
 )
-from limelight.local_files import LocalFileError
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
@@ -44,7 +47,7 @@ N = 1000
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.chdir(tmp_path)
     yield
     pyplot.close("all")
@@ -74,7 +77,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 
 def _local_figure(data: str, figure_id: str = "rec") -> mpl_capture.CapturingFigure:
-    source = hdf_dataset(id=f"{figure_id}-src", local_path=data, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id=f"{figure_id}-src", hdf5_path=data, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
     fig, ax = mpl_capture.subplots()
     ax.series(source, "v")
     return fig.configure(id=figure_id, title="Recording")
@@ -90,7 +93,7 @@ def _project(*packages: Path) -> LimelightProject:
 def _manifest(package_path: Path) -> dict:
     with open_limelight(package_path) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
     return manifest
 
 
@@ -111,7 +114,7 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
 
     (packaged_spec,) = via_package.figures
     assert [panel.lines for panel in packaged_spec.panels] == [panel.lines for panel in direct_spec.panels]
-    assert [dataset.csv_bytes() for dataset in via_package.datasets] == [d.csv_bytes() for d in direct.datasets]
+    assert [dataset.data_sha256 for dataset in via_package.datasets] == [d.data_sha256 for d in direct.datasets]
     assert packaged_spec.panels[0].x_axis.share_group == "sine-share-1"
     manifest = _manifest(via_package.write(tmp_path / "report.llf"))
     assert [figure["id"] for figure in manifest["figures"]] == ["sine"]
@@ -123,13 +126,14 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
 def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: str) -> None:
     package = _large_figure().write_pfig(tmp_path / name)
     project = _project(package)
-    (source,) = project.hdf_datasets
+    (source,) = project.datasets
     report = project.write(tmp_path / "report.llf")
     manifest = _manifest(report)
-    hdf = next(item for item in manifest["sources"] if "yArrays" in item)
-    with h5py.File(report / hdf["path"]) as handle:
-        assert handle[hdf["yArrays"][0]["dataset"]].shape[0] == mpl_capture.LARGE_SERIES_POINTS
-    assert source.id == hdf["id"]
+    assert manifest["datasets"] == [f"datasets/{source.id}.ssrec"]
+    with open_limelight(report) as opened:
+        [spec] = opened.datasets().values()
+    assert len(source["y"]) == mpl_capture.LARGE_SERIES_POINTS
+    assert spec.identity() == source.spec.identity()
 
 
 def test_hdf5_is_stored_uncompressed_in_a_zip(tmp_path: Path) -> None:
@@ -176,7 +180,9 @@ def test_the_same_figure_writes_the_same_bytes(tmp_path: Path, suffix: str) -> N
         assert first.read_bytes() == second.read_bytes()
     else:
         assert _files(first) == _files(second)
-        assert set(_files(first)) == {"manifest.json", "spec.json", "preview.png", "data/sine-data.csv"}
+        assert set(_files(first)) == {
+            "manifest.json", "spec.json", "preview.png", "datasets/sine-data.csv", "datasets/sine-data.ssrec",
+        }
 
 
 def test_the_preview_has_no_matplotlib_metadata(tmp_path: Path) -> None:
@@ -242,7 +248,7 @@ def test_ids_already_in_the_project_are_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="already has a figure 'sine'"):
         project.add_figure_package(package)
     other = _small_figure("other").configure(dataset_id="sine-data").write_pfig(tmp_path / "b.pfigf")
-    with pytest.raises(ValueError, match="dataset-packages.md"):
+    with pytest.raises(ValueError, match="already has a dataset 'sine-data'"):
         project.add_figure_package(other)
 
 
@@ -250,92 +256,91 @@ def test_a_packaged_dataset_cannot_be_extended(tmp_path: Path) -> None:
     project = _project(_small_figure().write_pfig(tmp_path / "a.pfigf"))
     fig, ax = mpl_capture.subplots()
     ax.plot(np.arange(50.0), np.arange(50.0) ** 2)
-    with pytest.raises(ValueError, match="came from a figure package"):
+    with pytest.raises(ValueError, match="cannot add to it"):
         project.add_figure(fig.configure(id="square", title="Square", dataset_id="sine-data"))
 
 
-# --- local data -------------------------------------------------------------
+# --- data outside the package -------------------------------------------------
 
 
-def test_local_data_needs_a_pfigf_local_folder(tmp_path: Path) -> None:
-    _h5(tmp_path / "data" / "rec.h5")
-    with pytest.raises(ValueError, match=r"\.pfigf\.local"):
-        _local_figure("data/rec.h5").write_pfig(tmp_path / "rec.pfigf")
+def _ssrec_of(package: Path, dataset_id: str) -> Path:
+    return package / "datasets" / f"{dataset_id}.ssrec"
 
 
-def test_a_local_package_names_its_data_rather_than_holding_it(tmp_path: Path) -> None:
-    _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure("data/rec.h5").write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf.local")
+def test_a_folder_package_names_a_scripts_file_where_it_is(tmp_path: Path) -> None:
+    data = _h5(tmp_path / "data" / "rec.h5")
+    package = _local_figure(str(data)).write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf")
     manifest = json.loads((package / "manifest.json").read_text())
-    assert manifest["files"] == []
-    assert manifest["localFiles"][0]["path"] == "../../data/rec.h5"
+    assert [entry["path"] for entry in manifest["datasets"]] == ["datasets/rec-src.ssrec"]
+    [file] = files_of(ss.load(_ssrec_of(package, "rec-src")))
+    # Relative to the .ssrec (4.1), and loaded with confine="checked".
+    assert (_ssrec_of(package, "rec-src").parent / file.path).resolve() == data.resolve()
+    assert read_figure_package(package).datasets[0].id == "rec-src"
 
 
-def test_a_pfig_zip_copies_local_data_in(tmp_path: Path) -> None:
+def test_a_pfig_zip_copies_the_data_in(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure("data/rec.h5").write_pfig(tmp_path / "rec.pfig")
+    package = _local_figure(str(data)).write_pfig(tmp_path / "rec.pfig")
     data.unlink()
-    report = _project(package).write(tmp_path / "report.llf")
-    source = next(item for item in _manifest(report)["sources"] if "yArrays" in item)
-    assert source.get("local") is None and (report / source["path"]).is_file()
+    report = _project(package).write(tmp_path / "report.limelight")
+    manifest = _manifest(report)
+    assert "datasets/rec-src.ssrec" in manifest["datasets"]
+    with zipfile.ZipFile(report) as archive:
+        assert "datasets/rec-src.h5" in archive.namelist()
 
 
-def test_a_relative_local_path_is_rebased_onto_the_project(tmp_path: Path) -> None:
+def test_a_zip_naming_a_file_outside_it_is_refused(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure("data/rec.h5").write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf.local")
-    report = _project(package).write(tmp_path / "_build" / "report.llf.local")
-    source = next(item for item in _manifest(report)["sources"] if "yArrays" in item)
-    assert source["local"]["path"] == "../data/rec.h5"
-    assert (report.parent / source["local"]["path"]).resolve() == data.resolve()
+    folder = _local_figure(str(data)).write_pfig(tmp_path / "rec.pfigf")
+    archive = tmp_path / "rec.pfig"
+    with zipfile.ZipFile(archive, "w") as handle:
+        for item in sorted(folder.rglob("*")):
+            if item.is_file():
+                handle.write(item, item.relative_to(folder).as_posix())
+    with pytest.raises(FigurePackageError, match="outside|confine|leads out|not within"):
+        read_figure_package(archive)
 
 
-def test_a_project_of_local_figures_is_a_local_project_that_bundles(tmp_path: Path) -> None:
+def test_a_report_of_folder_figures_bundles_into_one_that_holds_its_data(tmp_path: Path) -> None:
     _h5(tmp_path / "data" / "a.h5")
     _h5(tmp_path / "data" / "b.h5", offset=1.0)
     figures = tmp_path / "_build" / "figures"
     packages = [
-        _local_figure("data/a.h5", "a").write_pfig(figures / "a.pfigf.local"),
-        _local_figure("data/b.h5", "b").write_pfig(figures / "b.pfigf.local"),
+        _local_figure(str(tmp_path / "data" / "a.h5"), "a").write_pfig(figures / "a.pfigf"),
+        _local_figure(str(tmp_path / "data" / "b.h5"), "b").write_pfig(figures / "b.pfigf"),
     ]
-    project = _project(*packages)
-    with pytest.raises(ValueError, match=r"references local files.*\.llf\.local"):
-        project.write(tmp_path / "_build" / "report.llf")
-    report = project.write(tmp_path / "_build" / "report.llf.local")
+    report = _project(*packages).write(tmp_path / "_build" / "report.llf")
     bundled = bundle(report)
+    assert bundled.suffix == ".limelight"
     assert cli.main(["verify", str(bundled)]) == 0
-    assert all(source.get("local") is None for source in _manifest(bundled)["sources"])
+    with zipfile.ZipFile(bundled) as archive:
+        names = archive.namelist()
+    assert "datasets/a-src.h5" in names and "datasets/b-src.h5" in names
 
 
-def test_changed_local_data_is_refused_when_the_package_is_added(tmp_path: Path) -> None:
-    _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure("data/rec.h5").write_pfig(tmp_path / "rec.pfigf.local")
-    _h5(tmp_path / "data" / "rec.h5", offset=1.0)
-    with pytest.raises(LocalFileError, match="SHA-256"):
-        _project(package)
+def test_changed_data_fails_verify(tmp_path: Path) -> None:
+    data = _h5(tmp_path / "data" / "rec.h5")
+    report = _project(_local_figure(str(data)).write_pfig(tmp_path / "rec.pfigf")).write(tmp_path / "report.llf")
+    pyplot.close("all")  # the preview's series holds the file open
+    gc.collect()
+    with h5py.File(data, "r+") as handle:
+        handle["/v"][3] = -1.0
+    assert cli.main(["verify", str(report)]) != 0
 
 
-def test_local_data_in_a_package_not_opened_as_local_makes_it_corrupt(tmp_path: Path) -> None:
-    _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure("data/rec.h5").write_pfig(tmp_path / "rec.pfigf.local")
-    renamed = shutil.copytree(package, tmp_path / "rec.pfigf")
-    with pytest.raises(FigurePackageError, match="corrupt"):
-        read_figure_package(renamed)
-    archive = tmp_path / "rec.pfig"
-    with zipfile.ZipFile(archive, "w") as handle:
-        for item in package.iterdir():
-            handle.write(item, item.name)
-    with pytest.raises(FigurePackageError, match="corrupt"):
-        read_figure_package(archive)
+def test_a_version_1_package_is_refused_with_rebuild(tmp_path: Path) -> None:
+    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    _rewrite(package, "manifest.json", lambda data: data.update(formatVersion=1))
+    with pytest.raises(FigurePackageError, match="rebuild"):
+        read_figure_package(package)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
-def test_a_link_named_pfigf_to_a_local_package_is_not_local(tmp_path: Path) -> None:
-    _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure("data/rec.h5").write_pfig(tmp_path / "rec.pfigf.local")
-    link = tmp_path / "rec.pfigf"
-    link.symlink_to(package.name, target_is_directory=True)
-    with pytest.raises(FigurePackageError, match="corrupt"):
-        read_figure_package(link)
+def test_the_manifest_gives_each_datasets_full_data_sha256(tmp_path: Path) -> None:
+    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    manifest = json.loads((package / "manifest.json").read_text())
+    [entry] = manifest["datasets"]
+    assert len(entry["dataSha256"]) == 64 and len(manifest["dataSha256"]) == 64
+    assert entry["dataSha256"] == read_figure_package(package).datasets[0].data_sha256
 
 
 # --- a package from somewhere else ------------------------------------------
@@ -348,33 +353,37 @@ def _rewrite(package: Path, name: str, change) -> None:
     path.write_text(json.dumps(data))
 
 
-def test_a_changed_data_file_is_refused(tmp_path: Path) -> None:
+def test_a_changed_data_file_is_refused_when_read(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    csv_file = package / "data" / "sine-data.csv"
+    csv_file = package / "datasets" / "sine-data.csv"
     csv_file.write_bytes(csv_file.read_bytes().replace(b"0", b"1", 1))
-    with pytest.raises(FigurePackageError, match="not the file the manifest gives"):
-        read_figure_package(package)
+    [dataset] = read_figure_package(package).datasets
+    with pytest.raises(ss.SourceChangedError):
+        dataset.spec.verify()
 
 
-def test_a_changed_data_file_in_a_zip_is_refused(tmp_path: Path) -> None:
+def test_a_changed_data_file_in_a_zip_is_refused_when_read(tmp_path: Path) -> None:
     folder = _large_figure().write_pfig(tmp_path / "big.pfigf")
-    (h5,) = folder.glob("data/*.h5")
+    (h5,) = folder.glob("datasets/*.h5")
+    pyplot.close("all")
+    gc.collect()
     with h5py.File(h5, "r+") as handle:
-        name = next(iter(handle))
+        [name] = [f"{group}/y" for group in handle if isinstance(handle[group], h5py.Group)]
         handle[name][0] = 42.0
     archive = tmp_path / "big.pfig"
     with zipfile.ZipFile(archive, "w") as handle:
         for item in sorted(folder.rglob("*")):
             if item.is_file():
                 handle.write(item, item.relative_to(folder).as_posix())
-    with pytest.raises(FigurePackageError, match="not the file the manifest gives"):
-        read_figure_package(archive)
+    [dataset] = read_figure_package(archive).datasets
+    with pytest.raises(ss.SourceChangedError):
+        dataset.spec.verify()
 
 
 @pytest.mark.parametrize("path", ["../outside.csv", "/etc/passwd", "data/../../x.csv", "C:/x.csv", "data\\x.csv"])
 def test_a_member_path_that_leaves_the_package_is_refused(tmp_path: Path, path: str) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "manifest.json", lambda data: data["files"][0].update(path=path))
+    _rewrite(package, "manifest.json", lambda data: data["datasets"][0].update(path=path))
     with pytest.raises(FigurePackageError):
         read_figure_package(package)
 
@@ -382,11 +391,22 @@ def test_a_member_path_that_leaves_the_package_is_refused(tmp_path: Path, path: 
 @pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
 def test_a_symlink_out_of_the_folder_is_refused(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    csv_file = package / "data" / "sine-data.csv"
+    csv_file = package / "datasets" / "sine-data.csv"
     outside = tmp_path / "outside.csv"
     shutil.move(csv_file, outside)
     csv_file.symlink_to(outside)
-    with pytest.raises(FigurePackageError, match="leads out of the package"):
+    archive = tmp_path / "a.pfig"
+    with zipfile.ZipFile(archive, "w") as handle:
+        for item in sorted(package.rglob("*")):
+            if item.is_file() or item.is_symlink():
+                handle.write(item, item.relative_to(package).as_posix())
+    # A zip holds the file's bytes, not the link; a folder is read with
+    # confine="checked", which allows a checked file outside it.
+    assert read_figure_package(archive).datasets[0].id == "sine-data"
+    ssrec = package / "datasets" / "sine-data.ssrec"
+    ssrec.unlink()
+    ssrec.symlink_to(outside)
+    with pytest.raises(FigurePackageError):
         read_figure_package(package)
 
 
@@ -413,21 +433,10 @@ def test_dhall_that_imports_is_refused(tmp_path: Path, fragment: str) -> None:
         read_figure_package(package)
 
 
-def test_an_hdf_source_naming_its_own_path_is_refused(tmp_path: Path) -> None:
-    package = _large_figure().write_pfig(tmp_path / "big.pfigf")
-
-    def point_elsewhere(data: dict) -> None:
-        data["hdfDatasets"][0]["fields"]["local_path_relative"] = True
-
-    _rewrite(package, "spec.json", point_elsewhere)
-    with pytest.raises(FigurePackageError, match="by a path of its own"):
-        read_figure_package(package)
-
-
 def test_a_newer_format_is_refused(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "manifest.json", lambda data: data.update(formatVersion=2))
-    with pytest.raises(FigurePackageError, match="format version 2"):
+    _rewrite(package, "manifest.json", lambda data: data.update(formatVersion=3))
+    with pytest.raises(FigurePackageError, match="format version 3"):
         read_figure_package(package)
 
 
@@ -453,5 +462,5 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
     direct = LimelightProject(title="report", authors=["Test"])
     direct.add_figure(fig)
     project = _project(fig.write_pfig(tmp_path / "ordered.pfigf"))
-    assert [list(dataset.arrays) for dataset in project.datasets] == [list(d.arrays) for d in direct.datasets]
-    assert list(project.datasets[0].arrays) == ["time", "zeta", "alpha"]
+    assert [dataset.columns for dataset in project.datasets] == [d.columns for d in direct.datasets]
+    assert project.datasets[0].columns == ["time", "zeta", "alpha"]

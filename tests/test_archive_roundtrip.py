@@ -14,6 +14,7 @@ import pytest
 
 from limelight import csv_dataset
 from limelight.reader import LimelightError, open_limelight
+from limelight.app import LimelightRuntime
 from limelight.writer import Index, LimelightProject
 
 
@@ -56,9 +57,10 @@ def test_opening_an_archive_exposes_its_datasets(tmp_path: Path) -> None:
 
     with open_limelight(archive) as package:
         manifest = package.manifest_json()
-        rows = package.read_csv(manifest["sources"][0]["path"])
+        [spec] = package.datasets(manifest).values()
+        rows = LimelightRuntime(package, manifest).rows_for_source(spec.id)
 
-    assert [row["value"] for row in rows] == ["1", "2", "3"]
+    assert [row["value"] for row in rows] == [1.0, 2.0, 3.0]
 
 
 def test_writing_a_zip_refuses_to_overwrite_without_permission(tmp_path: Path) -> None:

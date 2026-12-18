@@ -39,7 +39,7 @@ def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str)
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, package.datasets(manifest))
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         _render_figure_view_to_matplotlib_figure(runtime, figure, figure_id)

@@ -7,6 +7,7 @@ and units; and a table view can say how many rows it shows.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,7 @@ def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     project.add_dataset(csv_dataset(
         id="income",
         arrays={
-            "date": array([f"2026-04-{6 + day:02d}" for day in range(rows)], dtype="date", label="Date"),
+            "date": array([str(date(2026, 4, 6) + timedelta(days=day)) for day in range(rows)], dtype="date", label="Date"),
             "amount": array([1234.5 * day for day in range(rows)], dtype="double", label="Income", unit="GBP"),
             "count": array(list(range(rows)), dtype="natural"),
         },
@@ -53,7 +54,7 @@ def _preview(folder: Path):
 def test_a_table_only_figure_needs_no_panels_and_validates(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path))
 
-    validate_manifest_semantics(manifest)
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
 
 
 def test_a_format_spec_applies_to_a_numeric_csv_column(tmp_path: Path) -> None:
@@ -111,7 +112,7 @@ def test_a_zero_row_limit_is_rejected(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path, row_limit=0))
 
     with pytest.raises(LimelightError, match="rowLimit"):
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets(manifest))
 
 
 def test_a_multi_line_cell_is_set_on_several_lines_in_the_pdf() -> None:

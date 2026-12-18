@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
+import pytest
+import seriessource as ss
+
 from limelight import csv_dataset
-from limelight.reader import open_limelight
+from limelight.reader import LimelightError, open_limelight
+from limelight.semantic import verify_datasets
 from limelight.signing import (
+    _document_signature_from_payload,
     generate_ed25519_keypair,
     sign_document,
+    verify_digest_signature,
     verify_document_signature,
     verify_manifest_signatures,
 )
@@ -52,9 +59,8 @@ def test_verify_detects_wrong_key() -> None:
     assert reason == "signature does not verify"
 
 
-def test_end_to_end_signed_dataset(tmp_path: Path) -> None:
+def _signed_package(tmp_path: Path) -> Path:
     private_key, _ = generate_ed25519_keypair()
-
     project = LimelightProject(title="Signing Test", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="prices",
@@ -62,14 +68,55 @@ def test_end_to_end_signed_dataset(tmp_path: Path) -> None:
         index=Index.no_index(),
         signers=[("alice", private_key)],
     ))
-
     out_dir = tmp_path / "pkg"
     project.write(out_dir)
+    return out_dir
 
-    with open_limelight(out_dir) as package:
+
+def _checks(folder: Path):
+    with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        checks = verify_manifest_signatures(package, manifest)
+        return verify_manifest_signatures(package, manifest, package.datasets(manifest))
 
-    assert len(checks) == 1
-    assert checks[0].ok
-    assert checks[0].signer == "alice"
+
+def test_end_to_end_signed_dataset(tmp_path: Path) -> None:
+    [check] = _checks(_signed_package(tmp_path))
+
+    assert check.ok
+    assert check.signer == "alice"
+    assert check.document_path == "dataset 'prices'"
+
+
+def test_a_dataset_signature_is_over_the_spec_signing_digest(tmp_path: Path) -> None:
+    folder = _signed_package(tmp_path)
+    spec = ss.load(folder / "datasets" / "prices.ssrec")
+    [signature] = spec.signatures
+
+    ok, reason = verify_digest_signature(spec.signing_digest(), _document_signature_from_payload(dict(signature)))
+
+    assert ok, reason
+
+
+def test_a_changed_title_breaks_the_dataset_signature(tmp_path: Path) -> None:
+    folder = _signed_package(tmp_path)
+    path = folder / "datasets" / "prices.ssrec"
+    spec = ss.load(path)
+    replace(spec, title="Not what alice signed").save(path)
+
+    [check] = _checks(folder)
+
+    assert not check.ok
+    assert check.reason == "content changed since signing"
+
+
+def test_changed_values_fail_verify_though_the_signature_still_verifies(tmp_path: Path) -> None:
+    # The signature covers the spec, and the spec covers the values through
+    # its block checks: verify reads every block, so a change is caught there.
+    folder = _signed_package(tmp_path)
+    csv = folder / "datasets" / "prices.csv"
+    csv.write_text(csv.read_text().replace("3", "4"))
+
+    with open_limelight(folder) as package:
+        datasets = package.datasets()
+        with pytest.raises(LimelightError, match="dataset 'prices'"):
+            verify_datasets(datasets)
