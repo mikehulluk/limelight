@@ -10,7 +10,7 @@ FIGURES = {
     "bode-response": "build_figure_bode_response.py",
 }
 
-data = env.Step("build_data.py", [f"_build/data/{name}.ssrec" for name in DATASETS], ["signals.py", "common.py"])
+data = list(env.Data("build_data.py", DATASETS, ["signals.py", "common.py"]).values())
 figures = [
     env.Step(script, f"_build/figures/{name}.pfig", ["signals.py", "common.py", data])
     for name, script in FIGURES.items()

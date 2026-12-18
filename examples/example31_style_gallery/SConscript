@@ -12,6 +12,6 @@ FIGURES = {
     "monthly-revenue-over-time": "build_figure_monthly_revenue.py",
 }
 
-data = env.Step("build_data.py", [f"_build/data/{name}.ssrec" for name in DATASETS], ["common.py"])
+data = list(env.Data("build_data.py", DATASETS, ["common.py"]).values())
 figures = [env.Step(script, f"_build/figures/{name}.pfig", ["common.py", data]) for name, script in FIGURES.items()]
 env.Report("example31-style-gallery", ["common.py", "story.md", data, figures])

@@ -14,7 +14,7 @@ FIGURES = {
     "uk-rpi-yoy-change": "build_figure_rpi.py",
 }
 
-data = env.Step("build_data.py", [f"_build/data/{name}.ssrec" for name in DATASETS], ["sources.py", "common.py", RAW])
+data = list(env.Data("build_data.py", DATASETS, ["sources.py", "common.py", RAW]).values())
 figures = [
     env.Step(script, f"_build/figures/{name}.pfig", ["common.py", data])
     for name, script in FIGURES.items()

@@ -3,12 +3,13 @@
 # report.
 Import("env")
 
-SOURCE = "_build/data/bigseries.h5"
-SERIES = "_build/data/bigseries.ssrec"
+SOURCE = "_generated/bigseries.h5"
 
-data = env.Step("build_data.py", [SOURCE, SERIES], ["common.py"])
-# Generating it takes a while: never delete it before a step, nor with -c.
-env.Precious(SOURCE)
-env.NoClean(SOURCE)
-figure = env.Step("build_figure_largedataset.py", "_build/figures/largedataset.pfig", ["common.py", SERIES])
-env.Report("example30-largedataset", ["common.py", "story.md", SERIES, figure])
+# Generating it takes a while: a step of its own, never deleted before it
+# runs, nor with -c. It runs no Limelight, so only uv.lock is the packages'.
+source = env.Command(SOURCE, ["generate_series.py", "common.py", "#uv.lock"], "$RUN ${SOURCES[0]}")
+env.Precious(source)
+env.NoClean(source)
+series = env.Data("build_data.py", ["bigseries"], ["common.py", source], csv=False)["bigseries"]
+figure = env.Step("build_figure_largedataset.py", "_build/figures/largedataset.pfig", ["common.py", series])
+env.Report("example30-largedataset", ["common.py", "story.md", series, figure])

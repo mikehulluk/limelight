@@ -5,14 +5,14 @@ Import("env")
 FIGURE_COUNT = 30
 NUMBERS = [f"{number:02d}" for number in range(1, FIGURE_COUNT + 1)]
 
-data = env.Step("build_data.py", [f"_build/data/perf-series-{number}.ssrec" for number in NUMBERS], ["perf.py", "common.py"])
+data = env.Data("build_data.py", [f"perf-series-{number}" for number in NUMBERS], ["perf.py", "common.py"])
 figures = [
     env.Step(
         "build_figure.py",
         f"_build/figures/performance-figure-{number}.pfig",
-        ["perf.py", "common.py", f"_build/data/perf-series-{number}.ssrec"],
+        ["perf.py", "common.py", data[f"perf-series-{number}"]],
         args=number,
     )
     for number in NUMBERS
 ]
-env.Report("example90-performance-test", ["perf.py", "common.py", data, figures])
+env.Report("example90-performance-test", ["perf.py", "common.py", list(data.values()), figures])

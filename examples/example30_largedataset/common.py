@@ -13,7 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "src"))
 
-SERIES = "_build/data/bigseries.h5"
+# Generated once, outside _build, so `scons -c` leaves it.
+SERIES = "_generated/bigseries.h5"
 SERIES_PACKAGE = "_build/data/bigseries.ssrec"
 FIGURE_PACKAGE = "_build/figures/largedataset.pfig"
 REPORT = "_build/report.limelight"

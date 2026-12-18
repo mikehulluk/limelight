@@ -9,3 +9,4 @@ build/
 *.egg-info/
 # Editor settings are personal.
 .vscode/
+_generated

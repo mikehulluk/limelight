@@ -2,5 +2,7 @@
 # since a figure package cannot yet carry the GeoJSON file its layer names).
 Import("env")
 
-data = env.Step("build_data.py", ["_build/data/wiki-places.ssrec", "_build/data/countries.geojson"], ["places.py", "common.py"])
-env.Report("example20-wiki", ["common.py", "story.md", data])
+GEOJSON = "_build/data/countries.geojson"
+
+data = env.Data("build_data.py", ["wiki-places"], ["places.py", "common.py"], also=[GEOJSON])
+env.Report("example20-wiki", ["common.py", "story.md", data["wiki-places"], GEOJSON])

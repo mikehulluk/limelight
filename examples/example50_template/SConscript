@@ -1,0 +1,7 @@
+# A rig's logs, which grow: the template scanned every build, one figure,
+# then the report. make_template.py writes the template, by hand, once.
+Import("env")
+
+logs = env.Scan("logs.sstemplate", "logs")
+figure = env.Step("build_figure_force.py", "_build/figures/force.pfig", ["common.py", logs])
+env.Report("example50-template", ["common.py", "story.md", logs, figure])
