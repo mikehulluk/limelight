@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 
 from limelight import ColumnFormat, Figure, TableViewSpec
 from limelight.build import run_here
@@ -29,7 +29,7 @@ def main() -> None:
                 ],
             )
         ],
-        datasets=[dataset_package("summary")],
+        datasets=[dataset_path("summary")],
     )
     print(fig.write_pfig(figure_package("summary"), overwrite=True))
 

@@ -1,6 +1,6 @@
 """Figure: scheduled events, a row each on a discrete y-axis.
 
-Its points are its own - no dataset package - so they are captured into the
+Its points are its own - no dataset - so they are captured into the
 figure package itself.
 """
 

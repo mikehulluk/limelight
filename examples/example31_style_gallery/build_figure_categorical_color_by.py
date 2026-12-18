@@ -6,7 +6,7 @@ equivalent to capture.
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 
 from limelight import AxisDataType, Figure, ScatterArtist
 from limelight.build import run_here
@@ -33,7 +33,7 @@ def main() -> None:
         ),
         x_axis=AxisDataType.continuous(label="Depth", unit="m"),
         y_axis=AxisDataType.continuous(label="Temperature", unit="C"),
-        datasets=[dataset_package("depth-measurements")],
+        datasets=[dataset_path("depth-measurements")],
     )
     print(fig.write_pfig(figure_package("categorical-color-by"), overwrite=True))
 

@@ -1,22 +1,22 @@
-"""Assemble the walkthrough from its dataset packages, its figure packages and its story.
+"""Assemble the walkthrough from its datasets, its figure packages and its story.
 
 The figures arrive compiled, each from its own build step, with the views the
 story shows. The numbers the story quotes are computed here from the
-deterministic simulation's dataset package - the same data the figures plot.
+deterministic simulation's dataset - the same data the figures plot.
 """
 
 from __future__ import annotations
 
-from common import DATASETS, HERE, REPORT, dataset_package, figure_package
+from common import DATASETS, HERE, REPORT, dataset_path, figure_package
 from model import CONSTANT_PREDATOR, CONSTANT_PREY, LARGE_PREY_PULSE, PREY_PULSE, PULSE_TIME, seasons
 
-from limelight import LimelightProject, PageGeometry, read_dataset_package
+from limelight import LimelightProject, PageGeometry, read_dataset
 from limelight.build import output_path, run_here
 
 
 def main() -> None:
     run_here(__file__)
-    run = read_dataset_package(dataset_package("population-simulation"))
+    run = read_dataset(dataset_path("population-simulation"))
     s = seasons(run["time"], run["prey"], run["predator"])
 
     project = LimelightProject(
@@ -32,7 +32,7 @@ def main() -> None:
         document_version="0.1",
     )
     for dataset_id in DATASETS:
-        project.add_dataset_package(dataset_package(dataset_id))
+        project.add_dataset(dataset_path(dataset_id))
 
     for figure_id in (
         "populations-over-time",

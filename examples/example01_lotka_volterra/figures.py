@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from common import dataset_package
+from common import dataset_path
 
-from limelight import CapturingFigure, mpl_subplots, read_dataset_package
+from limelight import CapturingFigure, mpl_subplots, read_dataset
 
 
 def simulation(dataset_id: str):
-    return read_dataset_package(dataset_package(dataset_id))
+    return read_dataset(dataset_path(dataset_id))
 
 
 def populations_figure(dataset_id: str, *, id: str, title: str, caption: str) -> CapturingFigure:

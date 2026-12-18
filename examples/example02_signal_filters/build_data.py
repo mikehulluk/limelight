@@ -1,11 +1,11 @@
-"""The composite signal, its filtered outputs and both spectra, each written once as a dataset package."""
+"""The composite signal, its filtered outputs and both spectra, each written once as a dataset (an .ssrec beside its CSV)."""
 
 from __future__ import annotations
 
-from common import dataset_package
+from common import dataset_path
 from signals import build_bode, build_input_bode, build_signal
 
-from limelight import Index, array, csv_dataset, write_dataset_package
+from limelight import Index, array, csv_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -17,7 +17,7 @@ def main() -> None:
             id="composite-signal",
             title="Composite sinusoidal signal",
             arrays={name: array(values.tolist(), dtype="double") for name, values in signal.items()},
-            index=Index.regular_time(step_nom=2500, step_denom=1, step_unit="us"),
+            index=Index.regular_time("2500 us"),
         ),
         csv_dataset(
             id="filter-bode",
@@ -33,7 +33,7 @@ def main() -> None:
         ),
     ]
     for source in sources:
-        print(write_dataset_package(source, dataset_package(source.id), overwrite=True))
+        print(write_dataset(source, dataset_path(source.id), overwrite=True))
 
 
 if __name__ == "__main__":

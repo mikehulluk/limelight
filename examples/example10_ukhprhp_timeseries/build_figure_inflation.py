@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 
-from limelight import mpl_subplots, read_dataset_package
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
 def main() -> None:
     run_here(__file__)
-    package = read_dataset_package(dataset_package("uk-house-price-rent-inflation"))
+    package = read_dataset(dataset_path("uk-house-price-rent-inflation"))
     # The month-start dates as months: a monthly calendar axis.
     months = package["date"].astype("datetime64[M]")
     fig, ax = mpl_subplots(share_x="calendar-month", figsize=(8, 4))

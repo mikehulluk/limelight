@@ -10,7 +10,7 @@ FIGURES = {
     "summary": "build_figure_summary.py",
 }
 
-data = env.Step("build_data.py", [f"_build/data/{name}.llds" for name in DATASETS], ["prices.py", "common.py", RAW])
+data = env.Step("build_data.py", [f"_build/data/{name}.ssrec" for name in DATASETS], ["prices.py", "common.py", RAW])
 figures = [
     env.Step(script, f"_build/figures/{name}.pfig", ["prices.py", "common.py", data])
     for name, script in FIGURES.items()

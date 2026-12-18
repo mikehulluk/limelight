@@ -1,8 +1,8 @@
 """What the build steps of this example share: where things are.
 
 Every step runs from this folder (each calls `run_here(__file__)` first), so the
-paths here are relative to it, and so are the local paths the packages
-record.
+paths here are relative to it; the paths a dataset's .ssrec records are
+relative to the .ssrec.
 """
 
 from __future__ import annotations
@@ -14,6 +14,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 SERIES = "_build/data/bigseries.h5"
-SERIES_PACKAGE = "_build/data/bigseries.lldsf.local"
+SERIES_PACKAGE = "_build/data/bigseries.ssrec"
 FIGURE_PACKAGE = "_build/figures/largedataset.pfig"
 REPORT = "_build/report.limelight"

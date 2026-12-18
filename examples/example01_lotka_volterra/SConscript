@@ -23,7 +23,7 @@ FIGURES = {
     "prey-summary-table": "build_figure_prey_summary_table.py",
 }
 
-data = env.Step("build_data.py", [f"_build/data/{name}.llds" for name in DATASETS], ["model.py", "common.py"])
+data = env.Step("build_data.py", [f"_build/data/{name}.ssrec" for name in DATASETS], ["model.py", "common.py"])
 figures = [
     env.Step(script, f"_build/figures/{name}.pfig", ["figures.py", "model.py", "common.py", data])
     for name, script in FIGURES.items()

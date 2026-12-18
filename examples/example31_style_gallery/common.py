@@ -18,7 +18,7 @@ DATA = "_build/data"
 FIGURES = "_build/figures"
 REPORT = "_build/report.limelight"
 
-# The datasets the data step writes, each a dataset package, by id.
+# The datasets the data step writes, each a dataset, by id.
 DATASETS = ["damped-oscillations", "depth-measurements", "region-mean-temperature", "monthly-revenue"]
 # Every figure, each a figure package of its own, in the gallery's order. Each
 # package's one view has the figure's id, which is what the story places: by
@@ -42,8 +42,8 @@ HIGHLIGHT_REGION = ControlParameter.discrete(
 )
 
 
-def dataset_package(dataset_id: str) -> str:
-    return f"{DATA}/{dataset_id}.llds"
+def dataset_path(dataset_id: str) -> str:
+    return f"{DATA}/{dataset_id}.ssrec"
 
 
 def figure_package(figure_id: str) -> str:

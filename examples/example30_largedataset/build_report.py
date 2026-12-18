@@ -1,7 +1,7 @@
-"""Assemble the report from the series' dataset package, the figure package and the story.
+"""Assemble the report from the series' dataset, the figure package and the story.
 
 The report is written as a bundle, a `.limelight` zip, with the series
-copied in from where its dataset package names it.
+copied in from where its dataset names it.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def main() -> None:
         page=PageGeometry.paged(margin_lr_mm=5.0),
         document_version="0.1",
     )
-    project.add_dataset_package(SERIES_PACKAGE)
+    project.add_dataset(SERIES_PACKAGE)
     project.add_figure_package(FIGURE_PACKAGE)
     project.set_story_markdown_file("story.md")
     print(project.write(output_path(REPORT), overwrite=True))

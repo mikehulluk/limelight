@@ -1,6 +1,6 @@
 """Figure: both pulse experiments' trajectories on one phase plot.
 
-Each line plots one simulation's dataset package, so the figure refers to
+Each line plots one simulation's dataset, so the figure refers to
 both packages and copies neither.
 """
 

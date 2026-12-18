@@ -1,10 +1,10 @@
 # The large dataset: a 400 MB generated source, referred to in place by its
-# dataset package (a .lldsf.local folder, named here by its manifest, which
-# records the source's SHA-256), one figure, then the report.
+# dataset (an .ssrec, which checks it block by block), one figure, then the
+# report.
 Import("env")
 
 SOURCE = "_build/data/bigseries.h5"
-SERIES = "_build/data/bigseries.lldsf.local/manifest.json"
+SERIES = "_build/data/bigseries.ssrec"
 
 data = env.Step("build_data.py", [SOURCE, SERIES], ["common.py"])
 # Generating it takes a while: never delete it before a step, nor with -c.

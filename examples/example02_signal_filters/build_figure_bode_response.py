@@ -6,16 +6,16 @@ component lines up across the magnitude and the phase.
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 from signals import COMPONENT_FREQUENCIES_HZ, FILTER, FILTER_FORM, FILTERS
 
-from limelight import mpl_subplots, read_dataset_package
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
 def main() -> None:
     run_here(__file__)
-    bode = read_dataset_package(dataset_package("filter-bode"))
+    bode = read_dataset(dataset_path("filter-bode"))
     frequency = bode["frequency-hz"]
     # The magnitude panel carries the story, so it gets twice the height of
     # the phase panel beneath it.

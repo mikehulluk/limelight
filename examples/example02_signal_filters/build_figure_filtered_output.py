@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 from signals import FILTER, FILTER_FORM, FILTERS
 
-from limelight import mpl_subplots, read_dataset_package
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
 def main() -> None:
     run_here(__file__)
-    signal = read_dataset_package(dataset_package("composite-signal"))
+    signal = read_dataset(dataset_path("composite-signal"))
     time = signal["time"]
     fig, ax = mpl_subplots(share_x="signal-time")
     ax.plot(time, signal["input-signal"], label="Input signal", alpha=0.3)

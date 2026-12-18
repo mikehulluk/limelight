@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 
 from limelight import CellStyleRule, ColumnFormat, Figure, TableViewSpec
 from limelight.build import run_here
@@ -23,7 +23,7 @@ def main() -> None:
                 cell_styles=[CellStyleRule(styles=["Italic"], column=0)],
             )
         ],
-        datasets=[dataset_package("prey-summary-stats")],
+        datasets=[dataset_path("prey-summary-stats")],
     )
     views = [fig.view(id="prey-summary-table")]
     print(fig.write_pfig(figure_package("prey-summary-table"), views=views, overwrite=True))

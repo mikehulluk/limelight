@@ -1,4 +1,4 @@
-"""Assemble the performance test from its dataset packages, its figure packages and its story.
+"""Assemble the performance test from its datasets, its figure packages and its story.
 
 Each of the thirty figures arrives compiled from its own build step, with
 the Scenario dropdown they all share.
@@ -6,7 +6,7 @@ the Scenario dropdown they all share.
 
 from __future__ import annotations
 
-from common import REPORT, dataset_package, figure_package
+from common import REPORT, dataset_path, figure_package
 import perf
 from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, chapter_view_id, dataset_id, detail_view_id
 
@@ -108,7 +108,7 @@ def main() -> None:
     )
     figure_ids = []
     for figure_number in range(1, FIGURE_COUNT + 1):
-        project.add_dataset_package(dataset_package(dataset_id(figure_number)))
+        project.add_dataset(dataset_path(dataset_id(figure_number)))
         project.add_figure_package(figure_package(perf.figure_id(figure_number)))
         figure_ids.append(perf.figure_id(figure_number))
     add_story(project, figure_ids)

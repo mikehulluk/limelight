@@ -2,7 +2,7 @@
 
 A small figure whose points are its own: its two columns are captured into
 the package itself, as CSV, so it is a plain `.pfig` that needs nothing
-else. (The readings' dataset package is HDF5, which a figure refers to only
+else. (The readings' dataset is HDF5, which a figure refers to only
 as a large series, so the scatter reads the file directly.)
 """
 

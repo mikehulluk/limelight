@@ -1,11 +1,11 @@
-"""Assemble the report from its dataset packages, its figure packages and its story.
+"""Assemble the report from its datasets, its figure packages and its story.
 
 The ranges the story quotes are read here from the raw CSVs, as the data step reads them.
 """
 
 from __future__ import annotations
 
-from common import DATASETS, REPORT, dataset_package, figure_package
+from common import DATASETS, REPORT, dataset_path, figure_package
 from sources import read_bank_rate_history, read_fig1_hp, read_rpi_index
 
 from limelight import LimelightProject, PageGeometry
@@ -39,7 +39,7 @@ def main() -> None:
         document_version="0.1",
     )
     for dataset_id in DATASETS:
-        project.add_dataset_package(dataset_package(dataset_id))
+        project.add_dataset(dataset_path(dataset_id))
     for figure_id in ("inflation-timeseries", "bank-rate-history", "uk-rpi-yoy-change"):
         project.add_figure_package(figure_package(figure_id))
 

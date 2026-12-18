@@ -1,11 +1,11 @@
-"""Assemble the report from its dataset packages, its figure packages and its story.
+"""Assemble the report from its datasets, its figure packages and its story.
 
 Every number the story quotes is computed here, from the saved prices.
 """
 
 from __future__ import annotations
 
-from common import DATASETS, REPORT, dataset_package, figure_package
+from common import DATASETS, REPORT, dataset_path, figure_package
 from prices import CHIPS, PLATFORMS, read_prices, summary
 
 from limelight import LimelightProject
@@ -27,7 +27,7 @@ def main() -> None:
         document_version="0.1",
     )
     for dataset_id in DATASETS:
-        project.add_dataset_package(dataset_package(dataset_id))
+        project.add_dataset(dataset_path(dataset_id))
     for figure_id in ("share-prices", "indexed-prices", "summary"):
         project.add_figure_package(figure_package(figure_id))
 

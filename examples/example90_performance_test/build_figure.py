@@ -1,4 +1,4 @@
-"""Draw one figure, the number given, from its dataset package: `build_figure.py 7`.
+"""Draw one figure, the number given, from its dataset: `build_figure.py 7`.
 
 Its lines show and hide with the Scenario dropdown every figure shares. The
 dropdown's parameter is declared once, in perf.py: the figure package
@@ -10,17 +10,17 @@ from __future__ import annotations
 
 import sys
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 from perf import chapter_view_id, dataset_id, detail_view_id, draw_figure, figure_id
 
-from limelight import read_dataset_package
+from limelight import read_dataset
 from limelight.build import run_here
 
 
 def main() -> None:
     run_here(__file__)
     figure_number = int(sys.argv[1])
-    package = read_dataset_package(dataset_package(dataset_id(figure_number)))
+    package = read_dataset(dataset_path(dataset_id(figure_number)))
     fig = draw_figure(figure_number, package)
     figure = figure_id(figure_number)
     views = [fig.view(id=chapter_view_id(figure)), fig.view(id=detail_view_id(figure))]

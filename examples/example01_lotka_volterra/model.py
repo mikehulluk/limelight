@@ -1,7 +1,7 @@
 """The predator-prey model: its parameters, its simulations, and the analysis the story's views and numbers come from.
 
 The data step runs the simulations; the figure steps and the report read
-them back from their dataset packages and analyse them with `seasons`, so
+them back from their datasets and analyse them with `seasons`, so
 every window and number in the story comes from the same data the figures
 plot.
 """

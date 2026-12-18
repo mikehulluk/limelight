@@ -7,7 +7,7 @@ as dates.
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 
 from limelight import AxisDataType, Figure
 from limelight.build import run_here
@@ -27,7 +27,7 @@ def main() -> None:
         ),
         x_axis=AxisDataType.time_series(label="Month", calendar="CalendarDay"),
         y_axis=AxisDataType.continuous(label="Revenue", unit="USD"),
-        datasets=[dataset_package("monthly-revenue")],
+        datasets=[dataset_path("monthly-revenue")],
     )
     view = (
         fig.view(id=fig.id)

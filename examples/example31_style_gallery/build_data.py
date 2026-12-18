@@ -1,4 +1,4 @@
-"""The gallery's four datasets, each written once as a dataset package.
+"""The gallery's four datasets, each written once as a dataset.
 
 The figures plot these packages' columns, so their figure packages refer to
 the datasets rather than copying them, and the report adds each dataset once
@@ -10,12 +10,11 @@ from __future__ import annotations
 import math
 import random
 
-from common import REGIONS, dataset_package
+from common import REGIONS, dataset_path
 
-from limelight import Index, array, csv_dataset, write_dataset_package
+from limelight import Index, array, csv_dataset, write_dataset
 from limelight.build import run_here
 
-MONTH_2024_ORDINAL = (2024 - 1) * 12  # months since the proleptic-Gregorian epoch, 0-based
 
 
 def damped_oscillations():
@@ -88,13 +87,7 @@ def monthly_revenue():
         id="monthly-revenue",
         title="Monthly revenue",
         arrays={"revenue": array(revenue, dtype="double", label="Revenue", unit="USD")},
-        index=Index.regular_calendar(
-            calendar="prolepticGregorian",
-            unit="month",
-            start_ordinal=MONTH_2024_ORDINAL,
-            step=1,
-            render_anchor="periodStart",
-        ),
+        index=Index.regular_calendar("2024-01", render_anchor="periodStart"),
     )
 
 
@@ -102,7 +95,7 @@ def main() -> None:
     run_here(__file__)
     depth, measurements = depth_measurements()
     for source in (damped_oscillations(), depth, region_mean_temperature(measurements), monthly_revenue()):
-        print(write_dataset_package(source, dataset_package(source.id), overwrite=True))
+        print(write_dataset(source, dataset_path(source.id), overwrite=True))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Assemble the map example from its dataset package, the map and the story.
+"""Assemble the map example from its dataset, the map and the story.
 
 The map is written here with the builders: a figure package cannot carry
 the GeoJSON file its layer draws, so the map is not a figure step of its
@@ -7,7 +7,7 @@ own. The data step writes the GeoJSON; writing the report copies it in.
 
 from __future__ import annotations
 
-from common import COUNTRIES, REPORT, dataset_package
+from common import COUNTRIES, REPORT, dataset_path
 
 from limelight import (
     Figure,
@@ -67,7 +67,7 @@ def main() -> None:
                 ],
             )
         ],
-        datasets=[dataset_package("wiki-places")],
+        datasets=[dataset_path("wiki-places")],
     )
     project.add_figure(wiki_map)
     project.add_figure_view(wiki_map.view(id=wiki_map.id))

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from common import dataset_package, figure_package
+from common import dataset_path, figure_package
 from signals import COMPONENT_FREQUENCIES_HZ
 
-from limelight import mpl_subplots, read_dataset_package
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
 def main() -> None:
     run_here(__file__)
-    spectrum = read_dataset_package(dataset_package("input-signal-bode"))
+    spectrum = read_dataset(dataset_path("input-signal-bode"))
     frequency = spectrum["frequency-hz"]
     fig, (magnitude, phase) = mpl_subplots(2, 1, sharex=True)
     magnitude.stem(frequency, spectrum["magnitude-db"], bottom=-245.0, basefmt=" ", label="Magnitude")

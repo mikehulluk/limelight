@@ -1,4 +1,4 @@
-"""Assemble the walkthrough from its dataset packages, its figure packages and its story.
+"""Assemble the walkthrough from its datasets, its figure packages and its story.
 
 Every figure arrives compiled, each from its own build step, with the
 views the story places and the control parameters its dropdown and slider
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import inspect
 
-from common import DATASETS, REPORT, dataset_package, figure_package
+from common import DATASETS, REPORT, dataset_path, figure_package
 from signals import SYNTAX, lowpass_response, python_tokens
 
 from limelight import LimelightProject, PageGeometry, Typography
@@ -34,7 +34,7 @@ def main() -> None:
     project.add_code_tokens("lowpass-response", python_tokens(listing))
 
     for dataset_id in DATASETS:
-        project.add_dataset_package(dataset_package(dataset_id))
+        project.add_dataset(dataset_path(dataset_id))
     for figure_id in ("signal-components", "filtered-output", "input-bode", "bode-response"):
         project.add_figure_package(figure_package(figure_id))
 

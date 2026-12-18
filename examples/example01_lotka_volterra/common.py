@@ -25,8 +25,8 @@ DATASETS = [
 ]
 
 
-def dataset_package(dataset_id: str) -> str:
-    return f"{DATA}/{dataset_id}.llds"
+def dataset_path(dataset_id: str) -> str:
+    return f"{DATA}/{dataset_id}.ssrec"
 
 
 def figure_package(figure_id: str) -> str:

@@ -1,10 +1,10 @@
 """Assemble the report from its figure packages and its story.
 
 No figure is drawn here and no data is read: each figure arrives compiled,
-from its own build step, and the readings arrive as their dataset package,
-added before the figures that plot them. The report is written as a
-bundle, a `.limelight` zip, with the readings copied in from where their
-dataset package names them; the build proofs it with `LL pdf`.
+from its own build step, and the readings arrive as their dataset (an
+.ssrec), added before the figures that plot them. The report is written as
+a bundle, a `.limelight` zip, with the readings copied in from where their
+dataset names them; the build proofs it with `LL pdf`.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ def main() -> None:
         subtitle="Built one figure at a time",
         authors=["Limelight examples"],
     )
-    project.add_dataset_package(READINGS_PACKAGE)
+    project.add_dataset(READINGS_PACKAGE)
     for package in FIGURE_PACKAGES:
         project.add_figure_package(package)
     project.set_story_markdown_file("story.md")

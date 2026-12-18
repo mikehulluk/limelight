@@ -1,4 +1,4 @@
-"""Assemble the gallery from its dataset packages, its figure packages and its story.
+"""Assemble the gallery from its datasets, its figure packages and its story.
 
 Every figure arrives compiled from its own build step: four drawn with
 matplotlib, and two written with the builders - a categorical colorBy and a
@@ -9,7 +9,7 @@ parameter its dropdown sets.
 
 from __future__ import annotations
 
-from common import DATASETS, FIGURE_IDS, REPORT, dataset_package, figure_package
+from common import DATASETS, FIGURE_IDS, REPORT, dataset_path, figure_package
 
 from limelight import LimelightProject, PageGeometry
 from limelight.build import output_path, run_here
@@ -30,7 +30,7 @@ def main() -> None:
         document_version="0.1",
     )
     for dataset_id in DATASETS:
-        project.add_dataset_package(dataset_package(dataset_id))
+        project.add_dataset(dataset_path(dataset_id))
     for figure_id in FIGURE_IDS:
         project.add_figure_package(figure_package(figure_id))
     project.set_story_markdown_file("story.md")

@@ -5,9 +5,10 @@ once, and only again when the CSV (or this script) changes. A real report's
 raw data is usually much bigger and slower to parse than this.
 
 The readings' one description - their columns, labels, units and time
-index - is the dataset package `_build/data/readings.lldsf.local`, which
-names the HDF5 file rather than copying it. Each figure that plots the
-readings refers to that package, and the report adds it once.
+index - is the dataset `_build/data/readings.ssrec`, a seriessource
+recording that names the HDF5 file where it is, checked block by block,
+rather than copying it. Each figure that plots the readings refers to that
+dataset, and the report adds it once.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import numpy as np
 
 from common import RAW, READINGS_PACKAGE, SERIES
 
-from limelight import Index, hdf_array, hdf_dataset, write_dataset_package
+from limelight import Index, hdf_array, hdf_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -39,7 +40,7 @@ def main() -> None:
     partial = target.with_name(target.name + ".part")
     with h5py.File(partial, "w") as handle:
         # No timestamps: the same readings give the same bytes, so the
-        # packages that record this file's SHA-256 do not change needlessly.
+        # dataset's checks of this file do not change needlessly.
         handle.create_dataset("/temperature_c", data=temperature, track_times=False)
         handle.create_dataset("/pressure_kpa", data=pressure, track_times=False)
     os.replace(partial, target)
@@ -47,14 +48,14 @@ def main() -> None:
 
     readings = hdf_dataset(
         id="readings",
-        local_path=SERIES,
+        hdf5_path=SERIES,
         y_arrays=[
             hdf_array("temperature", "/temperature_c", label="Temperature", unit="°C"),
             hdf_array("pressure", "/pressure_kpa", label="Pressure", unit="kPa"),
         ],
-        index=Index.regular_time(step_nom=60, step_denom=1, step_unit="s"),
+        index=Index.regular_time("60 s"),
     )
-    print(write_dataset_package(readings, READINGS_PACKAGE, overwrite=True))
+    print(write_dataset(readings, READINGS_PACKAGE, overwrite=True))
 
 
 if __name__ == "__main__":

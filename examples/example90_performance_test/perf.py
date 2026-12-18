@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from limelight import CapturingFigure, ControlParameter, DatasetPackage, FormSpec, Index, array, csv_dataset, mpl_subplots
+from limelight import CapturingFigure, ControlParameter, Dataset, FormSpec, Index, array, csv_dataset, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -152,8 +152,8 @@ def source(figure_number: int):
     )
 
 
-def draw_figure(figure_number: int, package: DatasetPackage) -> CapturingFigure:
-    """Figure `figure_number`, captured from its dataset package: for each scenario
+def draw_figure(figure_number: int, package: Dataset) -> CapturingFigure:
+    """Figure `figure_number`, captured from its dataset: for each scenario
     the raw values, their rolling mean and the values as dots, shown while the
     Scenario dropdown is on that scenario."""
 

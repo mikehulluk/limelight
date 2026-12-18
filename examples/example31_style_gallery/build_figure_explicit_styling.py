@@ -6,15 +6,15 @@ the report.
 
 from __future__ import annotations
 
-from common import HIGHLIGHT_REGION, dataset_package, figure_package
+from common import HIGHLIGHT_REGION, dataset_path, figure_package
 
-from limelight import FormSpec, mpl_subplots, read_dataset_package
+from limelight import FormSpec, mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
 def main() -> None:
     run_here(__file__)
-    oscillations = read_dataset_package(dataset_package("damped-oscillations"))
+    oscillations = read_dataset(dataset_path("damped-oscillations"))
     time = oscillations["time"]
     fig, ax = mpl_subplots()
     ax.plot(time, oscillations["fast-decay"], color="crimson", linestyle="-", label="Fast decay")

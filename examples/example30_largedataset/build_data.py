@@ -1,10 +1,10 @@
-"""Generate the 50,000,000-point series, and its dataset package.
+"""Generate the 50,000,000-point series, and its dataset.
 
 The series is a 400 MB HDF5 file, so it is generated only when it is not
 there (the SConscript marks it precious, so SCons never deletes it before
-this step runs, nor with `scons -c`). The dataset package names the file
-rather than copying it - a `.lldsf.local` - so the figure refers to it where
-it is, and only the report's bundle copies it.
+this step runs, nor with `scons -c`). The dataset - an .ssrec, checked
+block by block - names the file rather than copying it, so the figure
+refers to it where it is, and only the report's bundle copies it.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import numpy as np
 
 from common import SERIES, SERIES_PACKAGE
 
-from limelight import Index, SourceProvenance, hdf_array, hdf_dataset, write_dataset_package
+from limelight import Index, SourceProvenance, hdf_array, hdf_dataset, write_dataset
 from limelight.build import run_here
 
 POINT_COUNT = 50_000_000
@@ -50,15 +50,15 @@ def main() -> None:
         write_series(series)
     source = hdf_dataset(
         id="bigseries",
-        local_path=SERIES,
+        hdf5_path=SERIES,
         y_arrays=[hdf_array("y", "/y")],
-        index=Index.regular_time(step_nom=1, step_denom=1000, step_unit="s"),
+        index=Index.regular_time("1/1000 s"),
         provenance=SourceProvenance(
             origin="Synthetic 50M-point series generated locally for testing the largeseries LOD cache.",
             release_date="2026-08-05",
         ),
     )
-    print(write_dataset_package(source, SERIES_PACKAGE, overwrite=True))
+    print(write_dataset(source, SERIES_PACKAGE, overwrite=True))
 
 
 if __name__ == "__main__":

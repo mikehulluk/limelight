@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-import hashlib
 import shutil
 from pathlib import Path
+
+import numpy as np
+import seriessource as ss
 
 from limelight.build import output_path
 from limelight.bundle import bundle
@@ -11,22 +13,20 @@ from limelight.writer import LANGUAGE_REFERENCE_DIR
 
 HERE = Path(__file__).resolve().parent
 
-MEASUREMENTS_CSV = """day,voltage,temperature
-2026-08-01,4.18,21.4
-2026-08-01,4.16,21.7
-2026-08-02,4.10,22.0
-2026-08-02,4.08,22.2
-2026-08-03,4.01,22.5
-2026-08-03,3.98,22.8
-2026-08-04,3.92,23.1
-"""
+# The data, each dataset a seriessource recording: a CSV, and its spec beside
+# it as an .ssrec, which the manifest names. The manifest is written by hand;
+# a recording never is.
+MEASUREMENTS = {
+    "day": ["2026-08-01", "2026-08-01", "2026-08-02", "2026-08-02", "2026-08-03", "2026-08-03", "2026-08-04"],
+    "voltage": [4.18, 4.16, 4.10, 4.08, 4.01, 3.98, 3.92],
+    "temperature": [21.4, 21.7, 22.0, 22.2, 22.5, 22.8, 23.1],
+}
 
-DAILY_SUMMARY_CSV = """day,mean-voltage,mean-temperature
-2026-08-01,4.17,21.55
-2026-08-02,4.09,22.10
-2026-08-03,3.995,22.65
-2026-08-04,3.92,23.10
-"""
+DAILY_SUMMARY = {
+    "day": ["2026-08-01", "2026-08-02", "2026-08-03", "2026-08-04"],
+    "mean-voltage": [4.17, 4.09, 3.995, 3.92],
+    "mean-temperature": [21.55, 22.10, 22.65, 23.10],
+}
 
 STORY_MARKDOWN = """# Overview
 
@@ -44,54 +44,6 @@ PROJECT_DHALL_TEMPLATE = """-- Example Limelight v1 project manifest.
 -- This is the `project.dhall` file for a folder-form Limelight package.
 
 let Limelight = ./language-reference/limelight-v1.dhall
-
-let measurementSchema =
-      [ { name = "day"
-        , dtype = Limelight.DataType.date
-        , label = Some "Day"
-        , unit = None Text
-        , description = Some "Collection day"
-        , nullable = False
-        }
-      , { name = "voltage"
-        , dtype = Limelight.DataType.double
-        , label = Some "Voltage"
-        , unit = Some "V"
-        , description = Some "Measured battery voltage"
-        , nullable = False
-        }
-      , { name = "temperature"
-        , dtype = Limelight.DataType.double
-        , label = Some "Temperature"
-        , unit = Some "C"
-        , description = Some "Ambient temperature near the logger"
-        , nullable = False
-        }
-      ]
-
-let dailySummarySchema =
-      [ { name = "day"
-        , dtype = Limelight.DataType.date
-        , label = Some "Day"
-        , unit = None Text
-        , description = Some "Collection day"
-        , nullable = False
-        }
-      , { name = "mean-voltage"
-        , dtype = Limelight.DataType.double
-        , label = Some "Mean voltage"
-        , unit = Some "V"
-        , description = Some "Daily mean voltage"
-        , nullable = False
-        }
-      , { name = "mean-temperature"
-        , dtype = Limelight.DataType.double
-        , label = Some "Mean temperature"
-        , unit = Some "C"
-        , description = Some "Daily mean temperature"
-        , nullable = False
-        }
-      ]
 
 in    { limelightVersion = "1.0"
       , project =
@@ -124,53 +76,9 @@ in    { limelightVersion = "1.0"
                 }
           }
         ]
-      , sources =
-        [ Limelight.Source.csv
-            { id = "raw-measurements"
-            , title = Some "Raw measurements"
-            , path = "data/measurements.csv"
-            , fileFingerprints =
-              [ { path = "data/measurements.csv"
-                , sha256Prefix8 = "__MEASUREMENTS_SHA256_PREFIX8__"
-                }
-              ]
-            , schema = Some measurementSchema
-            , header = True
-            , index = Limelight.Index.noIndex
-            , provenance =
-                Some
-                  { origin = Some "Synthetic sensor readings generated for this example."
-                  , releaseDate = Some "2026-08-05"
-                  , url = None Text
-                  }
-            , signatures = [] : List Limelight.DocumentSignature
-            }
-        , Limelight.Source.csv
-            { id = "daily-summary"
-            , title = Some "Daily summary"
-            , path = "data/daily-summary.csv"
-            , fileFingerprints =
-              [ { path = "data/daily-summary.csv"
-                , sha256Prefix8 = "__DAILY_SUMMARY_SHA256_PREFIX8__"
-                }
-              ]
-            , schema = Some dailySummarySchema
-            , header = True
-              -- One row per day from 2026-08-01, which is what the figure's
-              -- calendar axis draws against. A day's ordinal is one less than
-              -- Python's date.toordinal().
-            , index =
-                Limelight.Index.regularCalendar
-                  { calendar = Limelight.Calendar.prolepticGregorian
-                  , calendarUnit = Limelight.CalendarUnit.day
-                  , startOrdinal = 739828
-                  , calendarStep = 1
-                  , renderAnchor = Limelight.PeriodRenderAnchor.periodStart
-                  }
-            , provenance = None Limelight.SourceProvenance
-            , signatures = [] : List Limelight.DocumentSignature
-            }
-        ]
+      -- Each dataset is a seriessource recording, its spec an .ssrec beside
+      -- its CSV, written by this example's build script.
+      , datasets = [ "datasets/raw-measurements.ssrec", "datasets/daily-summary.ssrec" ]
       , figures =
         [ { id = "voltage-over-time"
           , title = "Mean voltage over time"
@@ -349,6 +257,17 @@ def write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def write_recording(path: Path, *, id: str, title: str, index: object, columns: list[ss.Column],
+                    values: dict[str, list[object]], provenance: dict[str, str] | None = None) -> None:
+    """One dataset: its CSV, and the .ssrec that reads it, beside it."""
+    with ss.RecordingWriter(path, id=id, title=title, provenance=provenance) as out:
+        out.table(id, time=index, columns=columns)
+        out.write(id, {
+            name: np.array(column, dtype="datetime64[D]") if name == "day" else np.array(column, dtype=float)
+            for name, column in values.items()
+        })
+
+
 def write_package(output: Path) -> Path:
     if output.exists():
         if output.is_file():
@@ -359,20 +278,41 @@ def write_package(output: Path) -> Path:
             raise ValueError(f"Refusing to overwrite a folder that is not a package: {output}")
 
     output.mkdir(parents=True, exist_ok=True)
-    write_text(output / "data" / "measurements.csv", MEASUREMENTS_CSV)
-    write_text(output / "data" / "daily-summary.csv", DAILY_SUMMARY_CSV)
+    datasets = output / "datasets"
+    datasets.mkdir()
+    write_recording(
+        datasets / "raw-measurements.csv",
+        id="raw-measurements",
+        title="Raw measurements",
+        index=ss.NoIndex(),
+        columns=[
+            ss.Column("day", "date", label="Day", description="Collection day"),
+            ss.Column("voltage", "double", label="Voltage", unit="V", description="Measured battery voltage"),
+            ss.Column("temperature", "double", label="Temperature", unit="C",
+                      description="Ambient temperature near the logger"),
+        ],
+        values=MEASUREMENTS,
+        provenance={"origin": "Synthetic sensor readings generated for this example.", "releaseDate": "2026-08-05"},
+    )
+    write_recording(
+        datasets / "daily-summary.csv",
+        id="daily-summary",
+        title="Daily summary",
+        # One row per day from 2026-08-01, which is what the figure's
+        # calendar axis draws against.
+        index=ss.RegularCalendar(start="2026-08-01", step="1 day", render_anchor="periodStart"),
+        columns=[
+            ss.Column("day", "date", label="Day", description="Collection day"),
+            ss.Column("mean-voltage", "double", label="Mean voltage", unit="V", description="Daily mean voltage"),
+            ss.Column("mean-temperature", "double", label="Mean temperature", unit="C",
+                      description="Daily mean temperature"),
+        ],
+        values=DAILY_SUMMARY,
+    )
     write_text(output / "story" / "index.md", STORY_MARKDOWN)
 
     shutil.copytree(LANGUAGE_REFERENCE_DIR, output / "language-reference")
-
-    measurements_fingerprint = hashlib.sha256(MEASUREMENTS_CSV.encode("utf-8")).hexdigest()[:8]
-    daily_summary_fingerprint = hashlib.sha256(DAILY_SUMMARY_CSV.encode("utf-8")).hexdigest()[:8]
-    manifest = (
-        PROJECT_DHALL_TEMPLATE
-        .replace("__MEASUREMENTS_SHA256_PREFIX8__", measurements_fingerprint)
-        .replace("__DAILY_SUMMARY_SHA256_PREFIX8__", daily_summary_fingerprint)
-    )
-    write_text(output / "project.dhall", manifest)
+    write_text(output / "project.dhall", PROJECT_DHALL_TEMPLATE)
     return output
 
 

@@ -1,8 +1,8 @@
 """Figure: the whole series, as a min/max envelope.
 
-`ax.series` draws the dataset package's source as lightspeed's min/max
-envelope - here, as a preview, and in the app - and the figure package
-refers to the dataset package rather than holding any of its 400 MB.
+`ax.series` draws the dataset's column as lightspeed's min/max envelope -
+here, as a preview, and in the app - and the figure package refers to the
+dataset rather than holding any of its 400 MB.
 The index is relative (elapsed seconds), so this is a number line, not a
 calendar axis.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from common import FIGURE_PACKAGE, SERIES_PACKAGE
 
-from limelight import mpl_subplots, read_dataset_package
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 POINT_COUNT = 50_000_000
@@ -19,9 +19,9 @@ POINT_COUNT = 50_000_000
 
 def main() -> None:
     run_here(__file__)
-    series = read_dataset_package(SERIES_PACKAGE)
+    series = read_dataset(SERIES_PACKAGE)
     fig, ax = mpl_subplots()
-    ax.series(series.source, "y")
+    ax.series(series, "y")
     ax.set_xlabel("Time (s)")
     ax.set_ylabel("Value")
     fig.configure(
