@@ -34,7 +34,7 @@ from .geometry import (
     DEFAULT_PAGE_WIDTH_MM,
 )
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
-from .datasets import Dataset, HdfArraySpec, Index, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, place, read_dataset, write_dataset  # noqa: F401 - the writer API
+from .datasets import Dataset, HdfArraySpec, Index, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_placed, write_dataset  # noqa: F401 - the writer API
 from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
@@ -83,7 +83,7 @@ def write_datasets(datasets: Iterable[Dataset], package_root: Path, *, bundle: b
     written = []
     for dataset in datasets:
         folder.mkdir(parents=True, exist_ok=True)
-        place(dataset.spec, folder, dataset.id, bundle=bundle).save(folder / f"{dataset.id}.ssrec")
+        save_placed(dataset.spec, folder / f"{dataset.id}.ssrec", bundle=bundle)
         written.append(dataset_path(dataset.id))
     return written
 
@@ -2244,7 +2244,8 @@ class Figure:
         time index is calendar time and gets a timeSeries axis; anything else
         (a relative time index included) is a number line.
         """
-        given = [] if isinstance(data, str) and not data.endswith(".ssrec") else [as_dataset(data)]
+        named = isinstance(data, str) and not data.endswith(".ssrec")  # a dataset's id
+        given = [] if named else [as_dataset(data)]
         panel = Panel(
             lines=list(y),
             scatters=list(scatter),
@@ -2253,7 +2254,7 @@ class Figure:
             actions=list(actions),
             x_axis=x_axis,
             y_axis=y_axis or AxisDataType.continuous(label="Value"),
-            data=data if isinstance(data, str) and not data.endswith(".ssrec") else as_dataset(data).id,
+            data=data if named else given[0].id,
             x=x,
         )
         figure = cls(

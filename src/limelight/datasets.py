@@ -548,14 +548,7 @@ def read_dataset(path: str | os.PathLike[str]) -> Dataset:
     own spec), for a build step to plot: every array must have block checks,
     which may name files anywhere (`confine="checked"`)."""
     path = Path(os.path.abspath(path))
-    try:
-        spec = ss.load(path, confine="checked")
-        if not isinstance(spec, ss.RecordingSpec):
-            raise LimelightError(f"{path} holds a {type(spec).__name__}, not a recording")
-        require_checked(spec, str(path))
-    except ss.Error as error:
-        raise LimelightError(f"{path}: {error}") from error
-    return Dataset(spec, path=path)
+    return Dataset(load_spec(path, confine="checked", what=str(path)), path=path)
 
 
 def write_dataset(dataset: Dataset | ss.RecordingSpec, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
@@ -570,9 +563,13 @@ def write_dataset(dataset: Dataset | ss.RecordingSpec, path: str | os.PathLike[s
     if target.exists() and not overwrite:
         raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
     target.parent.mkdir(parents=True, exist_ok=True)
-    spec = place(dataset.spec, target.parent, target.stem, bundle=False)
-    spec.save(target)
+    save_placed(dataset.spec, target, bundle=False)
     return target
+
+
+def save_placed(spec: ss.RecordingSpec, target: Path, *, bundle: bool) -> None:
+    """Saves `spec` as the `.ssrec` `target`, its files placed beside it (`place`)."""
+    place(spec, target.parent, target.stem, bundle=bundle).save(target)
 
 
 def require_checked(spec: ss.RecordingSpec, what: str) -> None:
@@ -677,7 +674,7 @@ def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec
     except ss.Error as error:
         raise LimelightError(f"{what}: {error}") from error
     if not isinstance(spec, ss.RecordingSpec):
-        raise LimelightError(f"{what} is not a recording")
+        raise LimelightError(f"{what} holds a {type(spec).__name__}, not a recording")
     try:
         require_checked(spec, what)
     except ss.SpecError as error:
@@ -779,11 +776,8 @@ def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = Fals
             rows += count
     values = {name: _joined(pieces[name], table.columns[name]) for name in want}
     status = {name: (np.concatenate(status_pieces[name]) if has_status[name] else None) for name in want}
-    if any(has_status.values()) and spec.status_codes:
-        valid = {code.code for code in spec.status_codes if code.meaning == "valid"}
-        for name in want:
-            if status[name] is not None:
-                values[name] = _blank(values[name], ~np.isin(status[name], list(valid)))
+    for name in want:
+        values[name] = blank_invalid(spec, values[name], status[name])
     x_values = (np.concatenate(x_pieces) if x_pieces else np.array([], dtype=float)) if x else None
     return TableData(table=table, rows=rows, values={name: values[name] for name in want}, status=status,
                      x=x_values, breaks=breaks)
@@ -797,8 +791,13 @@ def _joined(pieces: list[np.ndarray], column: ss.Column) -> np.ndarray:
     return np.array([], dtype=np.float64)
 
 
-def _blank(values: np.ndarray, missing: np.ndarray) -> np.ndarray:
-    """The values with rows whose status is not valid made no value."""
+def blank_invalid(spec: ss.RecordingSpec, values: np.ndarray, codes: np.ndarray | None) -> np.ndarray:
+    """The values with each row whose status code (`codes`, None for a
+    column without) is not a valid one made no value."""
+    if codes is None or not spec.status_codes:
+        return values
+    valid = [code.code for code in spec.status_codes if code.meaning == "valid"]
+    missing = ~np.isin(codes, valid)
     if not missing.any():
         return values
     if values.dtype.kind == "M":

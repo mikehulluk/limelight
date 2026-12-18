@@ -13,7 +13,6 @@ from threading import RLock
 from time import perf_counter
 from typing import Any, Callable, Sequence
 
-import numpy as np
 import seriessource as ss
 
 from .geometry import (  # re-exported: the page's numbers live in one place
@@ -30,7 +29,7 @@ from . import refs
 from .datasets import (
     MAX_ARTIST_ROWS,
     TableData,
-    _blank,
+    blank_invalid,
     column_cells,
     column_coordinates,
     python_values,
@@ -284,12 +283,8 @@ def _moment_text(seconds: Any) -> str:
 
 def _blanked(spec: ss.RecordingSpec, part: Any, name: str, start: int, end: int) -> Any:
     """Rows start:end of a part's column, a row whose status is not valid made no value."""
-    values = part.arrays[name].read_range(start, end)
     codes = part.status[name].read_range(start, end) if name in part.status else None
-    if codes is None:
-        return values
-    valid = [code.code for code in spec.status_codes or () if code.meaning == "valid"]
-    return _blank(values, ~np.isin(codes, valid))
+    return blank_invalid(spec, part.arrays[name].read_range(start, end), codes)
 
 
 def _with_status_labels(cells: list[Any], status: Any, spec: ss.RecordingSpec) -> list[Any]:
