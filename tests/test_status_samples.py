@@ -120,13 +120,10 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
         handle["/short_status"] = np.zeros((10, 3), dtype=np.uint8)
     with pytest.raises(LimelightError, match="different numbers of rows"):
         _project(h5, status="/short_status")
-    # seriessource's checked() does not look at an array's type (reported):
-    # a float status is refused when it is read, so by verify.
-    project = _project(h5, status="/float_status")
-    project.write(tmp_path / "pkg")
-    with open_limelight(tmp_path / "pkg") as package:
-        with pytest.raises(LimelightError, match="integer column cannot be read from"):
-            verify_datasets(package.datasets())
+    # A float status is refused when the dataset is made: seriessource's
+    # checked() opens each array at its column's type.
+    with pytest.raises(LimelightError, match="integer column cannot be read from"):
+        _project(h5, status="/float_status")
 
 
 def test_verify_fails_on_a_code_the_dataset_does_not_declare(tmp_path: Path) -> None:
