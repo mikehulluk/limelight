@@ -9,7 +9,7 @@ import seriessource as ss
 from matplotlib.colors import is_color_like
 
 from . import refs
-from .datasets import MAX_ARTIST_ROWS, table_rows
+from .datasets import COORDINATE_DTYPES, MAX_ARTIST_ROWS, table_rows
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .reader import LimelightError
 from .typography import validate_fonts_and_typography
@@ -412,6 +412,7 @@ class _SemanticValidator:
             )
         table = spec.table_of(columns[0])
         index_kind = lightspeed.axis_kind(table.index)
+        self._require_placeable(figure_id, axes_spec, artist, table, kind)
         if kind in ("line", "scatter", "stem"):
             rows = table_rows(spec, table)
             if rows > MAX_ARTIST_ROWS:
@@ -502,6 +503,31 @@ class _SemanticValidator:
                 f"FigureSpec {figure_id!r} AxesSpec {axes_spec['id']!r} artist {artist['id']!r} "
                 f"has linestyle 'none' and no marker, so it would draw nothing"
             )
+
+    def _require_placeable(self, figure_id: str, axes_spec: dict[str, Any], artist: dict[str, Any], table: Any,
+                           kind: str) -> None:
+        """A continuous or time axis places numbers, dates and times, and a
+        size is a number: a text column there is refused, not drawn without
+        the points whose text does not read as one."""
+        placed = []
+        if axis_data_type_kind(axes_spec["yAxis"]) != "discrete":
+            placed.append(("y", refs.parse_column_ref(artist["y"])[1]))
+        if axis_data_type_kind(axes_spec["xAxis"]) != "discrete":
+            x_ref = artist["x"] if kind in ("scatter", "stem") else artist.get("xOverride")
+            if x_ref is not None:
+                placed.append(("x", refs.parse_column_ref(x_ref)[1]))
+            elif isinstance(table.index, ss.IrregularArray):
+                placed.append(("the index", table.index.column))
+        if artist.get("sizeBy") is not None:
+            placed.append(("sizeBy", refs.parse_column_ref(artist["sizeBy"])[1]))
+        for field, name in placed:
+            dtype = table.columns[name].dtype
+            if dtype not in COORDINATE_DTYPES:
+                raise self._artist_error(
+                    figure_id, axes_spec, artist,
+                    f"places {field} from column {name!r}, which is {dtype}; only numbers, dates and times are "
+                    "placed on a continuous or time axis or sized (text is placed on a discrete axis)",
+                )
 
     def _validate_table_view_spec(self, figure: dict[str, Any], table_view_spec: dict[str, Any]) -> None:
         source_id = table_view_spec["data"]
@@ -597,12 +623,18 @@ class _SemanticValidator:
         raise LimelightError(f"MapSpec {map_spec['id']!r} has unknown MapAction payload {action!r}")
 
     def _validate_map_dataset_scatter(self, figure: dict[str, Any], map_spec: dict[str, Any], scatter: dict[str, Any]) -> None:
-        for field in ("longitude", "latitude"):
-            self._require_column_ref(figure, map_spec, scatter[field])
-        for field in ("colorBy", "sizeBy"):
+        for field in ("longitude", "latitude", "colorBy", "sizeBy"):
             ref = optional_field(scatter, field)
-            if ref is not None:
-                self._require_column_ref(figure, map_spec, ref)
+            if ref is None:
+                continue
+            self._require_column_ref(figure, map_spec, ref)
+            dataset_id, name = refs.parse_column_ref(ref)
+            dtype = self.datasets[dataset_id].table_of(name).columns[name].dtype
+            if field != "colorBy" and dtype not in COORDINATE_DTYPES:
+                raise LimelightError(
+                    f"FigureSpec {figure['id']!r} MapSpec {map_spec['id']!r} places {field} from column {name!r}, "
+                    f"which is {dtype}; a map places and sizes numbers"
+                )
 
     def _require_column_ref(self, figure: dict[str, Any], map_spec: dict[str, Any], ref: str) -> None:
         source_id, array_name = refs.parse_column_ref(ref)

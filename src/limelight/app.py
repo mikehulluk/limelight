@@ -1090,25 +1090,21 @@ class LimelightRuntime:
         x_kind: str | None = None
         if x_ref is not None:
             x_column = refs.parse_column_ref(x_ref)[1]
-            raw_x_values: list[Any] = cells(x_column)
-            x_numbers = column_coordinates(data.values[x_column])
+            x_data = data.values[x_column]
         else:
             x_kind = data.kind
             assert data.x is not None
-            if data.x.dtype.kind in "fiuM":
-                x_numbers = column_coordinates(data.x) if data.x.dtype.kind == "M" else [
-                    value if math.isfinite(value) else None for value in data.x.astype(float).tolist()
-                ]
-                raw_x_values = list(x_numbers)
-            else:
-                raw_x_values = python_values(data.x)
-                x_numbers = column_coordinates(data.x)
+            x_data = data.x
             if x_kind == "number" and isinstance(spec_table.index, ss.IrregularArray):
                 x_kind = None  # the column's own values, placed as any column is
-        if x_categories is not None:
-            x_values = [_category_or_none(value) for value in raw_x_values]
+        if x_categories is None:
+            x_values = column_coordinates(x_data)
+        elif x_ref is not None:
+            x_values = [_category_or_none(value) for value in cells(x_column)]
         else:
-            x_values = x_numbers
+            numbers = x_data.dtype.kind in "fiuM"
+            x_values = [_category_or_none(value)
+                        for value in (column_coordinates(x_data) if numbers else python_values(x_data))]
 
         size_values: list[float | None] | None = None
         size_label: str | None = None

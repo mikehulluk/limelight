@@ -152,6 +152,17 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
         validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(_manifest(folder)))
 
 
+def test_text_on_a_continuous_axis_is_refused_when_opened(tmp_path: Path) -> None:
+    # Text that does not read as a number would be a point left out, unseen.
+    project = LimelightProject(title="Text", authors=["Test"])
+    data = csv_dataset(id="d", arrays={"t": [0.0, 1.0, 2.0], "y": ["1", "oops", "3"]})
+    project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", y=["y"]))
+    with open_limelight(project.write(tmp_path / "text.llf")) as package:
+        manifest = package.manifest_json()
+        with pytest.raises(LimelightError, match="places y from column 'y', which is text"):
+            validate_manifest_semantics(manifest, package.datasets(manifest))
+
+
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]}))

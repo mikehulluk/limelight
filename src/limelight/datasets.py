@@ -855,12 +855,16 @@ def _calendar_x(days: np.ndarray, zone: str | None) -> np.ndarray:
 _EPOCH_ORDINAL = _datetime.date(1970, 1, 1).toordinal()
 
 
+# The column types a continuous or time axis places, and a size reads: the
+# package is refused when opened if it places any other (semantic.py).
+COORDINATE_DTYPES = frozenset({"integer", "natural", "double", "boolean", "date", "datetime"})
+
+
 def column_coordinates(values: np.ndarray) -> list[float | None]:
     """A column's values as x or y coordinates: numbers as floats, dates as
     proleptic Gregorian day ordinals (`date.toordinal()`, which a CalendarDay
     axis draws), date-times as ordinals with the time as a fraction of the
-    day, text that reads as a number or an ISO date as one; anything else,
-    and no value, None."""
+    day; no value as None. Only the COORDINATE_DTYPES are placed."""
     if values.dtype.kind in "iub":
         return [float(value) for value in values.tolist()]
     if values.dtype.kind == "f":
@@ -870,27 +874,7 @@ def column_coordinates(values: np.ndarray) -> list[float | None]:
         missing = days == np.iinfo(np.int64).min
         ordinals = days / 86_400e9 + _EPOCH_ORDINAL
         return [None if gone else float(value) for value, gone in zip(ordinals.tolist(), missing.tolist())]
-    return [_text_coordinate(value) for value in values.tolist()]
-
-
-def _text_coordinate(value: Any) -> float | None:
-    if value is None or value == "":
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        number = None
-    if number is not None:
-        return number if math.isfinite(number) else None
-    if not isinstance(value, str):
-        return None
-    try:
-        return float(_datetime.date.fromisoformat(value).toordinal())
-    except ValueError:
-        try:
-            return float(_datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).date().toordinal())
-        except ValueError:
-            return None
+    raise LimelightError(f"values of type {values.dtype} are not placed on an axis: only numbers, dates and times are")
 
 
 def python_values(values: np.ndarray) -> list[Any]:
