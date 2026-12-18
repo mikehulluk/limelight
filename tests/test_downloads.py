@@ -2,8 +2,8 @@
 the url, its SHA-256 and size; the app reads with `ss.downloads("never")`
 and downloads only through its windows, asking per host; `verify` leaves a
 file not downloaded UNCHECKED; host decisions live in seriessource's
-hosts.json, where limelight's old settings migrate once. The protocol
-(sign-in, redirects, retries, tokens) is seriessource's, tested there."""
+hosts.json. The protocol (sign-in, redirects, retries, tokens) is
+seriessource's, tested there."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import seriessource as ss
 from conftest import Reply
 from seriessource import signin
 
-from limelight import Figure, cli, hdf_dataset, settings
+from limelight import Figure, cli, hdf_dataset
 from limelight.app import LimelightRuntime
 from limelight.datasets import files_of
 from limelight.reader import open_limelight
@@ -197,26 +197,6 @@ def test_signatures_on_a_remote_file_verify_without_downloading_it(tmp_path: Pat
         manifest = package.manifest_json()
         [check] = verify_manifest_signatures(package, manifest, package.datasets(manifest))
     assert check.ok and check.document_path == "dataset 'rec'"
-
-
-# --- host decisions ------------------------------------------------------------------
-
-
-def test_old_host_settings_migrate_once_and_blocked_wins() -> None:
-    settings.save_app_settings({
-        "downloadHosts": {"allowed": ["a.example.org", "Both.example.org."], "blocked": ["both.example.org"]},
-        "trustedDownloadHosts": ["Example.org.", "not a host"],
-        "other": 1,
-    })
-    ss.downloads.decide("a.example.org", "block")  # decided in hosts.json already: kept
-    settings.migrate_host_decisions()
-    assert ss.downloads.decisions() == {
-        "a.example.org": "block", "both.example.org": "block", "example.org": "allow",
-    }
-    saved = settings.load_app_settings()
-    assert saved == {"other": 1}
-    settings.migrate_host_decisions()  # nothing left to move
-    assert len(ss.downloads.decisions()) == 3
 
 
 # --- the windows ---------------------------------------------------------------------

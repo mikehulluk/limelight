@@ -360,12 +360,6 @@ def _ensure_application() -> tuple[QApplication, bool]:
 
     _owned_application = app
     _configure_figure_typography()
-    from .settings import migrate_host_decisions
-
-    try:
-        migrate_host_decisions()
-    except OSError as error:
-        logger.warning("Could not move the remembered download hosts to seriessource: %s", error)
     return app, True
 
 
