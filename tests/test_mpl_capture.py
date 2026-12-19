@@ -158,8 +158,8 @@ def test_view_builder_clips_regions_to_its_window(tmp_path: Path) -> None:
     assert project.add_figure_view(view).id == "zoom"
     refs = [action.ref for action in view.actions]
     assert refs == ["fig-plot", "fig-plot", "fig-plot", "fig-plot2"]
-    assert "xLower = 0.1" in str(view.actions[1].action) and "xUpper = 0.2" in str(view.actions[1].action)
-    assert "xLower = 0.5" in str(view.actions[2].action) and "xUpper = 0.6" in str(view.actions[2].action)
+    assert view.actions[1].action.decoration.x_range == pfig.NumberRange(lower=0.1, upper=0.2)
+    assert view.actions[2].action.decoration.x_range == pfig.NumberRange(lower=0.5, upper=0.6)
     assert fig.view_action(1, view.actions[3].action).ref == "fig-plot2"
 
 
@@ -205,10 +205,9 @@ def test_limits_take_every_matplotlib_form() -> None:
     ax.set_xlim((2.0, 3.0))
     ax.set_ylim(bottom=-1.0, top=4.0)
     ax.set_xlim(left=0.0)
-    rendered = [str(action) for action in ax.to_panel(data="d").actions]
-    assert "xLower = 2.0" in rendered[0] and "xUpper = 3.0" in rendered[0]
-    assert "yLower = -1.0" in rendered[1] and "yUpper = 4.0" in rendered[1]
-    assert "xLower = 0.0" in rendered[2] and "xUpper = 3.0" in rendered[2]
+    limits = [(action.axis, action.limits) for action in ax.to_panel(data="d").actions]
+    assert limits == [("x", pfig.NumberRange(lower=2.0, upper=3.0)), ("y", pfig.NumberRange(lower=-1.0, upper=4.0)),
+                      ("x", pfig.NumberRange(lower=0.0, upper=3.0))]
 
 
 def test_subplots_returns_matplotlibs_shape() -> None:

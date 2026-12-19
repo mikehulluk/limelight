@@ -280,7 +280,10 @@ def https_server(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
 
 def view_of(project, ref: str, *, id: str):
     """A view of the project's figure `ref`, for `project.add_figure_view`."""
-    return next(spec for spec in project.figures if spec.id == ref).view(id=id)
+    from limelight.writer import FigureViewBuilder
+
+    assert any(figure.id == ref for figure in project.figures)
+    return FigureViewBuilder(ref, id=id)
 
 
 def package_figures(folder) -> dict[str, Any]:

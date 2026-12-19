@@ -105,7 +105,7 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
     (packaged_spec,) = via_package.figures
     assert [panel.artists for panel in packaged_spec.panels] == [panel.artists for panel in direct_spec.panels]
     assert [dataset.data_sha256 for dataset in via_package.datasets] == [d.data_sha256 for d in direct.datasets]
-    assert packaged_spec.panels[0].x_axis.share_group == "sine-share-1"
+    assert packaged_spec.panels[0].x.share_group == "sine-share-1"
     manifest = _manifest(via_package.write(tmp_path / "report.llf"))
     assert manifest["figures"] == ["figures/sine.json"]
     with open_limelight(via_package.write(tmp_path / "report.limelight")) as archive:
@@ -422,14 +422,16 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
 
 
 def test_a_panel_draws_its_artists_in_the_order_the_script_drew_them(tmp_path: Path) -> None:
-    from limelight.writer import LimelightProject, LineArtist, ScatterArtist
+    import pfig
+
+    from limelight.writer import LimelightProject
 
     fig, ax = mpl_subplots()
     ax.scatter([0.0, 1.0], [1.0, 2.0])
     ax.plot([0.0, 1.0], [2.0, 1.0])
     ax.scatter([0.0, 1.0], [0.0, 3.0])
     fig.configure(id="mixed", title="Mixed")
-    kinds = [ScatterArtist, LineArtist, ScatterArtist]
+    kinds = [pfig.Scatter, pfig.Line, pfig.Scatter]
 
     direct = LimelightProject(title="t", authors=["tests"])
     assert [type(artist) for artist in direct.add_figure(fig).panels[0].artists] == kinds

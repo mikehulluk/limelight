@@ -473,7 +473,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Aim", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
-    figure = project.add_figure(BuiltFigure(
+    built = BuiltFigure(
         id="fig",
         title="Fig",
         panels=[
@@ -481,11 +481,13 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
             Panel(artists=["b"], data="src", x="t"),
             Panel(artists=["c"], data="src", x="t", id="named"),
         ],
-    ))
-    assert figure.panel_ids() == ["fig-plot", "fig-plot2", "named"]
+    )
+    assert built.spec.panel_ids() == ["fig-plot", "fig-plot2", "named"]
+    figure = project.add_figure(built)
+    assert [panel.id for panel in figure.panels] == ["fig-plot", "fig-plot2", "named"]
     assert panel_axes_id("fig") == "fig-plot" and panel_axes_id("fig", 3) == "fig-plot3"
 
-    view = figure.view(id="view").ylim(0.0, 10.0, panel=2)
+    view = built.view(id="view").ylim(0.0, 10.0, panel=2)
     view.actions.append(FigureViewAction(ref="named", action=axes_action_set_y_limits(-1.0, 1.0)))
     project.add_figure_view(view)
     folder = tmp_path / "pkg.llf"
@@ -550,12 +552,9 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     from limelight.writer import FigureViewBuilder
 
     package_dir = _two_panel_package(tmp_path)
-    project_view = LimelightProject(title="v", authors=["Test"]).add_figure_view(
-        FigureViewBuilder("bode", id="zoom").xlim(2.0, 50.0, panel=panel))
-    view_actions = [
-        pfig.SetLimits(panel=action.ref, axis="x", range=pfig.NumberRange(lower=2.0, upper=50.0))
-        for action in project_view.actions
-    ]
+    view_actions = FigureViewBuilder("bode", id="zoom").xlim(2.0, 50.0, panel=panel).build().actions
+    assert view_actions == (pfig.SetLimits(panel=f"bode-plot{'' if panel == 1 else panel}", axis="x",
+                                           range=pfig.NumberRange(lower=2.0, upper=50.0)),)
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
         assert {panel.id for panel in package.figures()["bode"].figure.panels} >= {a.panel for a in view_actions}

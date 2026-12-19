@@ -66,12 +66,11 @@ def _y_ticks(axes) -> list[tuple[float, str]]:
     return [(tick, label.get_text()) for tick, label in zip(axes.get_yticks(), axes.get_yticklabels())]
 
 
-def test_the_writer_emits_the_categories_and_an_empty_list_without_them() -> None:
-    text = AxisDataType.discrete(categories=EVENTS).render()
+def test_the_writer_builds_the_categories_and_none_without_them() -> None:
+    axis = AxisDataType.discrete(categories=EVENTS).build()
 
-    assert text.startswith("Limelight.AxisDataType.discrete")
-    assert text.index('"pay"') < text.index('"interest"')
-    assert "categories = [] : List Text" in AxisDataType.discrete().render()
+    assert isinstance(axis, pfig.DiscreteAxis) and axis.categories == tuple(EVENTS)
+    assert AxisDataType.discrete().build().categories is None
 
 
 @pytest.mark.parametrize("categories", [[], ["pay", "pay"]])

@@ -12,13 +12,13 @@ figure's seriessource recordings and a preview. pfig reads, writes and
 checks it; this module is limelight's side of it:
 
 - writing: the figure, captured or built, is added to a project of its own
-  as a report would add it, its `FigureSpec` read back as the manifest's
-  JSON and turned into pfig's model (`pfig_adapter.to_pfig`), and written
-  by `pfig.write` with a preview drawn here;
+  as a report would add it, which holds it as pfig's model; its document
+  (`LimelightProject.figure_document`) is written by `pfig.write`, with a
+  preview drawn here;
 - reading: `pfig.open` (which checks the package and its held data), then
   `pfig.check` against the project's datasets for those the figure refers
-  to, then the model turned back into the writer's `FigureSpec`
-  (`figure_from_pfig`) for the project to render.
+  to; the project holds the package's figure, views and parameters as
+  they are.
 
 A zip (`.pfig`) holds copies of every file its datasets read. A folder
 (`.pfigf`) names its datasets' files where they are, so the files the
@@ -39,42 +39,15 @@ import re
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any, Iterator, Mapping, Sequence
+from typing import Any, Iterator, Sequence
 
 import pfig
 import seriessource as ss
 
-from . import pfig_adapter
 from . import writer as _writer
 from .datasets import Dataset, _in_scratch, save_dataset
 from .package_io import PackageError
-from .writer import (
-    AxisDataType,
-    CellStyleRule,
-    ColumnFormat,
-    ColumnWidth,
-    ControlParameter,
-    DropdownCtrlSpec,
-    FigureContext,
-    FigureSize,
-    FigureSpec,
-    FigureView,
-    FigureViewAction,
-    FigureViewBuilder,
-    FormSpec,
-    ImageArtist,
-    ImageWidth,
-    LineArtist,
-    MapSpec,
-    Panel,
-    PlotArrow,
-    ScatterArtist,
-    SliderCtrlSpec,
-    StemArtist,
-    TableViewSpec,
-    TextControlParameterMatch,
-    TimeSeriesArtist,
-)
+from .writer import FigureContext, FigureViewBuilder
 
 # The share groups mpl_capture names for itself, numbered from a counter for
 # the whole process; a name the script gave is none of these.
@@ -92,25 +65,14 @@ def _figure_errors() -> Iterator[None]:
         yield
     except FigurePackageError:
         raise
-    except (pfig.Error, pfig_adapter.AdapterError, PackageError) as error:
+    except (pfig.Error, PackageError) as error:
         raise FigurePackageError(str(error)) from None
 
 
 # --- writing ----------------------------------------------------------------
 
 
-def _as_view(view: FigureViewBuilder, figure_id: str) -> FigureView:
-    if not isinstance(view, FigureViewBuilder):
-        raise TypeError(f"a figure package's views are fig.view(id=...), not {type(view).__name__}")
-    view = FigureView(id=view.id, ref=view.figure_id, actions=list(view.actions))
-    if view.id is None:
-        raise ValueError("a view written into a figure package needs an id, to be named in the story: view(id=...)")
-    if view.ref != figure_id:
-        raise ValueError(f"view {view.id!r} is of figure {view.ref!r}, not of {figure_id!r}")
-    return view
-
-
-def _stable_share_groups(figure_spec: FigureSpec) -> FigureSpec:
+def _stable_share_groups(figure: pfig.Figure) -> pfig.Figure:
     """The figure with mpl_capture's automatic share-group names made `<figure id>-share-<n>`.
 
     Those names come from a counter for the whole process, so the same figure
@@ -120,15 +82,13 @@ def _stable_share_groups(figure_spec: FigureSpec) -> FigureSpec:
     renamed: dict[str, str] = {}
 
     def stable(axis: Any) -> Any:
-        if axis is None or axis.share_group is None or not _AUTOMATIC_SHARE_GROUP.fullmatch(axis.share_group):
+        if axis.share_group is None or not _AUTOMATIC_SHARE_GROUP.fullmatch(axis.share_group):
             return axis
-        name = renamed.setdefault(axis.share_group, f"{figure_spec.id}-share-{len(renamed) + 1}")
+        name = renamed.setdefault(axis.share_group, f"{figure.id}-share-{len(renamed) + 1}")
         return dataclasses.replace(axis, share_group=name)
 
-    panels = [
-        dataclasses.replace(panel, x_axis=stable(panel.x_axis), y_axis=stable(panel.y_axis)) for panel in figure_spec.panels
-    ]
-    return dataclasses.replace(figure_spec, panels=panels)
+    panels = [dataclasses.replace(panel, x=stable(panel.x), y=stable(panel.y)) for panel in figure.panels]
+    return dataclasses.replace(figure, panels=panels)
 
 
 def write_figure_package(
@@ -136,7 +96,7 @@ def write_figure_package(
     path: str | os.PathLike[str],
     *,
     context: FigureContext | None = None,
-    views: Sequence[FigureView | FigureViewBuilder] = (),
+    views: Sequence[FigureViewBuilder] = (),
     overwrite: bool = False,
 ) -> Path:
     """Write `figure`, captured (`CapturingFigure`) or built (`Figure`), as
@@ -159,7 +119,7 @@ def write_figure_package(
     # written: what it registers is what the package holds.
     if isinstance(figure, _writer.Figure):
         project = _writer.LimelightProject(title=figure.title, authors=["figure package"])
-        figure_spec = project.add_figure(figure)
+        model = project.add_figure(figure)
         shared = {dataset.id: dataset for dataset in project.datasets if dataset.path is not None}
     else:
         project = _writer.LimelightProject(title="figure package", authors=["figure package"])
@@ -167,24 +127,23 @@ def write_figure_package(
         shared = dict(figure.dataset.shared)
         for dataset in shared.values():
             project.add_dataset(dataset)
-        figure_spec = _stable_share_groups(project.add_figure(figure))
+        model = project.add_figure(figure)
+        project._figures[project._figures.index(model)] = _stable_share_groups(model)
 
-    package_views = _checked_views(views, figure_spec.id)
+    for view in _checked_views(views, model.id):
+        project._add_view(model.id, view)
     datasets = {dataset.id: dataset for dataset in project.datasets}
-    with _figure_errors():
-        package = pfig_adapter.to_pfig(
-            pfig_adapter.evaluate(figure_spec.render()),
-            [pfig_adapter.evaluate(view.render()) for view in package_views],
-            {item.id: pfig_adapter.evaluate(item.render()) for item in project.control_parameters},
-            {dataset_id: dataset.spec for dataset_id, dataset in datasets.items()},
-            held=[dataset_id for dataset_id in datasets if dataset_id not in shared],
-        )
+    try:
+        package = project.figure_document(model.id, held=[dataset_id for dataset_id in datasets
+                                                         if dataset_id not in shared])
+    except ValueError as error:
+        raise FigurePackageError(str(error)) from None
     recordings = {item.id: datasets[item.id].spec for item in package.datasets}
     if kind == "folder":
         recordings = _durable(recordings, package, target)
-    png = _render_preview(project, figure_spec.id, context)
+    png = _render_preview(project, model.id, context)
     with _figure_errors():
-        return pfig.write(target, package, recordings, preview_png=png, map_files=_writer.map_files([figure_spec]),
+        return pfig.write(target, package, recordings, preview_png=png, map_files=project._map_files(),
                           overwrite=overwrite)
 
 
@@ -299,17 +258,22 @@ def _table_preview_figure(runtime: Any, table_spec: pfig.Table, width: int) -> A
     return figure
 
 
-def _checked_views(views: Sequence[FigureViewBuilder], figure_id: str) -> list[FigureView]:
-    """The views a package holds: those given, or with none given, one plain
-    view with the figure's id, which a story places as `@figure(figure-id)`."""
-    if not views:
-        return [FigureView(id=figure_id, ref=figure_id)]
-    package_views = [_as_view(view, figure_id) for view in views]
-    seen_view_ids = set()
-    for view in package_views:
-        if view.id in seen_view_ids:
+def _checked_views(views: Sequence[FigureViewBuilder], figure_id: str) -> list[pfig.View]:
+    """The views a package holds, pfig's model: those given, each of the
+    figure and with an id of its own. With none given, the package holds one
+    plain view with the figure's id, which a story places as `@figure(figure-id)`."""
+    package_views = []
+    for view in views:
+        if not isinstance(view, FigureViewBuilder):
+            raise TypeError(f"a figure package's views are fig.view(id=...), not {type(view).__name__}")
+        if view.id is None:
+            raise ValueError("a view written into a figure package needs an id, to be named in the story: "
+                             "view(id=...)")
+        if view.figure_id != figure_id:
+            raise ValueError(f"view {view.id!r} is of figure {view.figure_id!r}, not of {figure_id!r}")
+        if any(other.id == view.id for other in package_views):
             raise ValueError(f"two views are both called {view.id!r}")
-        seen_view_ids.add(view.id)
+        package_views.append(view.build())
     return package_views
 
 
@@ -325,15 +289,15 @@ def read_figure_package(path: str | os.PathLike[str]) -> pfig.OpenedPackage:
         return pfig.open(path)
 
 
-def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec:
+def add_figure_package(project: Any, path: str | os.PathLike[str]) -> pfig.Figure:
     """See `LimelightProject.add_figure_package`. Whatever about the package
     keeps it out of the project is a FigurePackageError."""
     opened = read_figure_package(path)
     package = opened.package
     figure_id = package.figure.id
-    if any(spec.id == figure_id for spec in project.figures):
+    if any(figure.id == figure_id for figure in project.figures):
         raise FigurePackageError(f"{path}: this project already has a figure {figure_id!r}")
-    view_ids = {view.id for view in project.figure_views if view.id is not None}
+    view_ids = {view.id for view in project.figure_views}
     for view in package.views:
         if view.id in view_ids:
             raise FigurePackageError(f"{path}: this project already has a figure view {view.id!r}")
@@ -354,236 +318,34 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
         pfig.check(package, recordings)
     except pfig.Error as error:
         raise FigurePackageError(f"{path}: {error}") from None
-    with _figure_errors():
-        figure_spec, views, parameters = figure_from_pfig(package, recordings, opened.map_files)
     for parameter in package.parameters:
         existing = next((item for item in project.control_parameters if item.id == parameter.id), None)
-        if existing is not None and pfig_adapter.parameter(pfig_adapter.evaluate(existing.render())) != parameter:
+        if existing is not None and existing != parameter:
             raise FigurePackageError(
                 f"{path}: the figure uses control parameter {parameter.id!r} ({parameter.label!r}), but this "
                 f"project has a different one under that id ({existing.label!r}); declare it once, in a module "
                 "the figure script and the report both import"
             )
 
-    for parameter in parameters:
-        project.add_control_parameter(parameter)
+    for parameter in package.parameters:
+        project._add_parameter(parameter)
     for dataset in package.datasets:
         if isinstance(dataset, pfig.HeldDataset):
             project.add_dataset(Dataset(opened.held[dataset.id]))
-    project._add_figure_spec(figure_spec)
-    for view in views:
-        project._add_view(view)
+    # The package's figure, views and parameters, as they are: the project
+    # holds pfig's model, and writes it back as this document.
+    project._add_figure_model(package.figure, opened.map_files)
+    for view in package.views:
+        project._add_view(figure_id, view)
     # A zip's held recordings read their files from its scratch folder, which
     # lives as long as the package is open: as long as the project.
     project._opened_figure_packages.append(opened)
-    return figure_spec
-
-
-# --- pfig's model as the writer's figure --------------------------------------
-#
-# The project renders its figures as Dhall, from the writer's classes: a
-# package's figure is turned into them here, the one way back from the
-# format (writing goes through pfig_adapter.to_pfig, the one way there).
-
-
-def _refuse(text: str) -> None:
-    raise FigurePackageError(text)
-
-
-def _bounds(range_: pfig.NumberRange | pfig.TimeRange) -> tuple[Any, Any]:
-    if isinstance(range_, pfig.NumberRange):
-        return range_.lower, range_.upper
-    return range_.start, range_.end
-
-
-def _axis(axis: Any) -> AxisDataType:
-    common = {"label": axis.label, "share_group": axis.share_group, "inverted": axis.inverted}
-    if isinstance(axis, pfig.DiscreteAxis):
-        return AxisDataType.discrete(**common, categories=axis.categories)
-    if isinstance(axis, pfig.TimeAxis):
-        return AxisDataType.time_series(**common, calendar=pfig_adapter.CALENDAR_NAMES.get(axis.calendar or "instant"))
-    return AxisDataType.continuous(**common, unit=axis.unit, scale="Log" if axis.scale == "log" else "Linear")
-
-
-def _match(condition: pfig.VisibleWhen | None) -> TextControlParameterMatch | None:
-    if condition is None:
-        return None
-    return TextControlParameterMatch(control_parameter=condition.parameter, value=str(condition.equals))
-
-
-def _decoration(decoration: Any) -> _writer.AxesAction:
-    if isinstance(decoration, (pfig.XSpan, pfig.YSpan)):
-        lower, upper = _bounds(decoration.range)
-        make = (_writer.axes_action_add_axis_window_decorator if isinstance(decoration, pfig.XSpan)
-                else _writer.axes_action_add_y_axis_window_decorator)
-        return make(lower=lower, upper=upper, label=decoration.label, color=decoration.color, alpha=decoration.alpha,
-                    linewidth=decoration.line_width)
-    if isinstance(decoration, pfig.Rect):
-        (x_lower, x_upper), (y_lower, y_upper) = _bounds(decoration.x_range), _bounds(decoration.y_range)
-        return _writer.axes_action_add_rect_decorator(x_lower=x_lower, x_upper=x_upper, y_lower=y_lower,
-                                                      y_upper=y_upper, label=decoration.label,
-                                                      color=decoration.color, alpha=decoration.alpha)
-    return _writer.axes_action_add_annotation(PlotArrow(start=tuple(decoration.start), end=tuple(decoration.end)),
-                                              label=decoration.label, color=decoration.color,
-                                              label_offset=decoration.label_offset, label_at=decoration.label_at)
-
-
-def _limits(name: str, range_: Any) -> _writer.AxesAction:
-    lower, upper = _bounds(range_)
-    make = _writer.axes_action_set_x_limits if name == "x" else _writer.axes_action_set_y_limits
-    return make(lower, upper)
-
-
-def _panel(panel: pfig.Panel, recordings: Mapping[str, ss.RecordingSpec]) -> Panel:
-    def x_of(artist: Any) -> str:
-        # A scatter's and a stem's x is said in a project: the table's x column when the format leaves it out.
-        if artist.x is not None:
-            return artist.x
-        table = recordings[artist.data].table_of(artist.y)
-        if table.x is None:
-            _refuse(f"panel {panel.id!r}: a {artist.KIND} of table {table.name!r}, which has no x column, needs "
-                    "its x said")
-        return table.x
-
-    # A panel of one dataset says it once, as a project's own panels do.
-    # (A timeSeries and an image always say theirs.)
-    used = {artist.data for artist in panel.artists}
-    data = used.pop() if len(used) == 1 else None
-    plotted = (lambda artist: None) if data is not None else (lambda artist: artist.data)
-    artists: list[Any] = []
-    for artist in panel.artists:
-        common = {"label": artist.label, "visible_when": _match(artist.visible_when)}
-        if isinstance(artist, pfig.Image):
-            artists.append(ImageArtist(
-                data=artist.data, image=artist.image, **common, colormap=artist.colormap, vmin=artist.vmin,
-                vmax=artist.vmax, scale=artist.scale, colorbar=artist.colorbar, color_label=artist.color_label,
-                interpolation=artist.interpolation, aspect=artist.aspect, alpha=artist.alpha,
-                missing_color=artist.missing_color))
-        elif isinstance(artist, pfig.Line):
-            fill = artist.fill
-            artists.append(LineArtist(
-                array=artist.y, data=plotted(artist), x=artist.x, **common, alpha=artist.alpha, color=artist.color,
-                linestyle=artist.line_style, linewidth=artist.line_width, draw_style=artist.draw_style,
-                marker=artist.marker, missing_marker=artist.missing_marker,
-                fill_color=None if fill is None else fill.color, fill_alpha=None if fill is None else fill.alpha,
-                fill_baseline=None if fill is None else fill.baseline))
-        elif isinstance(artist, pfig.Scatter):
-            artists.append(ScatterArtist(
-                array=artist.y, data=plotted(artist), x=x_of(artist), **common, color_by=artist.color_by,
-                size_by=artist.size_by, color=artist.color, marker=artist.marker, alpha=artist.alpha,
-                size=artist.size, colorbar=artist.colorbar, color_label=artist.color_label,
-                edge_color=artist.edge_color, edge_width=artist.edge_width))
-        elif isinstance(artist, pfig.Stem):
-            artists.append(StemArtist(array=artist.y, data=plotted(artist), x=x_of(artist), **common,
-                                    baseline=artist.baseline, color=artist.color))
-        else:
-            artists.append(TimeSeriesArtist(
-                data=artist.data, array=artist.y, **common, target_buckets=artist.target_buckets,
-                color=artist.color, fill_color=artist.fill_color, fill_alpha=artist.fill_alpha,
-                missing_marker=artist.missing_marker))
-    actions = [_limits(name, axis.limits) for name, axis in (("x", panel.x), ("y", panel.y))
-               if getattr(axis, "limits", None) is not None]
-    actions += [_decoration(decoration) for decoration in panel.decorations]
-    frame = panel.frame
-    return Panel(
-        id=panel.id, data=data, artists=artists, actions=actions, x_axis=_axis(panel.x), y_axis=_axis(panel.y), title=panel.title, caption=panel.caption,
-        height=panel.height, legend=panel.legend,
-        frame=None if frame is None else (frame.left, frame.bottom, frame.width, frame.height))
-
-
-def _table(table: pfig.Table, figure_id: str, recordings: Mapping[str, ss.RecordingSpec]) -> TableViewSpec:
-    if table.table is not None and len(recordings[table.data].tables) > 1:
-        _refuse(f"the table of figure {figure_id!r} shows table {table.table!r} of dataset {table.data!r}, "
-                "which has several: a project's table shows a dataset of one table")
-
-    def width(value: Any) -> ColumnWidth | None:
-        if value is None:
-            return None
-        if isinstance(value, pfig.Auto):
-            return ColumnWidth.auto()
-        if isinstance(value, pfig.Millimetres):
-            return ColumnWidth.mm(value.value)
-        return ColumnWidth.share(value.value)
-
-    return TableViewSpec(
-        data=table.data,
-        columns=None if table.columns is None else list(table.columns), title=table.title, caption=table.caption,
-        row_limit=table.row_limit,
-        column_formats=[ColumnFormat(column=item.column, alignment=None if item.alignment is None
-                                     else item.alignment.capitalize(), format=item.format, width=width(item.width))
-                        for item in table.column_formats],
-        header_style=[style.capitalize() for style in table.header_style],
-        cell_styles=[CellStyleRule(styles=[style.capitalize() for style in rule.styles], row=rule.row,
-                                   column=rule.column) for rule in table.cell_styles])
-
-
-def _map(map_: pfig.Map, map_files: Mapping[str, bytes]) -> MapSpec:
-    actions = []
-    if map_.limits is not None:
-        limits = map_.limits
-        actions.append(_writer.map_action_set_limits(
-            longitude_lower=limits.longitude_lower, longitude_upper=limits.longitude_upper,
-            latitude_lower=limits.latitude_lower, latitude_upper=limits.latitude_upper))
-    for layer in map_.layers:
-        actions.append(_writer.geojson_layer_action(layer.file, map_files[layer.file], label=layer.label,
-                                                    fill=layer.fill, stroke=layer.stroke, alpha=layer.alpha))
-    for points in map_.points:
-        actions.append(_writer.map_action_add_dataset_scatter(
-            data=points.data, longitude=points.longitude,
-            latitude=points.latitude, label=points.label, color_by=points.color_by, size_by=points.size_by))
-    return MapSpec(actions=actions, title=map_.title, caption=map_.caption)
-
-
-def _parameter(parameter: Any) -> ControlParameter:
-    if isinstance(parameter, pfig.DiscreteParameter):
-        return ControlParameter.discrete(id=parameter.id, label=parameter.label, default=parameter.default,
-                                         options=[(option.value, option.label) for option in parameter.options])
-    make = ControlParameter.integer if isinstance(parameter, pfig.IntegerParameter) else ControlParameter.float
-    return make(id=parameter.id, label=parameter.label, default=parameter.default, min=parameter.min,
-                max=parameter.max)
-
-
-def figure_from_pfig(
-    package: pfig.FigurePackage, recordings: Mapping[str, ss.RecordingSpec], map_files: Mapping[str, bytes]
-) -> tuple[FigureSpec, list[FigureView], list[ControlParameter]]:
-    """The writer's figure, views and control parameters of a package (its
-    `recordings` say a scatter's or stem's x when the format leaves it to the
-    table's x column; `map_files` are the GeoJSON files its map draws)."""
-    figure = package.figure
-    size = None
-    if figure.size is not None:
-        width = figure.size.width
-        if width is not None:
-            width = (ImageWidth.millimetres(width.value) if isinstance(width, pfig.Millimetres)
-                     else ImageWidth.percent(width.value))
-        size = FigureSize(width=width, aspect=figure.size.aspect)
-    forms = [
-        FormSpec(controls=[(DropdownCtrlSpec if isinstance(control, pfig.Dropdown) else SliderCtrlSpec)(
-                     control_parameter=control.parameter, label=control.label) for control in form.controls],
-                 title=form.title, caption=form.caption)
-        for form in figure.forms
-    ]
-    figure_spec = FigureSpec(
-        id=figure.id, title=figure.title, caption=figure.caption, size=size,
-        panels=[_panel(panel, recordings) for panel in figure.panels],
-        map_specs=[] if figure.map is None else [_map(figure.map, map_files)],
-        table_views=[] if figure.table is None else [_table(figure.table, figure.id, recordings)],
-        forms=forms)
-    views = []
-    for view in package.views:
-        actions = []
-        for action in view.actions:
-            axes_action = (_limits(action.axis, action.range) if isinstance(action, pfig.SetLimits)
-                           else _decoration(action.decoration))
-            actions.append(FigureViewAction(ref=action.panel, action=axes_action))
-        views.append(FigureView(id=view.id, ref=figure.id, actions=actions))
-    return figure_spec, views, [_parameter(parameter) for parameter in package.parameters]
+    return package.figure
 
 
 __all__ = [
     "FigurePackageError",
     "add_figure_package",
-    "figure_from_pfig",
     "read_figure_package",
     "write_figure_package",
 ]

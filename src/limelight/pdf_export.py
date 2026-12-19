@@ -47,7 +47,6 @@ from .story_typst import (
     typst_text,
 )
 from .images import ImageConversionError, check_svg_is_safe
-from .semantic import optional_field
 from .typography import MATHS_FONTS
 
 logger = logging.getLogger(__name__)
@@ -420,7 +419,7 @@ def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
     lines.append(
         f'#text(size: 31pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(runtime.project_title)}]'
     )
-    subtitle = optional_field(project, "subtitle")
+    subtitle = project.get("subtitle")
     if subtitle is not None:
         lines.append(f'#v(8mm)\n#text(size: 18pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{typst_text(subtitle)}]')
     if project["authors"]:

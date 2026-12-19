@@ -46,52 +46,6 @@ def validate_manifest_semantics(manifest: dict[str, Any], datasets: dict[str, An
     validator.validate()
 
 
-def control_parameter_data_type_kind(control_parameter: dict[str, Any]) -> str:
-    data_type = control_parameter["dataType"]
-    if "options" in data_type:
-        return "discrete"
-    if "integerDefault" in data_type:
-        return "integer"
-    if "floatDefault" in data_type:
-        return "float"
-    raise LimelightError(f"ControlParameter {control_parameter['id']!r} has unknown dataType payload {data_type!r}")
-
-
-def control_parameter_default_min_max(data_type: dict[str, Any], kind: str) -> tuple[Any, Any, Any]:
-    return data_type[f"{kind}Default"], data_type[f"{kind}Min"], data_type[f"{kind}Max"]
-
-
-def check_control_parameter(control_parameter: dict[str, Any]) -> None:
-    """A control parameter's declaration, as the manifest reads it, is sound;
-    LimelightError if not. The one check, for the writer and the reader."""
-
-    name = control_parameter["id"]
-    data_type = control_parameter["dataType"]
-    kind = control_parameter_data_type_kind(control_parameter)
-    if kind == "discrete":
-        values = [option["value"] for option in data_type["options"]]
-        if not values:
-            raise LimelightError(f"Discrete control parameter {name!r} must declare at least one option")
-        repeated = sorted({value for value in values if values.count(value) > 1})
-        if repeated:
-            raise LimelightError(f"Discrete control parameter {name!r} repeats option value {repeated[0]!r}")
-        default = data_type.get("default")
-        if default is not None and default not in values:
-            raise LimelightError(f"Discrete control parameter {name!r} default {default!r} is not an option")
-        return
-    default, minimum, maximum = control_parameter_default_min_max(data_type, kind)
-    if None in (default, minimum, maximum):
-        raise LimelightError(f"ControlParameter {name!r} needs a default, a min and a max: a slider steps between them")
-    if minimum > maximum:
-        raise LimelightError(f"ControlParameter {name!r} min {minimum!r} is greater than max {maximum!r}")
-    if not minimum <= default <= maximum:
-        raise LimelightError(f"ControlParameter {name!r} default {default!r} is outside min..max ({minimum!r}..{maximum!r})")
-
-
-def optional_field(record: dict[str, Any], field: str) -> Any | None:
-    return record[field] if field in record else None
-
-
 class _SemanticValidator:
     def __init__(self, manifest: dict[str, Any], datasets: dict[str, Any],
                  figures: dict[str, pfig.FigurePackage]) -> None:

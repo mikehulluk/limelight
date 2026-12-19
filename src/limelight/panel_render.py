@@ -20,7 +20,8 @@ from typing import Any, Sequence
 import numpy as np
 from matplotlib.patches import Rectangle
 
-from . import refs
+# A UTC axis is drawn in matplotlib date numbers: days since 1970-01-01 UTC.
+NS_PER_DAY = 86_400 * 1_000_000_000
 
 # A line artist's drawStyle, as matplotlib's drawstyle names it.
 MPL_DRAW_STYLES = {"straight": "default", "stepsPre": "steps-pre", "stepsPost": "steps-post", "stepsMid": "steps-mid"}
@@ -292,7 +293,7 @@ def image_edges(axis: Any) -> np.ndarray:
     are, moments as matplotlib date numbers (days since 1970 UTC)."""
     edges = axis.edges()
     if edges.dtype.kind == "M":
-        return edges.astype("datetime64[ns]").view(np.int64) / refs.NS_PER_DAY
+        return edges.astype("datetime64[ns]").view(np.int64) / NS_PER_DAY
     return np.asarray(edges, dtype=np.float64)
 
 

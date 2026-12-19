@@ -8,6 +8,7 @@ from pathlib import Path
 
 import matplotlib
 import numpy as np
+import pfig
 import pytest
 
 matplotlib.use("Agg")
@@ -15,7 +16,6 @@ matplotlib.use("Agg")
 from limelight.figure_package import FigurePackageError
 from limelight import Figure
 from limelight.figure_package import read_figure_package
-from limelight.pfig_adapter import evaluate, to_pfig, used_datasets
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
@@ -162,9 +162,9 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
             )
         ],
     )
-    spec = project.add_figure(figure)
-    model = to_pfig(evaluate(spec.render()), [], {}, {dataset.id: dataset.spec for dataset in project.datasets})
-    assert used_datasets(model.figure) == ["places"]
+    project.add_figure(figure)
+    document = project.figure_document("places-map")
+    assert [dataset.id for dataset in document.datasets] == ["places"]
 
 
 def test_a_figure_added_to_a_report_brings_its_datasets(tmp_path: Path) -> None:
@@ -181,4 +181,4 @@ def test_a_line_figure_takes_its_x_axis_from_the_datasets_index(tmp_path: Path) 
     package = read_dataset(_waves(tmp_path))
     report = LimelightProject(title="report", authors=["tests"])
     spec = report.add_figure(Figure.line(id="line", title="Line", data=package, x="time", artists=["y"]))
-    assert spec.panels[0].x_axis.kind == "continuous" and spec.panels[0].data == "waves"
+    assert isinstance(spec.panels[0].x, pfig.ContinuousAxis) and spec.panels[0].artists[0].data == "waves"

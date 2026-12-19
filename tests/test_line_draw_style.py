@@ -54,36 +54,28 @@ def _drawn_line(folder: Path):
     return line
 
 
-def test_the_writer_emits_both_fields() -> None:
+def test_the_writer_builds_both_fields() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", linewidth=4.0, draw_style="stepsPre")]))
-    [figure] = project.figures
-    text = figure.render()
+    [line] = project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", linewidth=4.0, draw_style="stepsPre")])).panels[0].artists
 
-    assert "linewidth = Some 4.0" in text
-    assert "drawStyle = Some Limelight.DrawStyle.stepsPre" in text
+    assert (line.line_width, line.draw_style) == (4, "stepsPre")
 
 
 def test_left_unset_both_fields_are_none() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
-    [figure] = project.figures
-    text = figure.render()
+    [line] = project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"])).panels[0].artists
 
-    assert "linewidth = None Double" in text
-    assert "drawStyle = None Limelight.DrawStyle" in text
+    assert (line.line_width, line.draw_style) == (None, None)
 
 
 def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", draw_style="steps-pre")]))
-    [figure] = project.figures
 
     with pytest.raises(ValueError, match="Unsupported DrawStyle"):
-        figure.render()
+        project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", draw_style="steps-pre")]))
 
 
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:

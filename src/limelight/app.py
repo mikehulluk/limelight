@@ -27,9 +27,6 @@ from .datasets import (
 )
 from .logging_config import configure_logging
 from .reader import LimelightError, LimelightPackage, open_limelight
-from .semantic import (
-    optional_field,
-)
 from .story_markdown import (
     CAPTION_LABEL_CLASS,
     figure_caption_markup,
@@ -569,12 +566,12 @@ class LimelightRuntime:
         self.page_geometry = self.declared_page_geometry
         self.story_spacing = StorySpacing.from_manifest(story["spacing"])
         self.typography = typography_from_story(story)
-        front_matter = optional_field(manifest["project"], "frontMatter")
+        front_matter = manifest["project"].get("frontMatter")
         self.show_cover_page = front_matter is not None and front_matter["coverPage"]
         self.show_table_of_contents = front_matter is not None and front_matter["tableOfContents"]
         self.show_table_of_figures = front_matter is not None and front_matter["tableOfFigures"]
-        self.cover_label = None if front_matter is None else optional_field(front_matter, "coverLabel")
-        self.cover_date = None if front_matter is None else optional_field(front_matter, "coverDate")
+        self.cover_label = None if front_matter is None else front_matter.get("coverLabel")
+        self.cover_date = None if front_matter is None else front_matter.get("coverDate")
         # The reader's own syntax styles, which win over the document's name by name.
         self.syntax_overrides: tuple[SyntaxStyle, ...] = _syntax_overrides()
         self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest, package)
@@ -988,7 +985,7 @@ class LimelightRuntime:
         if asset is None:
             return None
 
-        width = optional_field(asset, "displayWidth")
+        width = asset.get("displayWidth")
         if width is None:
             return None
         suffix = "mm" if width["unit"] == "millimetres" else "%"

@@ -1,10 +1,5 @@
-"""The rect decorator: a shaded box bounded on both axes.
-
-It has both an xLimit and a yLimit - a VSpan has only the one, an HSpan only
-the other - and that is what tells them apart once dhall-to-json has flattened
-the union, so the tests reach the decorator both
-through the writer and as the flattened dictionary the reader hands on.
-"""
+"""The rect decorator: a shaded box bounded on both axes, pfig's `Rect`,
+through the writer and as the reader hands it on."""
 
 from __future__ import annotations
 
@@ -19,16 +14,16 @@ from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
-from limelight.writer import FigureViewAction, LimelightProject, axes_action_add_rect_decorator
+from limelight.writer import FigureViewAction, FigureViewBuilder, LimelightProject, axes_action_add_rect_decorator
 
 
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     project = LimelightProject(title="Rect", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
-    spec = project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
+    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)
-    view = spec.view(id="view")
+    view = FigureViewBuilder("fig", id="view")
     view.actions.append(FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds)))
     project.add_figure_view(view)
     folder = tmp_path / "pkg.llf"
@@ -43,22 +38,19 @@ def _rect(folder: Path) -> pfig.Rect:
     return action.decoration
 
 
-def test_the_writer_emits_the_rect_constructor_with_both_limits() -> None:
+def test_the_writer_makes_a_rect_with_both_ranges() -> None:
     action = axes_action_add_rect_decorator(x_lower=1.0, x_upper=2.0, y_lower=3.0, y_upper=4.0, label="box", color="red", alpha=0.5)
-    text = action.render() if hasattr(action, "render") else str(action)
 
-    assert "Limelight.AxesDecorator.AxesDecoratorRect" in text
-    assert "Limelight.AxisLimit.AxisLimitXFloat" in text
-    assert "Limelight.AxisLimit.AxisLimitYFloat" in text
-    assert "xLower = 1.0" in text and "yUpper = 4.0" in text
+    assert action.decoration == pfig.Rect(x_range=pfig.NumberRange(lower=1.0, upper=2.0),
+                                          y_range=pfig.NumberRange(lower=3.0, upper=4.0), label="box", color="red",
+                                          alpha=0.5)
 
 
-def test_date_bounds_become_a_utc_time_limit() -> None:
-    text = str(axes_action_add_rect_decorator(x_lower="2024-01-01", x_upper="2024-02-01", y_lower=0.0, y_upper=1.0))
+def test_date_bounds_become_a_time_range() -> None:
+    action = axes_action_add_rect_decorator(x_lower="2024-01-01", x_upper="2024-02-01", y_lower=0.0, y_upper=1.0)
 
-    assert "AxisLimitXUtcTime" in text
     # A day is its start in UTC, as the format writes a time.
-    assert 'xStart = "2024-01-01T00:00:00Z"' in text
+    assert action.decoration.x_range == pfig.TimeRange(start="2024-01-01T00:00:00Z", end="2024-02-01T00:00:00Z")
 
 
 def test_mixed_date_and_number_bounds_on_one_axis_are_refused() -> None:
@@ -118,7 +110,9 @@ def test_a_views_limits_and_bands_take_dates_or_numbers() -> None:
 
     dated = FigureViewBuilder("fig", id="v").xlim("2024-01-01", "2024-12-31").vspan("2024-04-01", "2024-06-30")
     numbered = FigureViewBuilder("fig", id="v").xlim(1.0, 2.0).vspan(1.2, 1.4)
-    dated_text = " ".join(str(action.action) for action in dated.actions)
-    numbered_text = " ".join(str(action.action) for action in numbered.actions)
-    assert dated_text.count("AxisLimitXUtcTime") == 2 and "Float" not in dated_text
-    assert numbered_text.count("AxisLimitXFloat") == 2 and "UtcTime" not in numbered_text
+    dated_ranges = [action.range if isinstance(action, pfig.SetLimits) else action.decoration.range
+                    for action in dated.build().actions]
+    numbered_ranges = [action.range if isinstance(action, pfig.SetLimits) else action.decoration.range
+                       for action in numbered.build().actions]
+    assert all(isinstance(range_, pfig.TimeRange) for range_ in dated_ranges) and len(dated_ranges) == 2
+    assert all(isinstance(range_, pfig.NumberRange) for range_ in numbered_ranges) and len(numbered_ranges) == 2

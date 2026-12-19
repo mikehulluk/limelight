@@ -92,7 +92,7 @@ import lightspeed.mpl
 import pfig
 import seriessource as ss
 
-from . import panel_render, refs
+from . import panel_render
 from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
 from .writer import (
     AxisDataType,
@@ -383,7 +383,7 @@ def _date_ns(values: Any) -> np.ndarray | None:
     if array.dtype.kind == "M":
         return array.astype("datetime64[ns]").astype(np.int64)
     numbers = _date_numbers(array)
-    return None if numbers is None else np.round(numbers * refs.NS_PER_DAY).astype(np.int64)
+    return None if numbers is None else np.round(numbers * panel_render.NS_PER_DAY).astype(np.int64)
 
 
 def _date_number(value: Any) -> float | None:
@@ -2445,7 +2445,7 @@ class CapturingFigure:
         `.pfigf` (a folder, which names the files the script read where they
         are). It captures what `add_figure` would,
         so `configure(id=..., title=...)` first. `views` are this figure's
-        views - `fig.view(id=...)` builders or `FigureView`s - which travel
+        views - `fig.view(id=...)` builders - which travel
         with it; with none, it holds one plain view with the figure's id, so
         a story places it as `@figure(figure-id)`. `context` (`FigureContext.default()` when unset) says the
         page, typography and dpi the package's preview.png is drawn for, and

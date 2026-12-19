@@ -160,9 +160,6 @@ from .settings import load_settings
 from . import updates
 from .metadata import metadata_entries
 from .reader import PACKAGE_SUFFIXES, LimelightError, LimelightPackage, open_limelight
-from .semantic import (
-    optional_field,
-)
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
@@ -2228,16 +2225,16 @@ class LimelightWindow(QMainWindow):
         lines = [
             f"Title: {project['title']}",
         ]
-        subtitle = optional_field(project, "subtitle")
+        subtitle = project.get("subtitle")
         if subtitle:
             lines.append(f"Subtitle: {subtitle}")
-        description = optional_field(project, "description")
+        description = project.get("description")
         if description:
             lines.append(f"Description: {description}")
         lines.append(f"Authors: {', '.join(authors) if authors else '(none)'}")
-        lines.append(f"Created: {optional_field(project, 'created') or '(unknown)'}")
-        lines.append(f"Updated: {optional_field(project, 'updated') or '(unknown)'}")
-        document_version = optional_field(project, "documentVersion")
+        lines.append(f"Created: {project.get('created') or '(unknown)'}")
+        lines.append(f"Updated: {project.get('updated') or '(unknown)'}")
+        document_version = project.get("documentVersion")
         lines.append(f"Document version: {f'v{document_version}' if document_version else '(unversioned)'}")
         lines.append(f"Limelight schema version: v{self.runtime.manifest['limelightVersion']}")
         lines.append(f"Manifest SHA: {self.runtime.manifest_sha8}")
@@ -4111,7 +4108,7 @@ class StoryCoverPagePanel(StoryFrontMatterPanel):
                 runtime.cover_label.upper(), 10.0, f"color: {COVER_ACCENT_COLOUR}; font-weight: 700; letter-spacing: 1px;"
             )
         self._add_text(runtime.project_title, 31.0, f"color: {COVER_TITLE_COLOUR}; font-weight: 700;")
-        subtitle = optional_field(project, "subtitle")
+        subtitle = project.get("subtitle")
         if subtitle is not None:
             self._add_text(subtitle, 18.0, f"color: {COVER_TEXT_COLOUR};")
         if project["authors"]:

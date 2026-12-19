@@ -86,7 +86,7 @@ def test_imshow_is_an_image_placed_by_its_extent():
         "magma", 0.0, 20.0, "nearest", 0.5, "auto")
     assert (artist.colorbar, artist.color_label) == (True, "Counts")
     # An extent with bottom < top keeps y the right way up; row 0 (origin "upper") is at the top.
-    assert panel.y_axis.inverted is None
+    assert panel.y.inverted is None
     opened, reader = _image_reader_of(project, artist)
     with opened:
         np.testing.assert_array_equal(reader.read(), values)
@@ -100,7 +100,7 @@ def test_imshow_by_default_is_upside_down_over_row_numbers():
     spec, project = _captured(fig)
     [panel] = spec.panels
     [artist] = panel.artists
-    assert panel.y_axis.inverted is True
+    assert panel.y.inverted is True
     assert (artist.colormap, artist.aspect, artist.colorbar) == ("viridis", "equal", False)
     opened, reader = _image_reader_of(project, artist)
     with opened:
@@ -123,7 +123,7 @@ def test_pcolormesh_stores_its_edges_on_a_time_x_axis():
     spec, project = _captured(fig)
     [panel] = spec.panels
     [artist] = panel.artists
-    assert panel.x_axis.kind == "timeSeries"
+    assert isinstance(panel.x, pfig.TimeAxis)
     assert (artist.colormap, artist.colorbar) == ("inferno", False)
     opened, reader = _image_reader_of(project, artist)
     with opened:

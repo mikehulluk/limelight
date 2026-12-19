@@ -11,40 +11,6 @@ let Version = Text
 -- User-facing text fields are display text in version 1.
 let DisplayText = Text
 
--- Control parameters are named project values. Form controls can edit them.
-let ControlParameterId = Id
-
-let TextOption = { value : Text, label : DisplayText }
-
-let DiscreteControlParameter =
-      { options : List TextOption
-      , default : Optional Text
-      }
-
--- A slider steps from min to max; the default is between them.
-let IntegerControlParameter =
-      { integerDefault : Integer
-      , integerMin : Integer
-      , integerMax : Integer
-      }
-
-let FloatControlParameter =
-      { floatDefault : Double
-      , floatMin : Double
-      , floatMax : Double
-      }
-
-let ControlParameterDataType = < discrete : DiscreteControlParameter | integer : IntegerControlParameter | float : FloatControlParameter >
-
-let ControlParameter =
-      { id : ControlParameterId
-      , label : DisplayText
-      , dataType : ControlParameterDataType
-      }
-
--- Data references point at dataset IDs: each dataset's recording `id`.
-let DataReference = Id
-
 -- A detached cryptographic signature over one bundled document (the Story
 -- document, or an image), proving who signed it and that its bytes have not
 -- changed since. Multiple signers can each attach their own
@@ -69,14 +35,6 @@ let DocumentSignature =
 in  { Id = Id
     , Version = Version
     , DisplayText = DisplayText
-    , ControlParameterId = ControlParameterId
-    , TextOption = TextOption
-    , DiscreteControlParameter = DiscreteControlParameter
-    , IntegerControlParameter = IntegerControlParameter
-    , FloatControlParameter = FloatControlParameter
-    , ControlParameterDataType = ControlParameterDataType
-    , ControlParameter = ControlParameter
-    , DataReference = DataReference
     , SignatureAlgorithm = SignatureAlgorithm
     , DocumentSignature = DocumentSignature
     }

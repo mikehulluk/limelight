@@ -7,8 +7,6 @@ let Core       = ./limelight-v1-00-core.dhall
 
 let Document   = ./limelight-v1-01-document.dhall
 
-let Figure     = ./limelight-v1-05-figure.dhall
-
 let Assets     = ./limelight-v1-06-assets.dhall
 
 -- The top-level project.dhall value.
@@ -54,6 +52,5 @@ let Manifest =
 -- was added, renamed, or moved between files.
 in    Core
    // Document
-   // Figure
    // Assets
    // { Manifest = Manifest }
