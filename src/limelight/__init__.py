@@ -60,6 +60,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "ImageArtist": (".writer", "ImageArtist"),
     "COLORMAPS": ("pfig", "COLORMAPS"),
     "PlotArrow": (".writer", "PlotArrow"),
+    "FigureViewBuilder": (".writer", "FigureViewBuilder"),
     "TableViewSpec": (".writer", "TableViewSpec"),
     "ColumnFormat": (".writer", "ColumnFormat"),
     "ColumnWidth": (".writer", "ColumnWidth"),
