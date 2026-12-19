@@ -21,11 +21,12 @@ versions may break things.
   needs the `gui` extra.
 - **The space below a figure, set on its own**:
   `StorySpacing(figure_gap_after_mm=...)`; unset, it is `figure_gap_mm`.
-- **`figure_view_builder(...).scatter(...)`** adds markers to one view of a
-  figure, such as an entry for its legend.
 
 ### Changed
 
+- **A view sets limits and adds decorations, nothing else,** in a project as
+  in a figure package: one that adds an artist is refused when its package
+  is checked.
 - **A line or span drawn without a width is 1.5 points,** pfig's default
   (a line was 2, a span's marker line 1.7).
 - **`add_figure_package` refuses with one error,** `FigurePackageError`,

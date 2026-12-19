@@ -223,7 +223,7 @@ class _SemanticValidator:
         for figure in self.manifest["figures"]:
             try:
                 package = pfig_adapter.to_pfig(figure, views.get(figure["id"], []), self.control_parameters,
-                                               self.datasets, held=self.datasets, strict=False)
+                                               self.datasets, held=self.datasets)
                 pfig.check(package, self.datasets)
             except (pfig.Error, pfig_adapter.AdapterError) as error:
                 raise LimelightError(f"FigureSpec {figure['id']!r}: {error}") from None

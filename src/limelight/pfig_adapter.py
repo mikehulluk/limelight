@@ -9,11 +9,8 @@ writer's `FigureSpec` is rendered and read back, then converted), and so
 does checking a project's figures against their data (`semantic.py` runs
 `pfig.check` on what it returns): the format's rules are pfig's, said once.
 
-Two modes. `strict` (writing a package) refuses what the format cannot
-hold: a GeoJSON map layer, a table of figures' caption, a view that adds an
-artist, a time parameter. Not strict (checking a project), those are left
-out of the model: a project may hold them, and `semantic.py` checks them
-itself. A view's added artists are then checked as artists of their panel.
+A project holds what a figure package holds, and nothing more: what the
+format cannot hold (a view that adds an artist) is refused for both.
 
 Nothing is guessed: a value the format refuses is refused by pfig, naming
 its place (`figure.panels[0].artists[2].color`).
@@ -181,11 +178,9 @@ def _is_artist(action: Mapping[str, Any]) -> bool:
 
 
 class _Figure:
-    def __init__(self, figure: Mapping[str, Any], *, strict: bool) -> None:
-        self.figure, self.strict = figure, strict
+    def __init__(self, figure: Mapping[str, Any]) -> None:
+        self.figure = figure
         self.panel_ids = {spec["id"]: index for index, spec in enumerate(figure["axesSpecs"])}
-        # Artists a view adds, by panel: checked as the panel's own (not strict only).
-        self.view_artists: dict[str, list[Any]] = {}
 
     def refuse(self, text: str) -> None:
         raise AdapterError(f"figure {self.figure['id']!r}: {text}")
@@ -204,7 +199,6 @@ class _Figure:
                 limits[name] = _ordered(_range(limit, name))
                 continue
             decorations.append(decoration(action))
-        artists.extend(self.view_artists.get(spec["id"], ()))
         frame = spec.get("frame")
         return pfig.Panel(
             id=spec["id"],
@@ -225,11 +219,8 @@ class _Figure:
                 self.refuse(f"view {spec['id']!r} names panel {panel!r}, which the figure has not")
             action = binding["action"]
             if _is_artist(action):
-                if self.strict:
-                    self.refuse(f"view {spec['id']!r} adds an artist to panel {panel!r}, which a figure package "
-                                "cannot carry: a view only sets limits and adds decorations")
-                self.view_artists.setdefault(panel, []).append(artist(action))
-                continue
+                self.refuse(f"view {spec['id']!r} adds an artist to panel {panel!r}: a view only sets limits "
+                            "and adds decorations")
             limit = _limit_of(action)
             if limit is not None:
                 name = _limit_axis(limit)
@@ -332,7 +323,6 @@ def to_pfig(
     datasets: Mapping[str, Any],
     *,
     held: Iterable[str] = (),
-    strict: bool = True,
 ) -> pfig.FigurePackage:
     """The figure package of one manifest figure (`figure`, as JSON), with
     its `views` (at least one, else one named after the figure) and the
@@ -341,7 +331,7 @@ def to_pfig(
     `dataSha256`): those it draws are listed, `held` ones as held and the
     rest as referenced. AdapterError for what the format cannot hold;
     pfig.Error, from pfig, for a value it refuses."""
-    converter = _Figure(figure, strict=strict)
+    converter = _Figure(figure)
     package_views = [converter.view(view) for view in views] or [pfig.View(id=figure["id"])]
     size = figure.get("size")
     if size is not None:

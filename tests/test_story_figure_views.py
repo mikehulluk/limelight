@@ -135,17 +135,15 @@ def test_add_figure_view_takes_a_built_view_and_refuses_a_taken_id(tmp_path: Pat
         project.add_figure_view(figure_view_builder("f", id="other"), ref="f")
 
 
-def test_a_view_can_add_a_scatter_of_its_own(tmp_path: Path) -> None:
-    from limelight import figure_view_builder
-    from limelight.reader import open_limelight
+def test_a_view_that_adds_an_artist_is_refused(tmp_path: Path) -> None:
+    from limelight.reader import LimelightError, open_limelight
+    from limelight.writer import AxesAction, FigureView, FigureViewAction
 
     project = _project("@figure(marked)\n", tmp_path)
-    project.add_figure_view(
-        figure_view_builder("f", id="marked").xlim(0.0, 0.5).scatter(data="d", x="x", y="y", label="Marked", color="#aa0000")
-    )
-    package = project.write(tmp_path / "r.llf")
-
-    assert cli.main(["verify", str(package)]) == 0
-    views = {view["id"]: view for view in open_limelight(package).manifest_json()["figureViews"]}
-    assert "Marked-view-marker" in str(views["marked"])
-    assert "Marked-view-marker" not in str(views["f-view"])
+    figure = project.figures[0]
+    (panel,) = figure.panel_ids()
+    (add_line,) = figure._artist_actions(figure.panels[0])
+    project.add_figure_view(FigureView(id="marked", ref="f", actions=[FigureViewAction(ref=panel, action=AxesAction(add_line))]))
+    with open_limelight(project.write(tmp_path / "r.llf")) as package:
+        with pytest.raises(LimelightError, match="adds an artist"):
+            package.checked()

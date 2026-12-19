@@ -1911,52 +1911,6 @@ class FigureViewBuilder:
             panel,
         )
 
-    def scatter(
-        self,
-        *,
-        data: str,
-        x: str,
-        y: str,
-        label: str,
-        color: str,
-        x_data: str | None = None,
-        marker: str = "s",
-        alpha: float = 1.0,
-        size: float = 36.0,
-        edge_color: str | None = None,
-        edge_width: float = 0.0,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        """Adds a scatter artist from an explicitly named dataset and columns.
-
-        This is useful for view-specific legend entries: place its points
-        outside the view limits, and the labelled marker remains in the legend
-        without appearing over the plotted data.
-        """
-        x_table = x_data or data
-        payload = _record(
-            [
-                ("id", _quote(f"{label}-view-marker")),
-                ("x", _quote(_column_ref(x_table, x))),
-                ("y", _quote(_column_ref(data, y))),
-                ("label", _optional_display_text(label)),
-                ("colorBy", _optional_text(None)),
-                ("sizeBy", _optional_text(None)),
-                ("color", _optional_text(color)),
-                ("marker", _optional_text(marker)),
-                ("alpha", _optional_double(alpha)),
-                ("size", _optional_double(size)),
-                ("colorbar", _optional_bool(False)),
-                ("colorLabel", _optional_display_text(None)),
-                ("edgeColor", _optional_text(edge_color)),
-                ("edgeWidth", _optional_double(edge_width)),
-                ("visibleWhen", _optional_expr("Limelight.TextControlParameterMatch", None)),
-            ]
-        )
-        artist = _constructor("Limelight.PlotArtist.scatter", payload)
-        action = AxesAction(_constructor("Limelight.AxesAction.AxesActionAddData", f"({artist})"))
-        return self._add(action, panel)
-
     def vspan(
         self,
         lower: float | str,
