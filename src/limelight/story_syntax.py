@@ -244,14 +244,14 @@ def fence_info(info: str) -> tuple[str, str | None]:
 def parse_code_tokens(data: bytes, context: str) -> list[CodeToken]:
     """A code tokens file's tokens, checked; raises ValueError on anything malformed."""
 
-    import json
+    import seriessource as ss
 
     from .typography import SYNTAX_NAME
 
     try:
-        document = json.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise ValueError(f"{context} is not JSON: {error}") from None
+        document = ss.read_json(data, context)
+    except ss.JsonError as error:
+        raise ValueError(f"{context} is not JSON as a package holds it: {error}") from None
     if not isinstance(document, dict) or not isinstance(document.get("tokens"), list):
         raise ValueError(f'{context} must be an object with a "tokens" list')
     tokens = []

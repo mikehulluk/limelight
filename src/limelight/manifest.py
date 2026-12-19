@@ -18,8 +18,9 @@ required, and always written.
   needs nothing outside the manifest (`check`), and returns the `Manifest`;
   a `ManifestError` names the place of the first broken rule as a JSON path
   (`story.typography.body.weight`).
-- `dumps(manifest)` checks the same rules, then writes the bytes: keys
-  sorted, two-space indent, UTF-8 as it is, a final newline. The same
+- `dumps(manifest)` checks the same rules, then writes the bytes as
+  seriessource writes JSON (`ss.write_json`: keys sorted, two-space indent,
+  UTF-8 as it is, a whole number as `15`, a final newline). The same
   manifest is always the same bytes.
 """
 
@@ -27,7 +28,6 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import json
 import math
 import re
 import types
@@ -380,8 +380,7 @@ def dumps(manifest: Manifest) -> bytes:
     check(manifest)
     document = _json(manifest, Manifest)
     document[VERSION_FIELD] = FORMAT_VERSION
-    text = json.dumps(document, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False)
-    return (text + "\n").encode("utf-8")
+    return ss.write_json(document)
 
 
 def _json(value: Any, hint: Any) -> Any:
@@ -396,10 +395,8 @@ def _json(value: Any, hint: Any) -> Any:
     if isinstance(value, (tuple, list)):
         item_hint = typing.get_args(hint)[0] if typing.get_origin(hint) is tuple else Any
         return [_json(item, item_hint) for item in value]
-    if hint is float or isinstance(value, float):
-        number = float(value)
-        # A whole number as JSON writes one, `15`, not `15.0`.
-        return int(number) if number.is_integer() and abs(number) < 2**53 else number
+    if hint is float and isinstance(value, int) and not isinstance(value, bool):
+        return float(value)
     return value
 
 
