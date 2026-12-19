@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from limelight.app import (
+from limelight.geometry import (
     DEFAULT_BLOCK_GAP_MM,
-    DEFAULT_PAGE_HEIGHT_MM,
-    DEFAULT_PAGE_MARGIN_MM,
-    DEFAULT_PAGE_WIDTH_MM,
+)
+from limelight.app import (
     PageGeometry,
     StorySpacing,
     _page_geometry_from_story,
@@ -47,15 +46,6 @@ def test_a_measured_page_keeps_its_millimetres() -> None:
     assert geometry.content_width_mm == 170.0
 
 
-def test_a_page_with_one_margin_puts_it_on_every_side() -> None:
-    # Written before the margin was split into sides.
-    geometry = _page_geometry_from_story(
-        {"page": {"width": 210.0, "height": 297.0, "margin": 12.0}}
-    )
-
-    assert (geometry.margin_lr_mm, geometry.margin_tb_mm) == (12.0, 12.0)
-
-
 def test_a_viewport_width_and_continuous_height_have_no_measurement() -> None:
     geometry = _page_geometry_from_story(_story("viewport", "continuous"))
 
@@ -63,17 +53,6 @@ def test_a_viewport_width_and_continuous_height_have_no_measurement() -> None:
     assert geometry.height_mm is None
     assert geometry.content_width_mm is None
     assert geometry.content_width_px(96) is None
-
-
-def test_a_package_without_a_page_falls_back_to_what_it_was_built_as() -> None:
-    geometry = _page_geometry_from_story({})
-
-    assert geometry.width_mm == DEFAULT_PAGE_WIDTH_MM
-    assert geometry.height_mm == DEFAULT_PAGE_HEIGHT_MM
-    assert (geometry.margin_lr_mm, geometry.margin_tb_mm) == (
-        DEFAULT_PAGE_MARGIN_MM,
-        DEFAULT_PAGE_MARGIN_MM,
-    )
 
 
 def test_millimetres_become_pixels_at_the_screen_resolution() -> None:
@@ -185,12 +164,6 @@ def test_the_writer_records_the_story_spacing(tmp_path: Path) -> None:
 
     spacing = _story_spacing_from_story(story)
     assert spacing == StorySpacing(2.0, 6.0, 7.0, 1.5)
-
-
-def test_a_package_without_spacing_is_set_as_it_was() -> None:
-    spacing = _story_spacing_from_story({})
-
-    assert spacing.block_gap_mm == DEFAULT_BLOCK_GAP_MM
 
 
 def test_spacing_becomes_pixels_at_the_screen_resolution() -> None:

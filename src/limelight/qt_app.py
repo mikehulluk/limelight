@@ -110,10 +110,9 @@ from PySide6.QtWidgets import (
 
 from . import panel_render
 from . import refs
+from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM
 from .app import (
     CSS_PIXELS_PER_INCH,
-    DEFAULT_PAGE_HEIGHT_MM,
-    DEFAULT_PAGE_WIDTH_MM,
     MM_PER_INCH,
     STORY_FIGURE_CSS,
     STORY_IMAGE_CSS,
@@ -152,11 +151,10 @@ from .typography import (
     figure_font_file,
     register_fonts_with_matplotlib,
     register_fonts_with_qt,
-    resolve_fonts,
+    default_fonts,
 )
 from .semantic import (
     control_parameter_data_type_kind,
-    control_parameter_data_type_payload,
     control_parameter_default_min_max,
 )
 from .logging_config import configure_logging, log_file_path
@@ -386,13 +384,13 @@ def _configure_figure_typography() -> None:
         return
     _figure_typography_configured = True
     default_typography = Typography()
-    default_fonts = resolve_fonts({"story": {}}, None)
-    register_fonts_with_matplotlib(default_fonts, default_typography)
+    fonts = default_fonts()
+    register_fonts_with_matplotlib(fonts, default_typography)
     matplotlib.rcParams.update(
         {
             "font.size": default_typography.body.size_pt,
             "font.family": "sans-serif",
-            "font.sans-serif": [*default_typography.body.families(default_fonts), "DejaVu Sans"],
+            "font.sans-serif": [*default_typography.body.families(fonts), "DejaVu Sans"],
             "axes.titlesize": "medium",
             "axes.titleweight": "bold",
             "axes.labelsize": "small",
@@ -2202,29 +2200,21 @@ def _map_action_windows(actions: Sequence[dict[str, Any]]) -> tuple[tuple[float,
     longitude_window = None
     latitude_window = None
     for action in actions:
-        limits = action.get("MapActionSetLimits")
-        if limits is None and "longitudeLower" in action:
-            limits = action
-        if limits is None:
+        if "longitudeLower" not in action:
             continue
+        limits = action
         longitude_window = (float(limits["longitudeLower"]), float(limits["longitudeUpper"]))
         latitude_window = (float(limits["latitudeLower"]), float(limits["latitudeUpper"]))
     return longitude_window, latitude_window
 
 
 def _map_action_geojson_layer(action: dict[str, Any]) -> dict[str, Any] | None:
-    layer = action.get("MapActionAddGeoJsonLayer")
-    if layer is not None:
-        return layer
     if "path" in action:
         return action
     return None
 
 
 def _map_action_dataset_scatter(action: dict[str, Any]) -> dict[str, Any] | None:
-    scatter = action.get("MapActionAddDatasetScatter")
-    if scatter is not None:
-        return scatter
     if "longitude" in action and "latitude" in action:
         return action
     return None
@@ -2391,9 +2381,6 @@ def _map_scatter_points(runtime: LimelightRuntime, scatter: dict[str, Any]) -> M
 
 
 def _axes_action_plot_artist(action: Any) -> dict[str, Any] | None:
-    add_data = action.get("AxesActionAddData")
-    if add_data is not None:
-        return add_data
     if "y" in action or "image" in action:
         return action
     return None
@@ -2426,11 +2413,9 @@ def _axes_action_windows(
     x_window = None
     y_window = None
     for action in actions:
-        limit = action.get("AxesActionSetLimits")
-        if limit is None and is_axis_limit_payload(action):
-            limit = action
-        if limit is None:
+        if not is_axis_limit_payload(action):
             continue
+        limit = action
         limit_axis, window = _axis_limit_window(limit, x_axis_binding, y_axis_binding)
         if limit_axis == "x":
             x_window = window
@@ -2515,47 +2500,19 @@ def _apply_axes_action_decorators(
     text: FigureText,
 ) -> None:
     for action in axes_actions:
-        decorator = action.get("AxesActionAddDecorator")
-        if decorator is None and ("xLimit" in action or "yLimit" in action or "arrow" in action):
-            decorator = action
-        if decorator is None:
-            continue
-        annotation = decorator.get("AxesDecoratorAnnotation")
-        if annotation is None and "arrow" in decorator:
-            annotation = decorator
-        if annotation is not None:
-            _apply_arrow_annotation(axes, annotation, text)
-            continue
-
-        rect = decorator.get("AxesDecoratorRect")
-        if rect is None and "xLimit" in decorator and "yLimit" in decorator:
-            rect = decorator
-        if rect is not None:
-            _apply_rect_decorator(axes, axes_spec, rect, text)
-            continue
-
-        vspan = decorator.get("AxesDecoratorVSpan")
-        if vspan is None and "xLimit" in decorator and "yLimit" not in decorator:
-            vspan = decorator
-        if vspan is not None:
-            _apply_vspan_decorator(axes, axes_spec, vspan, text)
-            continue
-
-        hspan = decorator.get("AxesDecoratorHSpan")
-        if hspan is None and "yLimit" in decorator and "xLimit" not in decorator:
-            hspan = decorator
-        if hspan is not None:
-            _apply_hspan_decorator(axes, axes_spec, hspan, text)
-            continue
-
-        raise TypeError(f"Unknown AxesDecorator constructor: {decorator!r}")
+        if "arrow" in action:
+            _apply_arrow_annotation(axes, action, text)
+        elif "xLimit" in action and "yLimit" in action:
+            _apply_rect_decorator(axes, axes_spec, action, text)
+        elif "xLimit" in action:
+            _apply_vspan_decorator(axes, axes_spec, action, text)
+        elif "yLimit" in action:
+            _apply_hspan_decorator(axes, axes_spec, action, text)
 
 
 def _decorator_label(decorator: dict[str, Any]) -> str | None:
-    """A span's or rect's floating label. Packages written before 0.0.28
-    called it `label`; they still open with their labels."""
-    label = decorator.get("floatingLabel")
-    return decorator.get("label") if label is None else label
+    """A span's or rect's floating label."""
+    return decorator["floatingLabel"]
 
 
 def _apply_vspan_decorator(axes: Any, axes_spec: dict[str, Any], vspan: dict[str, Any], text: FigureText) -> None:
@@ -4056,7 +4013,7 @@ class LimelightWindow(QMainWindow):
 
         for parameter_id, parameter in self.runtime.control_parameters.items():
             kind = control_parameter_data_type_kind(parameter)
-            data_type_payload = control_parameter_data_type_payload(parameter)
+            data_type_payload = parameter["dataType"]
             current_value = self.runtime.control_parameter_value(parameter_id)
             label_text = parameter.get("label") or parameter_id
 
@@ -6329,7 +6286,7 @@ class InteractiveFigureViewPanel(QWidget):
         label = QLabel(control.get("label") or parameter.get("label") or parameter_id)
 
         if kind == "discrete":
-            discrete_parameter = control_parameter_data_type_payload(parameter)
+            discrete_parameter = parameter["dataType"]
             combo = QComboBox()
             for option in discrete_parameter["options"]:
                 combo.addItem(option["label"] or option["value"], option["value"])
@@ -6352,7 +6309,7 @@ class InteractiveFigureViewPanel(QWidget):
             return True
 
         if kind in ("integer", "float"):
-            data_type_payload = control_parameter_data_type_payload(parameter)
+            data_type_payload = parameter["dataType"]
             _, minimum, maximum = control_parameter_default_min_max(data_type_payload, kind)
             current_value = self.runtime.control_parameter_value(parameter_id)
 

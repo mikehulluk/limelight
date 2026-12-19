@@ -96,13 +96,6 @@ def test_no_categories_round_trip_as_first_appearance(tmp_path: Path) -> None:
     assert axis_categories(y_axis) is None
 
 
-def test_a_bare_discrete_from_an_older_package_still_reads() -> None:
-    axis_spec = {"id": "old", "dataType": "discrete"}
-
-    assert axis_data_type_kind(axis_spec) == "discrete"
-    assert axis_categories(axis_spec) is None
-
-
 def test_declared_categories_set_the_order_of_the_rows(tmp_path: Path) -> None:
     axes = _drawn_axes(_event_package(tmp_path, categories=EVENTS))
 

@@ -15,7 +15,7 @@ from limelight.story_typst import (
     typst_string,
     typst_text,
 )
-from limelight.typography import Typography, resolve_fonts
+from limelight.typography import Typography, default_fonts
 
 
 def render(markdown: str, **kwargs) -> str:
@@ -173,7 +173,7 @@ def test_the_preamble_sets_every_kind_of_text_from_the_typography() -> None:
         page=TypstPage(210.0, 297.0, 15.0, 20.0),
         spacing=TypstSpacing(3.0, 4.5, 5.0, 2.0),
         typography=Typography(),
-        fonts=resolve_fonts({"story": {}}, None),
+        fonts=default_fonts(),
     )
 
     assert '#set text(font: ("Ubuntu", "Noto Sans",), size: 10.5pt, weight: 400, style: "normal"' in preamble
@@ -190,7 +190,7 @@ def test_the_preamble_scales_maths_from_the_text_around_it() -> None:
         page=TypstPage(210.0, 297.0, 15.0, 20.0),
         spacing=TypstSpacing(3.0, 4.5, 5.0, 2.0),
         typography=replace(Typography(), maths_scale=0.85),
-        fonts=resolve_fonts({"story": {}}, None),
+        fonts=default_fonts(),
     )
     assert '#show math.equation: set text(font: "New Computer Modern Math", size: 0.85em)' in preamble
 
@@ -201,7 +201,7 @@ def test_the_preamble_sets_maths_in_the_documents_maths_font() -> None:
         page=TypstPage(210.0, 297.0, 15.0, 20.0),
         spacing=TypstSpacing(3.0, 4.5, 5.0, 2.0),
         typography=replace(Typography(), maths_font="fira"),
-        fonts=resolve_fonts({"story": {}}, None),
+        fonts=default_fonts(),
     )
     assert '#show math.equation: set text(font: "Fira Math", size: 1em)' in preamble
 

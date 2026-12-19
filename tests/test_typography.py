@@ -22,8 +22,8 @@ from limelight.typography import (
     TextStyle,
     Typography,
     builtin_fonts,
-    default_manifest_fonts,
     register_fonts_with_matplotlib,
+    default_fonts,
     resolve_fonts,
     resolve_syntax_style,
     syntax_names,
@@ -64,7 +64,6 @@ def test_the_defaults_name_only_builtin_fonts_and_end_every_stack_with_one() -> 
     typography = Typography()
     for name, style in typography.styles().items():
         assert style.fonts[-1] in builtin_fonts(), name
-    assert [font["id"] for font in default_manifest_fonts()] == typography.font_ids()
 
 
 # --- Writer to reader -----------------------------------------------------
@@ -101,31 +100,6 @@ def test_a_custom_typography_round_trips(tmp_path: Path) -> None:
     assert {font["id"] for font in manifest["fonts"]} == set(typography.font_ids())
 
 
-def test_a_package_written_before_typography_existed_reads_as_the_defaults() -> None:
-    story = {"documentPath": "story/index.md", "format": "markdown"}
-    assert typography_from_story(story) == Typography()
-    fonts = resolve_fonts({"story": story}, None)
-    assert set(fonts) == {"ubuntu", "noto-sans", "ubuntu-mono", "dejavu-sans-mono"}
-    assert all(font.source == "builtin" for font in fonts.values())
-
-
-def test_a_typography_block_written_before_the_pads_reads_them_as_matplotlib_has_them(tmp_path: Path) -> None:
-    package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    del block["axisLabelPadPt"], block["figureTitlePadPt"]
-    read = typography_from_story({"typography": block})
-    assert (read.axis_label_pad_pt, read.figure_title_pad_pt) == (4.0, 6.0)
-
-
-def test_a_typography_block_written_before_the_maths_scale_sets_maths_at_the_text_size(tmp_path: Path) -> None:
-    package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    del block["mathsScale"]
-    assert typography_from_story({"typography": block}).maths_scale == 1.0
-
-
 def test_a_maths_scale_must_be_positive(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
@@ -133,14 +107,6 @@ def test_a_maths_scale_must_be_positive(tmp_path: Path) -> None:
     block["mathsScale"] = 0.0
     with pytest.raises(LimelightError, match="mathsScale"):
         typography_from_story({"typography": block})
-
-
-def test_a_typography_block_written_before_the_maths_font_has_the_default_one(tmp_path: Path) -> None:
-    package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    del block["mathsFont"]
-    assert typography_from_story({"typography": block}).maths_font == "new-computer-modern"
 
 
 def test_a_maths_font_must_be_one_limelight_knows(tmp_path: Path) -> None:
@@ -159,7 +125,7 @@ def test_every_maths_font_limelight_ships_is_there_with_its_licence() -> None:
 
 
 def test_the_stylesheet_scales_maths_from_the_text_around_it() -> None:
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     assert ".math {\n  font-size: 100%;\n}" in story_typography_css(Typography(), fonts)
     assert ".math {\n  font-size: 85%;\n}" in story_typography_css(replace(Typography(), maths_scale=0.85), fonts)
 
@@ -177,14 +143,6 @@ def test_syntax_styles_round_trip(tmp_path: Path) -> None:
     package = _written(tmp_path, _project(typography=Typography(syntax=syntax)))
     with open_limelight(package) as opened:
         assert typography_from_story(opened.manifest_json()["story"]).syntax == syntax
-
-
-def test_a_typography_block_written_before_syntax_styles_has_none(tmp_path: Path) -> None:
-    package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    del block["syntax"]
-    assert typography_from_story({"typography": block}).syntax == ()
 
 
 @pytest.mark.parametrize("record, message", [
@@ -363,7 +321,7 @@ def test_ll_verify_reports_a_bad_bundled_font(tmp_path: Path, capsys) -> None:
 
 def test_the_stylesheet_names_every_face_and_sets_every_kind_of_text() -> None:
     typography = Typography()
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     css = story_typography_css(typography, fonts)
     assert css.count("@font-face") == 16  # four faces of four fonts
     assert 'font-family: "Ubuntu";' in css
@@ -383,7 +341,7 @@ def test_the_caption_label_is_its_own_style() -> None:
 def test_figure_text_sets_labels_and_titles_the_pads_apart() -> None:
     from matplotlib.figure import Figure
 
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     text = FigureText.from_typography(replace(Typography(), axis_label_pad_pt=11.0, figure_title_pad_pt=13.0), fonts)
     axes = Figure().add_subplot(111)
     text.set_title(axes, "T")
@@ -397,7 +355,7 @@ def test_figure_text_sets_labels_and_titles_the_pads_apart() -> None:
 
 def test_figure_text_carries_the_styles_to_matplotlib() -> None:
     typography = replace(Typography(), tick_label=TextStyle(fonts=("noto-sans",), size_pt=7.0, weight=BOLD))
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     text = FigureText.from_typography(typography, fonts)
     assert text.tick_label.get_size() == 7.0
     assert text.tick_label.get_weight() == BOLD
@@ -408,7 +366,7 @@ def test_figure_text_carries_the_styles_to_matplotlib() -> None:
 def test_matplotlib_finds_the_shipped_faces_at_their_weights() -> None:
     from matplotlib import font_manager
 
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     register_fonts_with_matplotlib(fonts, Typography())
     bold = font_manager.findfont(font_manager.FontProperties(family="Ubuntu", weight=700), fallback_to_default=False)
     assert Path(bold).name == "Ubuntu-Bold.ttf"
@@ -430,7 +388,7 @@ def test_the_runtime_reads_typography_and_resolves_fonts(tmp_path: Path) -> None
 def test_the_face_in_use_is_the_first_of_the_stack_this_machine_has() -> None:
     from limelight.typography import ResolvedFont, figure_face_in_use, figure_font_file
 
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     fonts["absent"] = ResolvedFont("absent", "No Such Family", "system", ())
     register_fonts_with_matplotlib(fonts, Typography())
 

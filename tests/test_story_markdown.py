@@ -222,11 +222,11 @@ class _story_runtime:
 
     def __init__(self) -> None:
         from limelight.app import StorySpacing
-        from limelight.typography import Typography, resolve_fonts
+        from limelight.typography import Typography, default_fonts
 
         self.story_spacing = StorySpacing(3.0, 4.5, 5.0, 2.0)
         self.typography = Typography()
-        self.fonts = resolve_fonts({"story": {}}, None)
+        self.fonts = default_fonts()
 
 
 def test_both_renderers_constrain_a_story_image_to_its_column() -> None:

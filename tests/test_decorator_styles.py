@@ -95,7 +95,7 @@ def test_a_vertical_line_takes_its_colour(tmp_path: Path) -> None:
     assert list(vline.get_xdata()) == [1.5, 1.5]
     assert vline.get_color() == "#00ff00"
     actions = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    [decorator] = [action.get("AxesActionAddDecorator", action) for action in actions if "xLimit" in action.get("AxesActionAddDecorator", action)]
+    [decorator] = [action for action in actions if "xLimit" in action]
     assert decorator["floatingLabel"] == "mark"
 
 

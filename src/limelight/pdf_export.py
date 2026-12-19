@@ -21,10 +21,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, Mapping, Sequence
 
+from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM
 from .app import (
     CSS_PIXELS_PER_INCH,
-    DEFAULT_PAGE_HEIGHT_MM,
-    DEFAULT_PAGE_WIDTH_MM,
     MM_PER_INCH,
     LimelightRuntime,
     figure_aspect,

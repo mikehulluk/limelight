@@ -346,7 +346,7 @@ def verify_code_tokens(package, manifest: dict) -> None:
 
     from .reader import LimelightError
 
-    for entry in manifest.get("codeTokens") or []:
+    for entry in manifest["codeTokens"]:
         context = f"CodeTokens {entry['id']!r} ({entry['path']})"
         try:
             data = package.read_bytes(entry["path"])

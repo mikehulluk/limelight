@@ -83,9 +83,6 @@ AXIS_SCALES = {"Linear", "Log"}
 
 def axis_data_type_kind(axis_spec: dict[str, Any]) -> str:
     data_type = axis_spec["dataType"]
-    # A bare "discrete" is how packages written before categories spell it.
-    if data_type == "discrete":
-        return "discrete"
     keys = set(data_type.keys())
     if keys == {"categories"}:
         return "discrete"
@@ -97,34 +94,22 @@ def axis_data_type_kind(axis_spec: dict[str, Any]) -> str:
 
 
 def axis_categories(axis_spec: dict[str, Any]) -> list[str] | None:
-    """The categories a discrete axis fixes, in order, or None to take them in
-    order of first appearance (an empty list, or a package from before
-    categories)."""
-    data_type = axis_spec["dataType"]
-    if isinstance(data_type, dict):
-        return data_type["categories"] or None
-    return None
+    """The categories a discrete axis fixes, in order, or None (an empty list)
+    to take them in order of first appearance."""
+    return axis_spec["dataType"]["categories"] or None
 
 
 def control_parameter_data_type_kind(control_parameter: dict[str, Any]) -> str:
     data_type = control_parameter["dataType"]
-    if "discrete" in data_type or "options" in data_type:
+    if "options" in data_type:
         return "discrete"
-    if "integer" in data_type or "integerDefault" in data_type:
+    if "integerDefault" in data_type:
         return "integer"
-    if "float" in data_type or "floatDefault" in data_type:
+    if "floatDefault" in data_type:
         return "float"
-    if "time" in data_type or "timeDefault" in data_type:
+    if "timeDefault" in data_type:
         return "time"
     raise TypeError(f"ControlParameter {control_parameter['id']!r} has unknown dataType payload {data_type!r}")
-
-
-def control_parameter_data_type_payload(control_parameter: dict[str, Any]) -> dict[str, Any]:
-    data_type = control_parameter["dataType"]
-    kind = control_parameter_data_type_kind(control_parameter)
-    if kind in data_type:
-        return data_type[kind]
-    return data_type
 
 
 def control_parameter_default_min_max(data_type: dict[str, Any], kind: str) -> tuple[Any, Any, Any]:
@@ -160,8 +145,8 @@ class _SemanticValidator:
         self._require_unique_ids("ControlParameter", self.manifest["controlParameters"])
         self._require_unique_ids("FigureSpec", self.manifest["figures"])
         self._require_unique_ids("FigureView", self.manifest["figureViews"])
-        self._require_unique_ids("ImageAsset", self.manifest.get("assets") or [])
-        self._require_unique_ids("CodeTokens", self.manifest.get("codeTokens") or [])
+        self._require_unique_ids("ImageAsset", self.manifest["assets"])
+        self._require_unique_ids("CodeTokens", self.manifest["codeTokens"])
         self._validate_control_parameters()
         self._require_unique_axes_ids()
         self._validate_figures()
@@ -171,7 +156,7 @@ class _SemanticValidator:
 
     def _validate_metadata(self) -> None:
         seen: set[str] = set()
-        for entry in self.manifest.get("metadata") or []:
+        for entry in self.manifest["metadata"]:
             name = entry["name"]
             if not name.strip():
                 raise LimelightError("Metadata entry has an empty name")
@@ -213,7 +198,7 @@ class _SemanticValidator:
     def _validate_control_parameters(self) -> None:
         for control_parameter in self.manifest["controlParameters"]:
             kind = control_parameter_data_type_kind(control_parameter)
-            data_type = control_parameter_data_type_payload(control_parameter)
+            data_type = control_parameter["dataType"]
             if kind == "discrete":
                 self._validate_discrete_control_parameter(control_parameter, data_type)
             else:
@@ -259,9 +244,8 @@ class _SemanticValidator:
                 raise LimelightError(f"FigureSpec {figure['id']!r}: {error}") from None
             for map_spec in figure["mapSpecs"]:
                 for action in map_spec["actions"]:
-                    layer = action.get("MapActionAddGeoJsonLayer", action)
-                    if "path" in layer:
-                        self._validate_map_geojson_layer(map_spec, layer)
+                    if "path" in action:
+                        self._validate_map_geojson_layer(map_spec, action)
 
     def _validate_map_geojson_layer(self, map_spec: dict[str, Any], layer: dict[str, Any]) -> None:
         self._require_safe_package_path(
@@ -291,7 +275,7 @@ class _SemanticValidator:
 
     def _validate_assets(self) -> None:
         paths: dict[str, str] = {}
-        for asset in self.manifest.get("assets") or []:
+        for asset in self.manifest["assets"]:
             asset_id = asset["id"]
             self._require_safe_package_path(asset["path"], f"ImageAsset {asset_id!r} path")
             image_paths = [(asset["path"], "image")]
@@ -314,7 +298,7 @@ class _SemanticValidator:
                     )
                 paths[asset_path] = asset_id
         # Code tokens came after images; a package without them has none.
-        for tokens in self.manifest.get("codeTokens") or []:
+        for tokens in self.manifest["codeTokens"]:
             self._require_safe_package_path(tokens["path"], f"CodeTokens {tokens['id']!r} path")
             claimed_path = paths.get(tokens["path"])
             if claimed_path is not None:

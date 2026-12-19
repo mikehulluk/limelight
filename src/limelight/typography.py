@@ -463,33 +463,27 @@ def text_style_from_manifest(record: dict[str, Any], context: str) -> TextStyle:
 
 
 def typography_from_story(story: dict[str, Any]) -> Typography:
-    """The story's typography block, or the defaults for a package written before there was one."""
+    """The story's typography block."""
 
-    block = story.get("typography")
-    if block is None:
-        return Typography()
+    block = story["typography"]
     line_height = float(block["lineHeight"])
     if line_height <= 0:
         raise LimelightError(f"Typography lineHeight {line_height!r} must be positive")
-    # The pads came after the block did; a document without them has matplotlib's.
-    axis_label_pad_pt = float(block.get("axisLabelPadPt", DEFAULT_AXIS_LABEL_PAD_PT))
-    figure_title_pad_pt = float(block.get("figureTitlePadPt", DEFAULT_FIGURE_TITLE_PAD_PT))
-    # As did the maths scale; a document without it sets maths at the size of its text.
-    maths_scale = float(block.get("mathsScale", DEFAULT_MATHS_SCALE))
+    axis_label_pad_pt = float(block["axisLabelPadPt"])
+    figure_title_pad_pt = float(block["figureTitlePadPt"])
+    maths_scale = float(block["mathsScale"])
     if maths_scale <= 0:
         raise LimelightError(f"Typography mathsScale {maths_scale!r} must be positive")
-    # And the maths font; a document without one has Typst's and MathJax's default.
-    maths_font = str(block.get("mathsFont", DEFAULT_MATHS_FONT))
+    maths_font = str(block["mathsFont"])
     if maths_font not in MATHS_FONTS:
         raise LimelightError(f"Typography mathsFont {maths_font!r} is not one of {', '.join(MATHS_FONTS)}")
     styles = {
         _field_name(name): text_style_from_manifest(block[name], f"Typography {name}")
         for name in STYLE_NAMES
     }
-    # Syntax styles came later still; a document without them labels nothing.
     syntax = tuple(
         syntax_style_from_record(str(record["name"]), record, "Typography syntax")
-        for record in block.get("syntax", [])
+        for record in block["syntax"]
     )
     names = [style.name for style in syntax]
     if len(set(names)) != len(names):
@@ -505,20 +499,6 @@ def typography_from_story(story: dict[str, Any]) -> Typography:
     )
 
 
-def default_manifest_fonts() -> list[dict[str, Any]]:
-    """The `fonts` list a package written before there was one is read as having."""
-
-    return [
-        {"id": font_id, "family": builtin_fonts()[font_id].family, "source": "builtin"}
-        for font_id in (*DEFAULT_TEXT_FONTS, *DEFAULT_CODE_FONTS)
-    ]
-
-
-def manifest_fonts(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    fonts = manifest.get("fonts")
-    return default_manifest_fonts() if fonts is None else list(fonts)
-
-
 def font_source_kind(font: dict[str, Any]) -> str:
     """`builtin`, `system` or `bundled`: the union alternative the source is."""
 
@@ -528,11 +508,20 @@ def font_source_kind(font: dict[str, Any]) -> str:
     return "bundled"
 
 
+def default_fonts() -> dict[str, ResolvedFont]:
+    """The builtin fonts the default typography names, resolved."""
+
+    return resolve_fonts({"fonts": [
+        {"id": font_id, "family": builtin_fonts()[font_id].family, "source": "builtin"}
+        for font_id in (*DEFAULT_TEXT_FONTS, *DEFAULT_CODE_FONTS)
+    ]}, None)
+
+
 def resolve_fonts(manifest: dict[str, Any], package: "LimelightPackage | None") -> dict[str, ResolvedFont]:
     """Every font the manifest names, with its files located; raises on one that cannot be."""
 
     resolved: dict[str, ResolvedFont] = {}
-    for font in manifest_fonts(manifest):
+    for font in manifest["fonts"]:
         font_id = font["id"]
         family = font["family"]
         kind = font_source_kind(font)
@@ -569,7 +558,7 @@ def resolve_fonts(manifest: dict[str, Any], package: "LimelightPackage | None") 
 def validate_fonts_and_typography(manifest: dict[str, Any]) -> None:
     """What can be checked from the manifest alone; `verify_fonts` checks the files."""
 
-    fonts = manifest_fonts(manifest)
+    fonts = manifest["fonts"]
     seen: set[str] = set()
     for font in fonts:
         font_id = font["id"]
@@ -608,7 +597,7 @@ def validate_fonts_and_typography(manifest: dict[str, Any]) -> None:
 def verify_fonts(package: "LimelightPackage", manifest: dict[str, Any]) -> None:
     """Check a package's bundled fonts against their files: present, fingerprinted, static, licensed."""
 
-    for font in manifest_fonts(manifest):
+    for font in manifest["fonts"]:
         if font_source_kind(font) != "bundled":
             continue
         font_id = font["id"]

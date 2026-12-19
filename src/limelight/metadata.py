@@ -73,10 +73,8 @@ def parse_metadata_value(type_name: str, text: str) -> Any:
 
 def metadata_entries(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     """The manifest's metadata as `{name, type, value}` dicts with typed values.
-
-    A manifest written before metadata existed has none.
     """
     return [
         {"name": entry["name"], "type": entry["type"], "value": parse_metadata_value(entry["type"], entry["value"])}
-        for entry in manifest.get("metadata") or []
+        for entry in manifest["metadata"]
     ]

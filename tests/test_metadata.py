@@ -117,11 +117,6 @@ def test_verify_checks_the_manifest_entries(tmp_path: Path) -> None:
     with pytest.raises(LimelightError, match="unknown type 'colour'"):
         validate_manifest_semantics(bad, datasets)
 
-    # A manifest from before metadata existed simply has none.
-    old = {key: value for key, value in manifest.items() if key != "metadata"}
-    validate_manifest_semantics(old, datasets)
-    assert metadata.metadata_entries(old) == []
-
 
 def test_ll_meta_prints_typed_json(tmp_path: Path, capsys) -> None:
     folder = _package(tmp_path, run=12, pipeline=("1.4.0", "version"))

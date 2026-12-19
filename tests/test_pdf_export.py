@@ -8,7 +8,7 @@ import pytest
 
 from limelight import csv_dataset, Figure
 from limelight.app import PageGeometry, StorySpacing, TablePreview, TimingProbe
-from limelight.typography import Typography, resolve_fonts
+from limelight.typography import Typography, default_fonts
 from limelight.pdf_export import (
     DEFAULT_RASTER_DPI,
     DEFAULT_RASTERIZE_ABOVE_POINTS,
@@ -55,7 +55,7 @@ class FakeRuntime:
         )
         self.control_parameter_values: dict[str, Any] = {}
         self.typography = Typography()
-        self.fonts = resolve_fonts({"story": {}}, None)
+        self.fonts = default_fonts()
         self.timing = TimingProbe()
         self.image_assets_by_path: dict[str, dict[str, Any]] = {}
         self._table_preview = table_preview

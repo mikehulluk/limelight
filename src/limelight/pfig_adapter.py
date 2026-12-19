@@ -147,9 +147,6 @@ def artist(spec: Mapping[str, Any]) -> pfig.Line | pfig.Scatter | pfig.Stem | pf
 
 
 def _limit_of(action: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    limit = action.get("AxesActionSetLimits")
-    if limit is not None:
-        return limit
     keys = set(action)
     if keys in ({"xLower", "xUpper"}, {"xStart", "xEnd"}, {"yLower", "yUpper"}, {"yStart", "yEnd"}):
         return action
@@ -158,7 +155,6 @@ def _limit_of(action: Mapping[str, Any]) -> Mapping[str, Any] | None:
 
 def decoration(spec: Mapping[str, Any]) -> pfig.XSpan | pfig.YSpan | pfig.Rect | pfig.Arrow:
     """An AxesDecorator as the format's decoration."""
-    spec = spec.get("AxesActionAddDecorator", spec)
     if "arrow" in spec:
         arrow = spec["arrow"]
         dx, dy = spec.get("labelOffsetDx"), spec.get("labelOffsetDy")
@@ -269,7 +265,6 @@ class _Figure:
     def map(self, spec: Mapping[str, Any]) -> pfig.Map | None:
         points, limits = [], None
         for action in spec["actions"]:
-            action = action.get("MapActionSetLimits") or action.get("MapActionAddDatasetScatter") or action
             if "longitudeLower" in action:
                 limits = pfig.MapLimits(longitude_lower=action["longitudeLower"],
                                         longitude_upper=action["longitudeUpper"],

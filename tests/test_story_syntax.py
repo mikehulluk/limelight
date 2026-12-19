@@ -88,14 +88,14 @@ def test_a_styled_story_compiles_in_typst(tmp_path: Path) -> None:
     import typst
 
     from limelight.story_typst import TypstPage, TypstSpacing, typst_preamble
-    from limelight.typography import Typography, resolve_fonts
+    from limelight.typography import Typography, default_fonts
 
     body = StoryTypstRenderer(syntax_style=style_of).render(
         f"The cash $${CASH} = {RATE} \\times 12$$ grows; `cash`{{role=\"variable.state\"}} is a state.\n"
     )
     preamble = typst_preamble(
         title="Doc", page=TypstPage(210.0, 297.0, 15.0, 20.0), spacing=TypstSpacing(3.0, 4.5, 5.0, 2.0),
-        typography=Typography(maths_font="fira"), fonts=resolve_fonts({"story": {}}, None),
+        typography=Typography(maths_font="fira"), fonts=default_fonts(),
     )
     source = tmp_path / "story.typ"
     source.write_text(preamble + "\n" + body, encoding="utf-8")
@@ -208,7 +208,7 @@ def test_a_labelled_code_block_is_set_in_its_styles_in_the_pdf(tmp_path: Path) -
     from limelight.app import LimelightRuntime
     from limelight.reader import open_limelight
     from limelight.story_typst import TypstPage, TypstSpacing, typst_preamble
-    from limelight.typography import FONTS_DIR, Typography, resolve_fonts
+    from limelight.typography import FONTS_DIR, Typography, default_fonts
 
     with open_limelight(_package_with_code(tmp_path)) as opened:
         runtime = LimelightRuntime(opened, opened.manifest_json())
@@ -219,7 +219,7 @@ def test_a_labelled_code_block_is_set_in_its_styles_in_the_pdf(tmp_path: Path) -
     assert '#text(fill: rgb("#0550ae"), style: "italic", "cash")' in body
     preamble = typst_preamble(
         title="Doc", page=TypstPage(210.0, 297.0, 15.0, 20.0), spacing=TypstSpacing(3.0, 4.5, 5.0, 2.0),
-        typography=Typography(), fonts=resolve_fonts({"story": {}}, None),
+        typography=Typography(), fonts=default_fonts(),
     )
     source = tmp_path / "story.typ"
     source.write_text(preamble + "\n" + body, encoding="utf-8")

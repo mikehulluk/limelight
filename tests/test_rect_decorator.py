@@ -37,7 +37,7 @@ def _flattened_rect(manifest: dict) -> dict:
     [view] = manifest["figureViews"]
     [action] = view["actions"]
     payload = action["action"]
-    return payload.get("AxesActionAddDecorator", payload)
+    return payload
 
 
 def test_the_writer_emits_the_rect_constructor_with_both_limits() -> None:

@@ -525,13 +525,6 @@ def test_calls_after_add_to_draw_in_the_preview_only_and_warn(tmp_path: Path) ->
     assert len(axes_spec["actions"]) == 1  # the interactive figure has only the first line
 
 
-def test_a_package_from_before_floating_label_keeps_its_span_labels() -> None:
-    from limelight.qt_app import _decorator_label
-
-    assert _decorator_label({"xLimit": {}, "label": "old"}) == "old"
-    assert _decorator_label({"xLimit": {}, "floatingLabel": "new", "label": "old"}) == "new"
-
-
 def test_every_one_character_matplotlib_marker_is_captured_as_it_is(tmp_path: Path) -> None:
     import warnings
 
@@ -579,5 +572,5 @@ def test_stems_are_captured_with_their_colour_and_baseline(tmp_path: Path) -> No
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
     figure, manifest = _write_and_render(project, tmp_path, "fig")
-    stems = [action for action in manifest["figures"][0]["axesSpecs"][0]["actions"] if "baseline" in action.get("AxesActionAddData", action)]
+    stems = [action for action in manifest["figures"][0]["axesSpecs"][0]["actions"] if "baseline" in action]
     assert len(stems) == 2

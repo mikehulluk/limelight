@@ -38,7 +38,7 @@ def _line_artist(manifest: dict) -> dict:
     [figure] = manifest["figures"]
     [axes_spec] = figure["axesSpecs"]
     [action] = axes_spec["actions"]
-    payload = action.get("AxesActionAddData", action)
+    payload = action
     return payload.get("line", payload)
 
 

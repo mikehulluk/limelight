@@ -371,9 +371,9 @@ def _preview_size_inches(mpl_figure: Any, figure_spec: FigureSpec, context: Figu
 
 
 def _apply_typography(mpl_figure: Any, context: FigureContext) -> None:
-    from .typography import FigureText, register_fonts_with_matplotlib, resolve_fonts
+    from .typography import FigureText, default_fonts, register_fonts_with_matplotlib
 
-    fonts = resolve_fonts({"story": {}}, None)
+    fonts = default_fonts()
     register_fonts_with_matplotlib(fonts, context.typography)
     text = FigureText.from_typography(context.typography, fonts)
     for axes in mpl_figure.axes:

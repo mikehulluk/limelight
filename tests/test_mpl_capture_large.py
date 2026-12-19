@@ -84,7 +84,7 @@ def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Pa
     assert sorted(dataset.id for dataset in project.datasets) == ["fig-data", "rec"]
     figure, manifest = _render(project, tmp_path, "fig")
     series = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    assert any("transform" in action.get("AxesActionAddData", action) for action in series)
+    assert any("transform" in action for action in series)
     assert figure.axes[0].get_xlim() == pytest.approx(top.mpl_axes.get_xlim())
 
 

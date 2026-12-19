@@ -8,7 +8,6 @@ import math
 import logging
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from threading import RLock
 from time import perf_counter
 from typing import Any, Callable, Sequence
@@ -16,13 +15,6 @@ from typing import Any, Callable, Sequence
 import seriessource as ss
 
 from .geometry import (  # re-exported: the page's numbers live in one place
-    DEFAULT_BLOCK_GAP_MM,
-    DEFAULT_FIGURE_GAP_MM,
-    DEFAULT_HEADING_GAP_AFTER_MM,
-    DEFAULT_HEADING_GAP_BEFORE_MM,
-    DEFAULT_PAGE_HEIGHT_MM,
-    DEFAULT_PAGE_MARGIN_MM,
-    DEFAULT_PAGE_WIDTH_MM,
     MM_PER_INCH,
 )
 from . import refs
@@ -42,7 +34,6 @@ from .semantic import (
     axis_categories,
     axis_data_type_kind,
     control_parameter_data_type_kind,
-    control_parameter_data_type_payload,
     control_parameter_default_min_max,
     optional_field,
 )
@@ -389,23 +380,7 @@ class PageGeometry:
 
 
 def _page_geometry_from_story(story: dict[str, Any]) -> PageGeometry:
-    page = optional_field(story, "page")
-    if page is None:
-        return PageGeometry(
-            width_mm=DEFAULT_PAGE_WIDTH_MM,
-            height_mm=DEFAULT_PAGE_HEIGHT_MM,
-            margin_lr_mm=DEFAULT_PAGE_MARGIN_MM,
-            margin_tb_mm=DEFAULT_PAGE_MARGIN_MM,
-        )
-
-    if "marginLR" in page:
-        margin_lr_mm = float(page["marginLR"])
-        margin_tb_mm = float(page["marginTB"])
-    else:
-        # A page written before the margin was split had one `margin` for
-        # all four sides.
-        margin_lr_mm = margin_tb_mm = float(page["margin"])
-
+    page = story["page"]
     # dhall-to-json renders a union alternative as its payload, or as the
     # alternative's own name when it carries none - the same shape
     # StoryFormat.markdown arrives in. So a measurement is a number and the
@@ -413,8 +388,8 @@ def _page_geometry_from_story(story: dict[str, Any]) -> PageGeometry:
     return PageGeometry(
         width_mm=_millimetres_or_none(page["width"]),
         height_mm=_millimetres_or_none(page["height"]),
-        margin_lr_mm=margin_lr_mm,
-        margin_tb_mm=margin_tb_mm,
+        margin_lr_mm=float(page["marginLR"]),
+        margin_tb_mm=float(page["marginTB"]),
     )
 
 
@@ -463,15 +438,7 @@ class StoryFigureEntry:
 
 
 def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
-    spacing = optional_field(story, "spacing")
-    if spacing is None:
-        return StorySpacing(
-            block_gap_mm=DEFAULT_BLOCK_GAP_MM,
-            figure_gap_mm=DEFAULT_FIGURE_GAP_MM,
-            heading_gap_before_mm=DEFAULT_HEADING_GAP_BEFORE_MM,
-            heading_gap_after_mm=DEFAULT_HEADING_GAP_AFTER_MM,
-        )
-
+    spacing = story["spacing"]
     figure_gap_after = optional_field(spacing, "figureGapAfter")
     return StorySpacing(
         block_gap_mm=float(spacing["blockGap"]),
@@ -753,9 +720,9 @@ class LimelightRuntime:
             numbers.setdefault(item.key, item.number)
 
         # Packages built before assets existed have no such key at all.
-        self.image_assets = {asset["id"]: asset for asset in (manifest.get("assets") or [])}
+        self.image_assets = {asset["id"]: asset for asset in manifest["assets"]}
         # Labelled code blocks' tokens, read when a block first asks for them.
-        self.code_tokens_assets = {entry["id"]: entry for entry in (manifest.get("codeTokens") or [])}
+        self.code_tokens_assets = {entry["id"]: entry for entry in manifest["codeTokens"]}
         self._code_tokens: dict[str, list[CodeToken] | None] = {}
         self.image_assets_by_path = {
             asset["path"]: asset for asset in self.image_assets.values()
@@ -793,7 +760,7 @@ class LimelightRuntime:
     def _default_control_parameter_value(self, control_parameter: dict[str, Any]) -> str | float | None:
         data_type = control_parameter["dataType"]
         kind = control_parameter_data_type_kind(control_parameter)
-        data_type_payload = control_parameter_data_type_payload(control_parameter)
+        data_type_payload = control_parameter["dataType"]
         if kind == "discrete":
             discrete = data_type_payload
             default = discrete.get("default")
@@ -838,7 +805,7 @@ class LimelightRuntime:
         normalized_value: str | float
         data_type = control_parameter["dataType"]
         kind = control_parameter_data_type_kind(control_parameter)
-        data_type_payload = control_parameter_data_type_payload(control_parameter)
+        data_type_payload = control_parameter["dataType"]
         if kind == "discrete":
             text_value = str(value)
             allowed = {str(option["value"]) for option in data_type_payload["options"]}
@@ -1228,9 +1195,6 @@ class LimelightRuntime:
     def figure_view_number(self, figure_view: dict[str, Any]) -> int | None:
         """The number printed for one figure view: its place among the figures,
         or the tables, as the story shows them. None for a view the story never shows.
-
-        A package written before numbers were worked out here may still carry
-        `storyNumber` or `index`; they are ignored, so it is numbered like any other.
         """
 
         return self._figure_view_numbers.get(figure_view["id"])
