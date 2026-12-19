@@ -221,7 +221,7 @@ class _story_runtime:
     """The slice of a runtime the story stylesheet reads."""
 
     def __init__(self) -> None:
-        from limelight.app import StorySpacing
+        from limelight.geometry import StorySpacing
         from limelight.typography import Typography, default_fonts
 
         self.story_spacing = StorySpacing(3.0, 4.5, 5.0, 2.0)

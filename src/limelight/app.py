@@ -13,9 +13,7 @@ from typing import Any, Callable, Sequence
 
 import seriessource as ss
 
-from .geometry import (  # re-exported: the page's numbers live in one place
-    MM_PER_INCH,
-)
+from .geometry import PageGeometry, StorySpacing, mm_to_px
 from . import refs
 from .datasets import (
     MAX_ARTIST_ROWS,
@@ -339,90 +337,6 @@ _CSV_SIZE_ESTIMATE_SAMPLE_ROWS = 200
 CSS_PIXELS_PER_INCH = 96.0
 
 
-def mm_to_px(millimetres: float, dots_per_inch: float) -> int:
-    return int(round(millimetres / MM_PER_INCH * dots_per_inch))
-
-
-@dataclass(frozen=True)
-class PageGeometry:
-    """The page a story is laid out on, as the runtime sees it.
-
-    ``width_mm`` of None means the page fills whatever it is shown in;
-    ``height_mm`` of None means it runs as long as its content. Both are the
-    whole page, with the margins inside them: ``margin_lr_mm`` either side of
-    the column, ``margin_tb_mm`` above and below it.
-    """
-
-    width_mm: float | None
-    height_mm: float | None
-    margin_lr_mm: float
-    margin_tb_mm: float
-
-    @property
-    def content_width_mm(self) -> float | None:
-        """The text column: the page less its side margins."""
-
-        if self.width_mm is None:
-            return None
-        return max(0.0, self.width_mm - 2 * self.margin_lr_mm)
-
-    def content_width_px(self, dots_per_inch: float) -> int | None:
-        width_mm = self.content_width_mm
-        if width_mm is None:
-            return None
-        return mm_to_px(width_mm, dots_per_inch)
-
-    def margin_lr_px(self, dots_per_inch: float) -> int:
-        return mm_to_px(self.margin_lr_mm, dots_per_inch)
-
-    def margin_tb_px(self, dots_per_inch: float) -> int:
-        return mm_to_px(self.margin_tb_mm, dots_per_inch)
-
-
-def _page_geometry_from_story(story: dict[str, Any]) -> PageGeometry:
-    page = story["page"]
-    # dhall-to-json renders a union alternative as its payload, or as the
-    # alternative's own name when it carries none - the same shape
-    # StoryFormat.markdown arrives in. So a measurement is a number and the
-    # absence of one is a string.
-    return PageGeometry(
-        width_mm=_millimetres_or_none(page["width"]),
-        height_mm=_millimetres_or_none(page["height"]),
-        margin_lr_mm=float(page["marginLR"]),
-        margin_tb_mm=float(page["marginTB"]),
-    )
-
-
-@dataclass(frozen=True)
-class StorySpacing:
-    """The vertical rhythm of the column: how far apart its blocks sit.
-
-    Each gap is the whole distance between the two blocks it separates. All
-    in millimetres, like the page, so the story keeps the same spacing on
-    screen as on paper and zoom scales it with everything else.
-    """
-
-    block_gap_mm: float
-    figure_gap_mm: float
-    heading_gap_before_mm: float
-    heading_gap_after_mm: float
-    # The gap below a figure, where it differs from the one above.
-    figure_gap_after_mm: float | None = None
-
-    def block_gap_px(self, dots_per_inch: float) -> int:
-        return mm_to_px(self.block_gap_mm, dots_per_inch)
-
-    def figure_gap_px(self, dots_per_inch: float) -> int:
-        return mm_to_px(self.figure_gap_mm, dots_per_inch)
-
-    def figure_gap_after_px(self, dots_per_inch: float) -> int:
-        return mm_to_px(self.effective_figure_gap_after_mm, dots_per_inch)
-
-    @property
-    def effective_figure_gap_after_mm(self) -> float:
-        return self.figure_gap_mm if self.figure_gap_after_mm is None else self.figure_gap_after_mm
-
-
 @dataclass(frozen=True)
 class StoryFigureViewState:
     """A figure view as the story places it: what it draws, and its number."""
@@ -445,18 +359,6 @@ class StoryFigureEntry:
     @property
     def text(self) -> str:
         return f"{self.label} {self.number}. {self.caption}"
-
-
-def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
-    spacing = story["spacing"]
-    figure_gap_after = optional_field(spacing, "figureGapAfter")
-    return StorySpacing(
-        block_gap_mm=float(spacing["blockGap"]),
-        figure_gap_mm=float(spacing["figureGap"]),
-        heading_gap_before_mm=float(spacing["headingGapBefore"]),
-        heading_gap_after_mm=float(spacing["headingGapAfter"]),
-        figure_gap_after_mm=None if figure_gap_after is None else float(figure_gap_after),
-    )
 
 
 def figure_spec_label(figure_spec: dict[str, Any]) -> str:
@@ -626,10 +528,6 @@ def story_run_edge_css(spacing: StorySpacing) -> str:
 }}"""
 
 
-def _millimetres_or_none(value: Any) -> float | None:
-    return None if isinstance(value, str) else float(value)
-
-
 
 
 
@@ -683,9 +581,9 @@ class LimelightRuntime:
         # What the document asks for, and what it is being shown at. The two
         # differ when a reader changes the page from the View menu; the
         # declared one is kept so it can be restored.
-        self.declared_page_geometry = _page_geometry_from_story(story)
+        self.declared_page_geometry = PageGeometry.from_manifest(story["page"])
         self.page_geometry = self.declared_page_geometry
-        self.story_spacing = _story_spacing_from_story(story)
+        self.story_spacing = StorySpacing.from_manifest(story["spacing"])
         self.typography = typography_from_story(story)
         front_matter = optional_field(manifest["project"], "frontMatter")
         self.show_cover_page = front_matter is not None and front_matter["coverPage"]

@@ -4,14 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from limelight.geometry import (
-    DEFAULT_BLOCK_GAP_MM,
-)
+from limelight.geometry import DEFAULT_BLOCK_GAP_MM, PageGeometry, StorySpacing
 from limelight.app import (
-    PageGeometry,
-    StorySpacing,
-    _page_geometry_from_story,
-    _story_spacing_from_story,
     story_rhythm_css,
     story_run_edge_css,
 )
@@ -21,8 +15,6 @@ from limelight.pdf_export import (
 )
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject
-from limelight.writer import PageGeometry as WrittenPageGeometry
-from limelight.writer import StorySpacing as WrittenStorySpacing
 
 
 def _story(
@@ -37,7 +29,7 @@ def _story(
 
 
 def test_a_measured_page_keeps_its_millimetres() -> None:
-    geometry = _page_geometry_from_story(_story(210.0, 297.0, margin_lr=20.0, margin_tb=10.0))
+    geometry = PageGeometry.from_manifest(_story(210.0, 297.0, margin_lr=20.0, margin_tb=10.0)["page"])
 
     assert (geometry.width_mm, geometry.height_mm) == (210.0, 297.0)
     assert (geometry.margin_lr_mm, geometry.margin_tb_mm) == (20.0, 10.0)
@@ -47,7 +39,7 @@ def test_a_measured_page_keeps_its_millimetres() -> None:
 
 
 def test_a_viewport_width_and_continuous_height_have_no_measurement() -> None:
-    geometry = _page_geometry_from_story(_story("viewport", "continuous"))
+    geometry = PageGeometry.from_manifest(_story("viewport", "continuous")["page"])
 
     assert geometry.width_mm is None
     assert geometry.height_mm is None
@@ -56,7 +48,7 @@ def test_a_viewport_width_and_continuous_height_have_no_measurement() -> None:
 
 
 def test_millimetres_become_pixels_at_the_screen_resolution() -> None:
-    geometry = _page_geometry_from_story(_story(210.0, 297.0))
+    geometry = PageGeometry.from_manifest(_story(210.0, 297.0)["page"])
 
     # 180mm of column at 96 dots per inch.
     assert geometry.content_width_px(96) == 680
@@ -86,7 +78,7 @@ def test_a_viewport_width_prints_on_a_real_page() -> None:
     assert page.width_mm == FALLBACK_PAGE_WIDTH_MM
 
 
-def _built_page(tmp_path: Path, geometry: WrittenPageGeometry) -> dict[str, object]:
+def _built_page(tmp_path: Path, geometry: PageGeometry) -> dict[str, object]:
     project = LimelightProject(title="Page", authors=["Test"], page=geometry)
     project.set_story_markdown("# Page\n\nProse.\n", base_dir=tmp_path)
     package = tmp_path / "page.limelight"
@@ -98,7 +90,7 @@ def _built_page(tmp_path: Path, geometry: WrittenPageGeometry) -> dict[str, obje
 def test_the_writer_records_a_paged_document(tmp_path: Path) -> None:
     page = _built_page(
         tmp_path,
-        WrittenPageGeometry.paged(width_mm=148.0, height_mm=210.0, margin_lr_mm=12.0, margin_tb_mm=18.0),
+        PageGeometry.paged(width_mm=148.0, height_mm=210.0, margin_lr_mm=12.0, margin_tb_mm=18.0),
     )
 
     assert page["width"] == 148.0
@@ -107,14 +99,14 @@ def test_the_writer_records_a_paged_document(tmp_path: Path) -> None:
 
 
 def test_the_writer_records_a_continuous_document(tmp_path: Path) -> None:
-    page = _built_page(tmp_path, WrittenPageGeometry.continuous(width_mm=170.0))
+    page = _built_page(tmp_path, PageGeometry.continuous(width_mm=170.0))
 
     assert page["width"] == 170.0
     assert page["height"] == "continuous"
 
 
 def test_the_writer_records_a_fluid_document(tmp_path: Path) -> None:
-    page = _built_page(tmp_path, WrittenPageGeometry.fluid())
+    page = _built_page(tmp_path, PageGeometry.fluid())
 
     assert page["width"] == "viewport"
     assert page["height"] == "continuous"
@@ -148,7 +140,7 @@ def test_the_writer_records_the_story_spacing(tmp_path: Path) -> None:
     project = LimelightProject(
         title="Page",
         authors=["Test"],
-        spacing=WrittenStorySpacing(
+        spacing=StorySpacing(
             block_gap_mm=2.0,
             figure_gap_mm=6.0,
             heading_gap_before_mm=7.0,
@@ -162,7 +154,7 @@ def test_the_writer_records_the_story_spacing(tmp_path: Path) -> None:
     with open_limelight(package) as opened:
         story = opened.manifest_json()["story"]
 
-    spacing = _story_spacing_from_story(story)
+    spacing = StorySpacing.from_manifest(story["spacing"])
     assert spacing == StorySpacing(2.0, 6.0, 7.0, 1.5)
 
 
@@ -213,10 +205,10 @@ def test_the_gap_below_a_figure_is_the_one_above_unless_set() -> None:
 
 def test_the_gap_below_a_figure_survives_being_written(tmp_path: Path) -> None:
     project = LimelightProject(
-        title="t", authors=["tests"], spacing=WrittenStorySpacing(figure_gap_mm=6.0, figure_gap_after_mm=3.0)
+        title="t", authors=["tests"], spacing=StorySpacing(figure_gap_mm=6.0, figure_gap_after_mm=3.0)
     )
     project.set_story_markdown("Prose.\n", base_dir=tmp_path)
 
     manifest = open_limelight(project.write(tmp_path / "r.llf")).manifest_json()
 
-    assert _story_spacing_from_story(manifest["story"]).figure_gap_after_mm == 3.0
+    assert StorySpacing.from_manifest(manifest["story"]["spacing"]).figure_gap_after_mm == 3.0

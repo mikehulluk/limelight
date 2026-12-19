@@ -7,7 +7,8 @@ from typing import Any, Sequence
 import pytest
 
 from limelight import csv_dataset, Figure
-from limelight.app import PageGeometry, StorySpacing, TablePreview, TimingProbe
+from limelight.app import TablePreview, TimingProbe
+from limelight.geometry import PageGeometry, StorySpacing
 from limelight.typography import Typography, default_fonts
 from limelight import pdf_export
 from limelight.pdf_export import (

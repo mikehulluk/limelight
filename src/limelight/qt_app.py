@@ -107,15 +107,13 @@ from .figure_render import (
     render_figure_view,
     render_figure_view_png,
 )
-from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM
+from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM, MM_PER_INCH, PageGeometry
 from .story_markdown import StorySection
 from .app import (
     CSS_PIXELS_PER_INCH,
-    MM_PER_INCH,
     STORY_FIGURE_CSS,
     STORY_IMAGE_CSS,
     LimelightRuntime,
-    PageGeometry,
     StoryFigureEntry,
     TablePreview,
     TimingProbe,

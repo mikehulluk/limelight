@@ -24,15 +24,7 @@ from .images import (
     ImageConversionError,
     convert_image,
 )
-from .geometry import (
-    DEFAULT_BLOCK_GAP_MM,
-    DEFAULT_FIGURE_GAP_MM,
-    DEFAULT_HEADING_GAP_AFTER_MM,
-    DEFAULT_HEADING_GAP_BEFORE_MM,
-    DEFAULT_PAGE_HEIGHT_MM,
-    DEFAULT_PAGE_MARGIN_MM,
-    DEFAULT_PAGE_WIDTH_MM,
-)
+from .geometry import PageGeometry, StorySpacing
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES
@@ -214,95 +206,6 @@ def _optional_axis_group_id(value: str | None) -> str:
 
 
 
-@dataclass(frozen=True)
-class PageGeometry:
-    """The page a story is laid out on.
-
-    ``width_mm`` and ``height_mm`` describe the whole page with the margins
-    inside them, so A4 is 210 by 297 with a 15mm ``margin_lr_mm`` and a 180mm
-    text column. ``margin_lr_mm`` is the space either side of the column and
-    ``margin_tb_mm`` the space above and below it. ``None`` means "not a
-    physical measurement": a width fills whatever the document is shown in,
-    and a height runs as long as the content.
-    """
-
-    width_mm: float | None = DEFAULT_PAGE_WIDTH_MM
-    height_mm: float | None = DEFAULT_PAGE_HEIGHT_MM
-    margin_lr_mm: float = DEFAULT_PAGE_MARGIN_MM
-    margin_tb_mm: float = DEFAULT_PAGE_MARGIN_MM
-
-    @classmethod
-    def paged(
-        cls,
-        *,
-        width_mm: float = DEFAULT_PAGE_WIDTH_MM,
-        height_mm: float = DEFAULT_PAGE_HEIGHT_MM,
-        margin_lr_mm: float = DEFAULT_PAGE_MARGIN_MM,
-        margin_tb_mm: float = DEFAULT_PAGE_MARGIN_MM,
-    ) -> "PageGeometry":
-        """A page of a fixed size, broken across pages like A4."""
-
-        return cls(
-            width_mm=width_mm,
-            height_mm=height_mm,
-            margin_lr_mm=margin_lr_mm,
-            margin_tb_mm=margin_tb_mm,
-        )
-
-    @classmethod
-    def continuous(
-        cls,
-        *,
-        width_mm: float = DEFAULT_PAGE_WIDTH_MM,
-        margin_lr_mm: float = DEFAULT_PAGE_MARGIN_MM,
-        margin_tb_mm: float = DEFAULT_PAGE_MARGIN_MM,
-    ) -> "PageGeometry":
-        """A fixed column that runs as long as the content."""
-
-        return cls(
-            width_mm=width_mm,
-            height_mm=None,
-            margin_lr_mm=margin_lr_mm,
-            margin_tb_mm=margin_tb_mm,
-        )
-
-    @classmethod
-    def fluid(
-        cls,
-        *,
-        margin_lr_mm: float = DEFAULT_PAGE_MARGIN_MM,
-        margin_tb_mm: float = DEFAULT_PAGE_MARGIN_MM,
-    ) -> "PageGeometry":
-        """Fills whatever it is shown in, and runs as long as the content."""
-
-        return cls(
-            width_mm=None,
-            height_mm=None,
-            margin_lr_mm=margin_lr_mm,
-            margin_tb_mm=margin_tb_mm,
-        )
-
-    def render(self) -> str:
-        width = (
-            f"Limelight.PageWidth.millimetres {_dhall_float(self.width_mm)}"
-            if self.width_mm is not None
-            else "Limelight.PageWidth.viewport"
-        )
-        height = (
-            f"Limelight.PageHeight.millimetres {_dhall_float(self.height_mm)}"
-            if self.height_mm is not None
-            else "Limelight.PageHeight.continuous"
-        )
-        return _record(
-            [
-                ("width", width),
-                ("height", height),
-                ("marginLR", _dhall_float(self.margin_lr_mm)),
-                ("marginTB", _dhall_float(self.margin_tb_mm)),
-            ]
-        )
-
-
 # The resolution of a figure's preview raster. One standard value, in place of
 # a dpi picked ad hoc per figure; named like images.DEFAULT_MAX_WIDTH.
 DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI = 150
@@ -348,34 +251,37 @@ class FigureContext:
 
 
 
-@dataclass(frozen=True)
-class StorySpacing:
-    """The vertical rhythm of the column: how far apart its blocks sit.
+def _render_page(page: PageGeometry) -> str:
+    width = (
+        f"Limelight.PageWidth.millimetres {_dhall_float(page.width_mm)}"
+        if page.width_mm is not None
+        else "Limelight.PageWidth.viewport"
+    )
+    height = (
+        f"Limelight.PageHeight.millimetres {_dhall_float(page.height_mm)}"
+        if page.height_mm is not None
+        else "Limelight.PageHeight.continuous"
+    )
+    return _record(
+        [
+            ("width", width),
+            ("height", height),
+            ("marginLR", _dhall_float(page.margin_lr_mm)),
+            ("marginTB", _dhall_float(page.margin_tb_mm)),
+        ]
+    )
 
-    All in millimetres, like the page. Each gap is the whole distance between
-    the two blocks it separates. ``block_gap_mm`` separates consecutive blocks
-    of prose; ``figure_gap_mm`` sits above a figure, whether a figure view or
-    a story image, and ``figure_gap_after_mm`` below it (``figure_gap_mm``
-    again when unset); ``heading_gap_before_mm`` and ``heading_gap_after_mm``
-    sit either side of a heading.
-    """
 
-    block_gap_mm: float = DEFAULT_BLOCK_GAP_MM
-    figure_gap_mm: float = DEFAULT_FIGURE_GAP_MM
-    heading_gap_before_mm: float = DEFAULT_HEADING_GAP_BEFORE_MM
-    heading_gap_after_mm: float = DEFAULT_HEADING_GAP_AFTER_MM
-    figure_gap_after_mm: float | None = None
-
-    def render(self) -> str:
-        return _record(
-            [
-                ("blockGap", _dhall_float(self.block_gap_mm)),
-                ("figureGap", _dhall_float(self.figure_gap_mm)),
-                ("figureGapAfter", _optional_double(self.figure_gap_after_mm)),
-                ("headingGapBefore", _dhall_float(self.heading_gap_before_mm)),
-                ("headingGapAfter", _dhall_float(self.heading_gap_after_mm)),
-            ]
-        )
+def _render_spacing(spacing: StorySpacing) -> str:
+    return _record(
+        [
+            ("blockGap", _dhall_float(spacing.block_gap_mm)),
+            ("figureGap", _dhall_float(spacing.figure_gap_mm)),
+            ("figureGapAfter", _optional_double(spacing.figure_gap_after_mm)),
+            ("headingGapBefore", _dhall_float(spacing.heading_gap_before_mm)),
+            ("headingGapAfter", _dhall_float(spacing.heading_gap_after_mm)),
+        ]
+    )
 
 
 @dataclass(frozen=True)
@@ -2928,8 +2834,8 @@ class LimelightProject:
             [
                 ("documentPath", _quote("story/index.md")),
                 ("format", "Limelight.StoryFormat.markdown"),
-                ("page", self.page.render()),
-                ("spacing", self.spacing.render()),
+                ("page", _render_page(self.page)),
+                ("spacing", _render_spacing(self.spacing)),
                 ("typography", _render_typography(self.typography)),
                 ("signatures", _render_signatures(resolved.signatures)),
             ]
