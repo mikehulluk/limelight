@@ -542,6 +542,10 @@ class StoryFigureEntry:
     caption: str
     anchor: str
 
+    @property
+    def text(self) -> str:
+        return f"{self.label} {self.number}. {self.caption}"
+
 
 def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
     spacing = optional_field(story, "spacing")

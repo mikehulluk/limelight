@@ -5626,7 +5626,7 @@ class StoryFiguresPanel(StoryFrontMatterPanel):
         self._layout.addSpacing(12)
         for entry in entries:
             self._add_link(
-                f"{entry.label} {entry.number}. {entry.caption}",
+                entry.text,
                 0,
                 functools.partial(on_figure_requested, entry.anchor),
             )

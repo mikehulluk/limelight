@@ -27,7 +27,6 @@ from .app import (
     MM_PER_INCH,
     LimelightRuntime,
     figure_aspect,
-    figure_list_caption,
     figure_spec_label,
     figure_width_px,
     table_view_cell_styles,
@@ -279,11 +278,7 @@ def build_story_typst(
         paged=page.height_mm is not None,
         syntax_style=runtime.syntax_style,
         code_tokens=runtime.code_tokens,
-        image_index_entry=(
-            (lambda caption, number, anchor: _figure_index_metadata("Figure", number, caption, anchor))
-            if runtime.show_table_of_figures
-            else None
-        ),
+        figure_marker=_figure_page_marker if runtime.show_table_of_figures else None,
     )
 
     parts: list[str] = []
@@ -304,14 +299,10 @@ def build_story_typst(
         figure_number += 1
         if on_figure_progress is not None and not on_figure_progress(figure_number, figure_total):
             raise PdfExportError("Export cancelled")
-        figure = _figure_typst(runtime, renderers, state, page, root, figure_problems)
         # A figure shown again has no label, and is not listed again either.
         label = text_renderer.label(state.figure_view_id)
-        figure_spec = runtime.figure_specs.get(state.figure_id)
-        if label and figure_spec is not None and runtime.show_table_of_figures:
-            label += _figure_index_metadata(
-                figure_spec_label(figure_spec), state.index, figure_list_caption(figure_spec), state.figure_view_id
-            )
+        marker = _figure_page_marker(state.figure_view_id) if label and runtime.show_table_of_figures else ""
+        figure = _figure_typst(runtime, renderers, state, page, root, figure_problems, marker=marker)
         parts.append(figure + label)
 
     preamble = typst_preamble(
@@ -357,23 +348,7 @@ def _front_matter_typst(runtime: LimelightRuntime, page: PrintedPage) -> str:
             "]"
         )
     if runtime.show_table_of_figures:
-        parts.append(
-            f"#page({size}, numbering: none)[\n"
-            f"{_front_matter_heading('Table of Figures')}\n"
-            "#context {\n"
-            "  for entry in query(metadata) {\n"
-            "    let value = entry.value\n"
-            f"    if type(value) == array and value.len() == 5 and value.at(0) == {typst_string(FIGURE_INDEX_KIND)} {{\n"
-            "      let location = entry.location()\n"
-            "      grid(columns: (1fr, auto), gutter: 4mm,\n"
-            "        link(label(value.at(1)), value.at(2) + \" \" + str(value.at(3)) + \". \" + value.at(4)),\n"
-            "        align(right, str(counter(page).at(location).first())),\n"
-            "      )\n"
-            "    }\n"
-            "  }\n"
-            "}\n"
-            "]"
-        )
+        parts.append(_table_of_figures_typst(runtime, size))
     footer_text = f'#text(size: 8pt, fill: rgb("{NOTE_COLOUR}"))'
     parts.append(
         '#set page(numbering: "1", footer: context [\n'
@@ -424,15 +399,42 @@ def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
     )
 
 
-def _figure_index_metadata(label: str, number: int | None, caption: str, anchor: str | None) -> str:
-    """What the table of figures finds a figure by, at the place the figure is."""
+def _table_of_figures_typst(runtime: LimelightRuntime, size: str) -> str:
+    """The viewer's table of figures, with the page each figure starts on.
 
-    if number is None or anchor is None:
-        return ""
-    values = ", ".join(
-        (typst_string(FIGURE_INDEX_KIND), typst_string(anchor), typst_string(label), str(number), typst_string(caption))
+    Typst is asked only for the pages, from each figure's marker. A figure
+    listed without one is an error in Typst rather than a missing number.
+    """
+
+    lines = []
+    for entry in runtime.story_figure_entries:
+        anchor = typst_string(entry.anchor)
+        lines.append(
+            "  grid(columns: (1fr, auto), gutter: 4mm,\n"
+            f"    link(label({anchor}), [{typst_text(entry.text)}]),\n"
+            f"    align(right, str(pages.at({anchor}))),\n"
+            "  )"
+        )
+    return (
+        f"#page({size}, numbering: none)[\n"
+        f"{_front_matter_heading('Table of Figures')}\n"
+        "#context {\n"
+        "  let pages = (:)\n"
+        "  for found in query(metadata) {\n"
+        "    let value = found.value\n"
+        f"    if type(value) == dictionary and value.at(\"kind\", default: none) == {typst_string(FIGURE_INDEX_KIND)} {{\n"
+        "      pages.insert(value.anchor, counter(page).at(found.location()).first())\n"
+        "    }\n"
+        "  }\n"
+        + "\n".join(lines)
+        + "\n}\n]"
     )
-    return f"#metadata(({values}))"
+
+
+def _figure_page_marker(anchor: str) -> str:
+    """What the table of figures finds a figure's page by: the first thing in the figure's block."""
+
+    return f"#metadata((kind: {typst_string(FIGURE_INDEX_KIND)}, anchor: {typst_string(anchor)}))"
 
 
 def _needs_document_title(blocks: Sequence[Any]) -> bool:
@@ -505,12 +507,16 @@ def _figure_typst(
     page: PrintedPage,
     root: Path,
     problems: list[str] | None = None,
+    *,
+    marker: str = "",
 ) -> str:
+    """A figure's block. ``marker`` goes first inside it, or before a notice in its place."""
+
     figure_spec = runtime.figure_specs.get(state.figure_id)
     if figure_spec is None:
         if problems is not None:
             problems.append(f"Unknown figure {state.figure_id!r}")
-        return _notice_typst(f"Unknown figure {state.figure_id!r}")
+        return marker + _notice_typst(f"Unknown figure {state.figure_id!r}")
 
     caption = typst_caption(
         state.index, figure_spec.get("caption") or figure_spec["title"], label=figure_spec_label(figure_spec)
@@ -521,7 +527,7 @@ def _figure_typst(
         if figure_spec["tableViewSpecs"]:
             # Tables carry no drawn-in title, so they get one of their own.
             body = (
-                f"[#ll-table-heading[{typst_text(figure_spec['title'])}]\n"
+                f"[{marker}#ll-table-heading[{typst_text(figure_spec['title'])}]\n"
                 f"{_table_view_typst(runtime, figure_spec)}]"
             )
             # A table may be longer than a page, so it runs on across pages
@@ -532,8 +538,10 @@ def _figure_typst(
         logger.exception("Could not render figure %s for PDF export", state.figure_id)
         if problems is not None:
             problems.append(f"Could not render {heading}: {error}")
-        return _notice_typst(f"Could not render {heading}: {error}")
+        return marker + _notice_typst(f"Could not render {heading}: {error}")
 
+    if marker:
+        body = f"[{marker}#{body}]"
     return f"#ll-figure({body}, width: {width}{caption_argument})"
 
 

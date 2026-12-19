@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from limelight import Figure, FrontMatter, LimelightProject, PageGeometry, array, csv_dataset
 from limelight.app import LimelightRuntime
@@ -112,3 +116,61 @@ def test_the_viewer_opens_with_the_front_matter(tmp_path: Path, monkeypatch: pyt
     assert len(requested) == 4 and None not in requested
     assert kept == pages
     assert zoomed_page == pytest.approx(2 * one_page, abs=1)
+
+
+def _pdf_pages(pdf: Path) -> list[str]:
+    if shutil.which("pdftotext") is None:
+        pytest.skip("pdftotext is not installed")
+    text = subprocess.run(["pdftotext", "-layout", str(pdf), "-"], check=True, capture_output=True, text=True).stdout
+    return text.split("\f")[:-1]
+
+
+def _written_pdf(package: Path) -> list[str]:
+    pytest.importorskip("typst")
+    from limelight import cli
+    from limelight.pdf_export import default_pdf_path
+
+    assert cli.main(["pdf", str(package)]) == 0
+    return _pdf_pages(default_pdf_path(package))
+
+
+def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None:
+    from limelight.writer import TableViewSpec
+
+    project = LimelightProject(
+        title="Title", authors=["A. Author"], front_matter=EVERYTHING, page=PageGeometry(width_mm=148.0, height_mm=210.0)
+    )
+    rows = array([float(row) for row in range(120)], dtype="double")
+    project.add_dataset(csv_dataset(id="d", arrays={"x": rows, "y": rows}))
+    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"], caption="Long", list_caption="Short"))
+    project.add_figure(Figure(id="t", title="Long table", caption="Rows", table_views=[TableViewSpec(id="tv", data="d")]))
+    project.add_figure_view(id="f-view", ref="f")
+    project.add_figure_view(id="t-view", ref="t")
+    Image.new("RGB", (300, 150), (200, 50, 50)).save(tmp_path / "rig.png")
+    prose = "Some prose to push the table down the page. " * 30
+    project.set_story_markdown(
+        f"# One\n\n{prose}\n\n@figure(t-view)\n\n## Two\n\n@figure(f-view)\n\n"
+        '![Rig photo](rig.png){list_caption="Rig"}\n',
+        base_dir=tmp_path,
+    )
+
+    pages = _written_pdf(project.write(tmp_path / "r.llf"))
+
+    cover, contents, figures, *story = pages
+    assert "Table of Figures" in figures
+    listed = {
+        match.group(1): int(match.group(2))
+        for match in re.finditer(r"^\s*((?:Figure|Table) \d+\. \S+)\s+(\d+)\s*$", figures, flags=re.MULTILINE)
+    }
+    assert listed.keys() == {"Table 1. Rows", "Figure 1. Short", "Figure 2. Rig"}
+
+    def first_page(text: str) -> int:
+        return next(number for number, page in enumerate(story, start=1) if text in page)
+
+    # The table runs over pages, and is listed on the one it starts on, not where its caption is.
+    table_starts = first_page("Long table")
+    assert first_page("Table 1. Rows") > table_starts
+    assert listed["Table 1. Rows"] == table_starts
+    assert listed["Figure 1. Short"] == first_page("Figure 1. Long")
+    assert listed["Figure 2. Rig"] == first_page("Figure 2. Rig photo")
+

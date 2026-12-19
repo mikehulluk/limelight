@@ -138,9 +138,9 @@ class StoryTypstRenderer:
     ``None`` to write a visible placeholder instead. ``anchors`` are the
     labels the document carries, so a link to one of them navigates and a
     link to anything else is written as its text: Typst will not compile a
-    link to a label that is not there. ``image_index_entry`` writes what a
-    table of figures finds a figure image by, from its caption, number and
-    anchor.
+    link to a label that is not there. ``figure_marker`` writes, from an
+    anchor, what the table of figures finds the page of a figure image by;
+    it goes first inside the figure's block, which is where its page is.
     """
 
     def __init__(
@@ -154,12 +154,12 @@ class StoryTypstRenderer:
         paged: bool = True,
         syntax_style: StyleOf | None = None,
         code_tokens: Callable[[str], list[CodeToken] | None] | None = None,
-        image_index_entry: Callable[[str, int | None, str | None], str] | None = None,
+        figure_marker: Callable[[str], str] | None = None,
     ) -> None:
         self._parser = story_markdown_parser()
         self._syntax_style = syntax_style
         self._code_tokens = code_tokens
-        self._image_index_entry = image_index_entry
+        self._figure_marker = figure_marker
         self._image = image
         self._image_number = image_number
         self._image_anchor = image_anchor
@@ -295,16 +295,12 @@ class StoryTypstRenderer:
         caption = typst_caption(number, caption_text)
         width = self._width(image.attrs.get("width"), source) or f"{placed.natural_width_mm:.2f}mm"
         caption_argument = f", caption: [{caption}]" if caption else ""
-        figure = (
-            f"#ll-figure(image({typst_string(placed.path)}, width: 100%), "
-            f"width: {width}{caption_argument})"
-        )
         anchor = self._image_anchor(source) if self._image_anchor is not None else None
         label = self.label(anchor)
-        if not label or self._image_index_entry is None:
-            return figure + label
-        list_caption = str(image.attrs.get("list_caption") or caption_text)
-        return figure + label + self._image_index_entry(list_caption, number, anchor)
+        body = f"image({typst_string(placed.path)}, width: 100%)"
+        if label and self._figure_marker is not None:
+            body = f"[{self._figure_marker(anchor)}#{body}]"
+        return f"#ll-figure({body}, width: {width}{caption_argument})" + label
 
     def _width(self, authored: Any, source: str) -> str | None:
         # A width written at the reference wins over the asset's own, as it
