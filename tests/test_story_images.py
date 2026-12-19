@@ -304,10 +304,11 @@ def test_an_image_from_an_svg_must_ship_the_svg(
     monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
     with open_limelight(_svg_package(tmp_path)) as package:
         manifest = package.manifest_json()
+        datasets = package.datasets()
     (asset,) = manifest["assets"]
     image_fingerprint = next(entry for entry in asset["fileFingerprints"] if entry["path"] == asset["path"])
     extra = [] if extra_path is None else [{**image_fingerprint, "path": extra_path}]
     asset["fileFingerprints"] = [image_fingerprint, *extra]
 
     with pytest.raises(LimelightError, match=problem):
-        validate_manifest_semantics(manifest)
+        validate_manifest_semantics(manifest, datasets)
