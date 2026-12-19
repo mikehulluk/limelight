@@ -1,6 +1,7 @@
 """A story's `@figure(...)` lines are checked against the figure views when the report is written and verified."""
 
 from __future__ import annotations
+import pfig
 
 from pathlib import Path
 
@@ -9,8 +10,7 @@ import pytest
 from limelight.errors import LimelightError
 
 from conftest import view_of
-from limelight import column, cli, csv_dataset, Figure, LimelightProject
-from limelight.writer import FigureViewBuilder
+from limelight import cli, column, csv_dataset, Figure, LimelightProject, ViewBuilder
 from limelight.story_markdown import (
     numbered_story_items,
     parse_story_blocks,
@@ -73,7 +73,7 @@ def _project(story: str, tmp_path: Path) -> LimelightProject:
     project = LimelightProject(title="t", authors=["tests"])
     project.add_dataset(csv_dataset(id="d", columns={"x": column([0.0, 1.0], dtype="double"), "y": column([0.0, 1.0], dtype="double")}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"]))
-    project.add_figure_view(view_of(project, "f", id="f-view"))
+    project.add_view(view_of(project, 'f', id='f-view'))
     project.set_story_markdown(story, base_dir=tmp_path)
     return project
 
@@ -123,24 +123,23 @@ def test_a_figure_package_given_views_holds_only_those(tmp_path: Path) -> None:
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
-    package = fig.write_pfig(tmp_path / "line.pfig", views=[fig.view(id="zoom").xlim(0.0, 0.5)])
+    fig.view("zoom").xlim(0.0, 0.5)
+    package = fig.write_pfig(tmp_path / 'line.pfig')
     assert [view.id for view in read_figure_package(package).package.views] == ["zoom"]
 
 
-def test_add_figure_view_takes_a_view_and_refuses_a_taken_id(tmp_path: Path) -> None:
+def test_add_view_takes_a_view_and_refuses_a_taken_id(tmp_path: Path) -> None:
     project = _project("@figure(f-view)\n", tmp_path)
-    added = project.add_figure_view(view_of(project, "f", id="zoom").xlim(0.0, 0.5))
+    added = project.add_view(view_of(project, 'f', id='zoom').xlim(0.0, 0.5))
     assert (added.id, len(added.actions)) == ("zoom", 1)
-    assert project.figure_views[-1] == added
-    with pytest.raises(ValueError, match="already has a figure view 'zoom'"):
-        project.add_figure_view(view_of(project, "f", id="zoom"))
-    with pytest.raises(TypeError, match="needs an id"):
-        project.add_figure_view(FigureViewBuilder("f"))
+    assert project.views[-1] == added
+    with pytest.raises(ValueError, match="already has a view 'zoom'"):
+        project.add_view(view_of(project, 'f', id='zoom'))
+    with pytest.raises(TypeError, match="has an id"):
+        project.add_view(ViewBuilder('f', ''))
 
 
 def test_a_view_that_adds_an_artist_is_refused() -> None:
-    from limelight.writer import FigureViewAction, LineArtist
-
     # A view only sets limits and adds decorations: an artist is not an action of one.
     with pytest.raises(TypeError, match="a view only sets limits and adds decorations"):
-        FigureViewAction(ref="f-plot", action=LineArtist("y"))
+        ViewBuilder("f", "v").decorate(pfig.Line(data="d", y="y"))

@@ -1,6 +1,7 @@
-"""A figure's forms: the controls beside it, each form a whole FormSpec."""
+"""A figure's forms: the controls beside it, each form a whole pfig.Form."""
 
 from __future__ import annotations
+import pfig
 
 from pathlib import Path
 
@@ -12,7 +13,7 @@ from limelight.app import LimelightRuntime, figure_controls
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, LimelightProject, Panel, SliderCtrlSpec
+from limelight.writer import ControlParameter, LimelightProject, Panel
 
 
 def _project() -> LimelightProject:
@@ -27,19 +28,7 @@ def _project() -> LimelightProject:
 
 def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure(Figure(
-        id="fig",
-        title="Fig",
-        panels=[Panel(artists=["a"], data="src", x="t")],
-        forms=[
-            FormSpec(controls=[DropdownCtrlSpec(control_parameter="pick")], title="Series"),
-            FormSpec(
-                controls=[SliderCtrlSpec(control_parameter="level")],
-                title="Display",
-                caption="How it is drawn.",
-            ),
-        ],
-    ))
+    project.add_figure(Figure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t')], forms=[pfig.Form(controls=[pfig.Dropdown(parameter='pick')], title='Series'), pfig.Form(controls=[pfig.Slider(parameter='level')], title='Display', caption='How it is drawn.')]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -59,14 +48,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
 
 def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure(Figure.line(
-        id="with",
-        title="With",
-        data="src",
-        x="t",
-        artists=["a"],
-        forms=[FormSpec(controls=[DropdownCtrlSpec(control_parameter="pick")], title="Controls")],
-    ))
+    project.add_figure(Figure.line(id='with', title='With', data='src', x='t', artists=['a'], forms=[pfig.Form(controls=[pfig.Dropdown(parameter='pick')], title='Controls')]))
     project.add_figure(Figure.line(id="without", title="Without", data="src", x="t", artists=["a"]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -106,8 +88,7 @@ def test_the_reader_refuses_a_hand_written_parameter_by_the_same_rule(tmp_path: 
     import json
 
     project = _project()
-    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="t", artists=["a"],
-                                   forms=[FormSpec(controls=[SliderCtrlSpec(control_parameter="level")])]))
+    project.add_figure(Figure.line(id='fig', title='Fig', data='src', x='t', artists=['a'], forms=[pfig.Form(controls=[pfig.Slider(parameter='level')])]))
     folder = project.write(tmp_path / "pkg.llf")
     document = folder / "figures" / "fig.json"
     spec = json.loads(document.read_text())

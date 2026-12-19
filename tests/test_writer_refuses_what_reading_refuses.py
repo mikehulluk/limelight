@@ -9,7 +9,7 @@ from typing import Any
 import pfig
 import pytest
 
-from limelight import AxisDataType, Figure, LimelightProject, Panel, TimeSeriesArtist, cli, csv_dataset, mpl_subplots
+from limelight import cli, csv_dataset, Figure, LimelightProject, mpl_subplots, Panel
 from limelight.app import LimelightRuntime
 from limelight.figure_package import FigurePackageError
 from limelight.errors import LimelightError
@@ -70,17 +70,12 @@ def test_a_panel_given_no_x_axis_takes_it_from_its_x_column_whoever_built_it(tmp
 
 def test_every_panel_of_a_figure_takes_its_own_x_axis() -> None:
     plain = csv_dataset(id="n", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
-    model = LimelightProject(title="t", authors=["tests"]).add_figure(Figure(
-        id="f", title="F", datasets=[_times(), plain],
-        panels=[Panel(data="ts", x="t", artists=["y"]), Panel(data="n", x="x", artists=["y"]),
-                Panel(artists=[TimeSeriesArtist(data="ts", array="y")])]))
+    model = LimelightProject(title='t', authors=['tests']).add_figure(Figure(id='f', title='F', datasets=[_times(), plain], panels=[Panel(data='ts', x='t', artists=['y']), Panel(data='n', x='x', artists=['y']), Panel(artists=[pfig.TimeSeries(data='ts', y='y')])]))
     assert [type(panel.x) for panel in model.panels] == [pfig.TimeAxis, pfig.ContinuousAxis, pfig.TimeAxis]
 
 
 def test_a_panel_given_an_x_axis_keeps_it() -> None:
-    model = LimelightProject(title="t", authors=["tests"]).add_figure(Figure(
-        id="f", title="F", datasets=[_times()],
-        panels=[Panel(data="ts", x="z", artists=["y"], x_axis=AxisDataType.continuous(label="Z", unit="m"))]))
+    model = LimelightProject(title='t', authors=['tests']).add_figure(Figure(id='f', title='F', datasets=[_times()], panels=[Panel(data='ts', x='z', artists=['y'], x_axis=pfig.ContinuousAxis(label='Z', unit='m'))]))
     assert model.panels[0].x == pfig.ContinuousAxis(label="Z", unit="m")
 
 
@@ -126,7 +121,7 @@ def test_a_figure_with_views_of_its_own_is_not_placed_by_its_id(tmp_path: Path) 
     project = LimelightProject(title="t", authors=["tests"])
     figure = _line()
     project.add_figure(figure)
-    project.add_figure_view(figure.view(id="zoom").xlim(0.0, 0.5))
+    project.add_view(figure.view(id='zoom').xlim(0.0, 0.5))
     project.set_story_markdown("@figure(f)\n", base_dir=tmp_path)
     with pytest.raises(LimelightError, match="'f' is a figure"):
         project.write(tmp_path / "r.llf")

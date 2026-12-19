@@ -5,6 +5,7 @@ exist is decided while the window is built.
 """
 
 from __future__ import annotations
+import pfig
 
 import os
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 
 from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
-from limelight.writer import ControlParameter, FormSpec, LimelightProject, SliderCtrlSpec
+from limelight.writer import ControlParameter, LimelightProject
 from conftest import view_of
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -65,8 +66,7 @@ def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path:
     project = LimelightProject(title="Everything", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     # A parameter is a figure's: one no figure's form sets is not part of the package.
-    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"],
-                                   forms=[FormSpec(controls=[SliderCtrlSpec(control_parameter="gain")])]))
+    project.add_figure(Figure.line(id='fig', title='Fig', data='src', x='x', artists=['y'], forms=[pfig.Form(controls=[pfig.Slider(parameter='gain')])]))
     project.add_control_parameter(ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0))
     project.set_story_markdown("# A story\n\nWith a paragraph.\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")
@@ -81,19 +81,14 @@ def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path:
 
 
 def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
-    from limelight.writer import TableViewSpec
+
 
     project = LimelightProject(title="Tables", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 4.0]}))
     if with_plot:
         project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
-    project.add_figure(Figure(
-        id="tbl",
-        title="Values",
-        caption="Every value.",
-        table_views=[TableViewSpec(data="src", columns=["x", "y"])],
-    ))
-    project.add_figure_view(view_of(project, "tbl", id="tbl-view"))
+    project.add_figure(Figure(id='tbl', title='Values', caption='Every value.', table=pfig.Table(data='src', columns=['x', 'y'])))
+    project.add_view(view_of(project, 'tbl', id='tbl-view'))
     project.set_story_markdown("# Story\n\n@figure(tbl-view)\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")
     return tmp_path / "pkg.llf"
@@ -186,7 +181,7 @@ def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> Non
     project = LimelightProject(title="Zoom", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
-    project.add_figure_view(view_of(project, "fig", id="fig-view"))
+    project.add_view(view_of(project, 'fig', id='fig-view'))
     view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\n{view}\n", base_dir=tmp_path)
     folder = tmp_path / "pkg.limelight"

@@ -5,20 +5,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pfig
 import pytest
 
-from limelight import Figure, LimelightProject, map_action_add_geojson_layer, MapSpec
+from limelight import Figure, LimelightProject
 from limelight.reader import open_limelight
 
 SHAPES = {"type": "FeatureCollection", "features": []}
 
 
 def _figure(*files: Path) -> Figure:
-    return Figure(
-        id="map",
-        title="Map",
-        map_specs=[MapSpec(actions=[map_action_add_geojson_layer(file=file) for file in files])],
-    )
+    return Figure(id="map", title="Map", map=pfig.Map(layers=[pfig.GeoJsonLayer(file=file) for file in files]))
 
 
 def _project(*files: Path) -> LimelightProject:
@@ -46,18 +43,19 @@ def test_the_layers_file_is_held_by_the_report(tmp_path: Path, name: str) -> Non
 def test_two_different_files_of_one_name_are_refused(tmp_path: Path) -> None:
     first = _geojson(tmp_path / "a" / "shapes.geojson")
     second = _geojson(tmp_path / "b" / "shapes.geojson", {"type": "FeatureCollection", "features": [], "x": 1})
-    with pytest.raises(ValueError, match="two different files would be written at 'maps/shapes.geojson'"):
-        _project(first, second).write(tmp_path / "r.llf")
+    with pytest.raises(ValueError, match="two different layers' files are both called 'shapes.geojson'"):
+        _project(first, second)
 
 
-def test_a_missing_file_is_refused_when_the_layer_is_made(tmp_path: Path) -> None:
+def test_a_missing_file_is_refused_when_the_figure_is_added(tmp_path: Path) -> None:
+    figure = _figure(tmp_path / "nowhere.geojson")
     with pytest.raises(FileNotFoundError):
-        map_action_add_geojson_layer(file=tmp_path / "nowhere.geojson")
+        LimelightProject(title="t", authors=["tests"]).add_figure(figure)
 
 
 def test_a_layer_file_is_a_geojson_file(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="is a .geojson file"):
-        map_action_add_geojson_layer(file=tmp_path / "shapes.json")
+        _figure(tmp_path / "shapes.json")
 
 
 def test_a_figure_package_carries_its_geojson_layer_into_a_report(tmp_path: Path) -> None:
@@ -86,8 +84,7 @@ def _drawn_map(tmp_path: Path, **layer):
 
     shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)
     project = LimelightProject(title="t", authors=["tests"])
-    project.add_figure(Figure(id="map", title="Map", map_specs=[MapSpec(actions=[
-        map_action_add_geojson_layer(file=shapes, **layer)])]))
+    project.add_figure(Figure(id='map', title='Map', map=pfig.Map(layers=[pfig.GeoJsonLayer(file=shapes, **layer)])))
     with open_limelight(project.write(tmp_path / "r.llf")) as package:
         manifest, _ = package.checked()
         with warnings.catch_warnings():
@@ -113,5 +110,7 @@ def test_an_unlabelled_layer_is_not(tmp_path: Path) -> None:
 
 def test_a_layer_holds_only_the_colours_its_author_set(tmp_path: Path) -> None:
     shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)
-    layer = map_action_add_geojson_layer(file=shapes, label="Land").model
+    figure = LimelightProject(title="t", authors=["tests"]).add_figure(
+        Figure(id="map", title="Map", map=pfig.Map(layers=[pfig.GeoJsonLayer(file=shapes, label="Land")])))
+    [layer] = figure.map.layers
     assert (layer.fill, layer.stroke, layer.alpha) == (None, None, None)

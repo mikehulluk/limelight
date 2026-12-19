@@ -1,4 +1,4 @@
-"""Styled decorators, filled lines and scatter edges, end to end.
+"""Styled decorations, filled lines and scatter edges, end to end.
 
 Each is written with the writer, read back as a manifest, validated, and
 drawn by the app - so a field the format, the validator and the
@@ -13,7 +13,6 @@ import numpy as np
 import pfig
 import pytest
 
-from limelight.errors import LimelightError
 from matplotlib.collections import PathCollection
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
@@ -22,22 +21,15 @@ from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import (
-    LimelightProject,
-    LineArtist,
-    Panel,
-    ScatterArtist,
-    axes_action_add_axis_window_decorator,
-    axes_action_add_y_axis_window_decorator,
-)
+from limelight.writer import hline, hspan, LimelightProject, Panel, vline
 
 
-def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figure, pfig.Figure]:
+def _render(tmp_path: Path, *, lines=(), scatters=(), decorations=()) -> tuple[Figure, pfig.Figure]:
     from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]}))
-    project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(artists=[*lines, *scatters], actions=actions, data="src", x="x")]))
+    project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(artists=[*lines, *scatters], decorations=decorations, data="src", x="x")]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     with open_limelight(folder) as package:
@@ -57,25 +49,17 @@ def _write(tmp_path: Path, **panel: object) -> Path:
 
 
 def test_a_horizontal_line_is_drawn_at_its_y_value_in_its_style(tmp_path: Path) -> None:
-    figure, _ = _render(
-        tmp_path,
-        lines=["y"],
-        actions=[axes_action_add_y_axis_window_decorator(lower=2.5, upper=2.5, label="limit", color="#ff0000", linewidth=0.9)],
-    )
+    figure, _ = _render(tmp_path, lines=['y'], decorations=[hline(2.5, label='limit', color='#ff0000', line_width=0.9)])
     [axes] = figure.axes
-    [hline] = [line for line in axes.get_lines() if line.get_linestyle() == ":"]
-    assert list(hline.get_ydata()) == [2.5, 2.5]
-    assert hline.get_color() == "#ff0000"
-    assert hline.get_linewidth() == pytest.approx(0.9)
+    [drawn] = [line for line in axes.get_lines() if line.get_linestyle() == ":"]
+    assert list(drawn.get_ydata()) == [2.5, 2.5]
+    assert drawn.get_color() == "#ff0000"
+    assert drawn.get_linewidth() == pytest.approx(0.9)
     assert any(text.get_text() == "limit" for text in axes.texts)
 
 
 def test_a_horizontal_band_shades_between_its_y_values(tmp_path: Path) -> None:
-    figure, _ = _render(
-        tmp_path,
-        lines=["y"],
-        actions=[axes_action_add_y_axis_window_decorator(lower=1.5, upper=2.5, label="band", alpha=0.2)],
-    )
+    figure, _ = _render(tmp_path, lines=['y'], decorations=[hspan(1.5, 2.5, label='band', alpha=0.2)])
     [axes] = figure.axes
     [band] = axes.patches
     # x runs in axes coordinates, y in data: the band spans the panel's width.
@@ -85,24 +69,17 @@ def test_a_horizontal_band_shades_between_its_y_values(tmp_path: Path) -> None:
 
 
 def test_a_vertical_line_takes_its_colour(tmp_path: Path) -> None:
-    figure, model = _render(
-        tmp_path,
-        lines=["y"],
-        actions=[axes_action_add_axis_window_decorator(lower=1.5, upper=1.5, label="mark", color="#00ff00")],
-    )
+    figure, model = _render(tmp_path, lines=['y'], decorations=[vline(1.5, label='mark', color='#00ff00')])
     [axes] = figure.axes
-    [vline] = [line for line in axes.get_lines() if line.get_linestyle() == ":"]
-    assert list(vline.get_xdata()) == [1.5, 1.5]
-    assert vline.get_color() == "#00ff00"
+    [drawn] = [line for line in axes.get_lines() if line.get_linestyle() == ":"]
+    assert list(drawn.get_xdata()) == [1.5, 1.5]
+    assert drawn.get_color() == "#00ff00"
     [decorator] = model.panels[0].decorations
     assert isinstance(decorator, pfig.XSpan) and decorator.label == "mark"
 
 
 def test_a_filled_line_shades_down_to_its_baseline_and_carries_the_legend_label(tmp_path: Path) -> None:
-    figure, _ = _render(
-        tmp_path,
-        lines=[LineArtist(array="y", label="Y", draw_style="stepsPost", fill_color="#336699", fill_alpha=0.5, fill_baseline=0.5)],
-    )
+    figure, _ = _render(tmp_path, lines=[pfig.Line(data=None, y='y', label='Y', draw_style='stepsPost', fill=pfig.Fill(color='#336699', alpha=0.5, baseline=0.5))])
     [axes] = figure.axes
     [fill] = axes.collections
     vertices = np.concatenate([path.vertices for path in fill.get_paths()])
@@ -115,7 +92,7 @@ def test_a_filled_line_shades_down_to_its_baseline_and_carries_the_legend_label(
 
 
 def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Path) -> None:
-    figure, _ = _render(tmp_path, scatters=[ScatterArtist(array="y"), ScatterArtist(array="y", edge_width=0.0, edge_color="black")])
+    figure, _ = _render(tmp_path, scatters=[pfig.Scatter(data=None, y='y'), pfig.Scatter(data=None, y='y', edge_width=0.0, edge_color='black')])
     [axes] = figure.axes
     default, plain = [collection for collection in axes.collections if isinstance(collection, PathCollection)]
     assert tuple(default.get_edgecolor()[0]) == to_rgba("white")
@@ -125,10 +102,10 @@ def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Pat
 
 
 def test_a_negative_scatter_edge_width_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(LimelightError, match="edgeWidth"):
-        _write(tmp_path, scatters=[ScatterArtist(array="y", edge_width=-1.0)])
+    with pytest.raises(ValueError, match="edgeWidth"):
+        _write(tmp_path, scatters=[pfig.Scatter(data=None, y='y', edge_width=-1.0)])
 
 
 def test_a_horizontal_band_with_a_bad_alpha_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(LimelightError, match=r"decorations\[0\]\.alpha: 2(\.0)? must be within 0..1"):
-        _write(tmp_path, lines=["y"], actions=[axes_action_add_y_axis_window_decorator(lower=0.0, upper=1.0, alpha=2.0)])
+    with pytest.raises(ValueError, match=r"decorations\[0\]\.alpha: 2(\.0)? must be within 0..1"):
+        _write(tmp_path, lines=['y'], decorations=[hspan(0.0, 1.0, alpha=2.0)])

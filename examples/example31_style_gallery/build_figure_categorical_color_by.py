@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from common import dataset_path, figure_package
 
-from limelight import AxisDataType, Figure, ScatterArtist
+import pfig
+
+from limelight import Figure
 from limelight.build import run_here
 
 
@@ -20,8 +22,9 @@ def main() -> None:
         data="depth-measurements",
         x="depth-m",
         artists=[
-            ScatterArtist(
-                array="temperature-c",
+            pfig.Scatter(
+                data="depth-measurements",
+                y="temperature-c",
                 label="Measurements",
                 color_by="region",
                 marker="^",
@@ -31,11 +34,11 @@ def main() -> None:
             "Each point's color encodes its region as a category, with one legend entry per region "
             "and a non-default triangle marker."
         ),
-        x_axis=AxisDataType.continuous(label="Depth", unit="m"),
-        y_axis=AxisDataType.continuous(label="Temperature", unit="C"),
+        x_axis=pfig.ContinuousAxis(label="Depth", unit="m"),
+        y_axis=pfig.ContinuousAxis(label="Temperature", unit="C"),
         datasets=[dataset_path("depth-measurements")],
     )
-    print(fig.write_pfig(figure_package("categorical-color-by"), overwrite=True))
+    print(fig.write_pfig(figure_package("categorical-color-by")))
 
 
 if __name__ == "__main__":

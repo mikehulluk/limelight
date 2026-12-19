@@ -14,14 +14,10 @@ matplotlib.use("Agg")
 
 from limelight import Figure
 from limelight import (
-    ControlParameter,
-    DropdownCtrlSpec,
-    FormSpec,
-    LimelightProject,
-    LineArtist,
-    TextControlParameterMatch,
     column,
+    ControlParameter,
     csv_dataset,
+    LimelightProject,
     mpl_subplots,
     read_dataset,
     write_dataset,
@@ -31,7 +27,7 @@ from limelight.figure_package import FigurePackageError
 from conftest import view_of
 
 SCENARIO = ControlParameter.discrete(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
-FORM = FormSpec(controls=[SCENARIO.dropdown()])
+FORM = pfig.Form(controls=[SCENARIO.dropdown()])
 T = np.linspace(0.0, 1.0, 20)
 
 
@@ -54,7 +50,7 @@ def _project() -> LimelightProject:
 
 def test_a_parameter_made_without_a_project_gives_the_match_visible_when_takes():
     match = SCENARIO.when("b")
-    assert match == TextControlParameterMatch(control_parameter="scenario", value="b")
+    assert match.build() == pfig.VisibleWhen(parameter="scenario", equals="b")
     assert match.parameter is SCENARIO
     with pytest.raises(ValueError, match="not an option"):
         SCENARIO.when("c")
@@ -79,10 +75,10 @@ def test_the_same_parameter_added_twice_is_added_once_and_a_different_one_refuse
 
 def test_a_control_made_from_a_parameter_sets_it_and_carries_it():
     control = SCENARIO.dropdown()
-    assert (control.control_parameter, control.parameter) == ("scenario", SCENARIO)
-    assert control == DropdownCtrlSpec(control_parameter="scenario")
+    assert control.parameter is SCENARIO
+    assert control.build() == pfig.Dropdown(parameter="scenario")
     slider = ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider(label="Gain")
-    assert (slider.control_parameter, slider.label) == ("gain", "Gain")
+    assert slider.build() == pfig.Slider(parameter="gain", label="Gain")
 
 
 # --- visible_when in capture ----------------------------------------------------
@@ -131,7 +127,7 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
     opacity = ControlParameter.float(id="opacity", label="Opacity", default=0.5, min=0.0, max=1.0)
     fig, ax = mpl_subplots()
     ax.plot(T, T)
-    fig.configure(id="slider", title="Slider", forms=[FormSpec(controls=[opacity.slider()])])
+    fig.configure(id='slider', title='Slider', forms=[pfig.Form(controls=[opacity.slider()])])
     package = fig.write_pfig(tmp_path / "slider.pfig")
     assert [item.id for item in read_figure_package(package).package.parameters] == [opacity.id]
 
@@ -143,27 +139,13 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
 def test_a_builder_figure_added_to_a_report_brings_its_parameters():
     project = _project()
     project.add_dataset(csv_dataset(id="d", columns={"x": column(T.tolist(), dtype="double"), "y": column(T.tolist(), dtype="double")}))
-    project.add_figure(Figure.line(
-        id="built",
-        title="Built",
-        data="d",
-        x="x",
-        artists=[LineArtist("y", visible_when=SCENARIO.when("b"))],
-        forms=[FormSpec(controls=[ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider()])],
-    ))
+    project.add_figure(Figure.line(id='built', title='Built', data='d', x='x', artists=[pfig.Line(data=None, y='y', visible_when=SCENARIO.when('b'))], forms=[pfig.Form(controls=[ControlParameter.float(id='gain', label='Gain', default=1.0, min=0.0, max=2.0).slider()])]))
     assert [parameter.id for parameter in project.control_parameters] == ["scenario", "gain"]
 
 
 def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
     source = csv_dataset(id="d", columns={"x": column(T.tolist(), dtype="double"), "y": column((T * 2).tolist(), dtype="double")})
-    fig = Figure.line(
-        id="built",
-        title="Built",
-        data=source,
-        x="x",
-        artists=[LineArtist("y", visible_when=SCENARIO.when("b"))],
-        forms=[FORM],
-    )
+    fig = Figure.line(id='built', title='Built', data=source, x='x', artists=[pfig.Line(data=None, y='y', visible_when=SCENARIO.when('b'))], forms=[FORM])
     package = fig.write_pfig(tmp_path / "built.pfig")
     assert [item.id for item in read_figure_package(package).package.parameters] == [SCENARIO.id]
 
@@ -175,7 +157,7 @@ def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path
     fig.configure(id="f", title="F", forms=[FORM])
     project = _project()
     project.add_figure_package(fig.write_pfig(tmp_path / "f.pfig"))
-    project.add_figure_view(view_of(project, "f", id="f-view"))
+    project.add_view(view_of(project, 'f', id='f-view'))
     project.set_story_markdown("@figure(f-view)\n", base_dir=tmp_path)
     from limelight.reader import open_limelight
     from limelight.semantic import check_figures

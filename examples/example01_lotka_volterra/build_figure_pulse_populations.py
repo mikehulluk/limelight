@@ -21,8 +21,8 @@ def main() -> None:
         ),
     )
     end = float(simulation("pulse-input-constant-state")["time"][-1])
-    view = fig.view(id="pulse-populations-pulse").xlim(0.0, end).vline(PULSE_TIME, label="Pulse")
-    print(fig.write_pfig(figure_package("pulse-populations-over-time"), views=[view], overwrite=True))
+    fig.view("pulse-populations-pulse").xlim(0.0, end).vline(PULSE_TIME, label="Pulse")
+    print(fig.write_pfig(figure_package("pulse-populations-over-time")))
 
 
 if __name__ == "__main__":

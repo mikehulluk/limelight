@@ -93,7 +93,7 @@ import pfig
 import seriessource as ss
 
 from . import panel_render
-from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
+from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, csv_dataset, scratch_path
 from .pfig_values import axis_range, ordered, plain
 
 # A plot() of at least this many points is drawn as a large series - written
@@ -143,7 +143,7 @@ _MPL_TO_LINESTYLE = {
     "": "none",
 }
 
-_MPL_TO_AXIS_SCALE = {"linear": "Linear", "log": "Log"}
+_AXIS_SCALES = ("linear", "log")
 
 # What a package can hold (pfig-format.md, 8.3): matplotlib's one-character
 # markers, and a line's styles ("none" draws its markers alone).
@@ -151,6 +151,12 @@ _VALID_MARKERS = pfig.MARKERS
 _VALID_LINESTYLES = ("-", "--", "-.", ":", "none")
 
 _share_counter = itertools.count()
+
+
+class _AutomaticGroup(str):
+    """A share group capture named itself, from a counter for the whole
+    process: named after its figure (`<figure>-share-<n>`) when the figure
+    is made, so the same figure is the same bytes however many came first."""
 
 # pyplot's drawing functions `capture()` sends to the current CapturingAxes.
 _PYPLOT_ROUTES = {
@@ -456,28 +462,27 @@ def _visible_when(method: Any) -> Any:
     def inner(self: "CapturingAxes", *args: Any, visible_when: Any = None, **kwargs: Any) -> Any:
         if visible_when is None:
             return method(self, *args, **kwargs)
-        from .writer import TextControlParameterMatch
+        from .writer import ParameterMatch
 
-        if not isinstance(visible_when, TextControlParameterMatch):
+        if not isinstance(visible_when, ParameterMatch):
             raise TypeError(
                 f"visible_when= takes a match - parameter.when(value) for a ControlParameter - not {visible_when!r}"
             )
         before = len(self._recorded)
         children = {id(child) for child in self.mpl_axes.get_children()}
         result = method(self, *args, **kwargs)
-        shown_when = pfig.VisibleWhen(parameter=visible_when.control_parameter, equals=visible_when.value)
+        shown_when = visible_when.build()
         for recorded in self._recorded[before:]:
             recorded.artist = dataclasses.replace(recorded.artist, visible_when=shown_when)
         parameter = visible_when.parameter
-        if parameter is not None:
-            known = self.control_parameters.get(parameter.id)
-            if known is not None and known != parameter:
-                raise ValueError(f"two different control parameters are both called {parameter.id!r}")
-            self.control_parameters[parameter.id] = parameter
-            if visible_when.value != parameter.data_type.effective_default:
-                for child in self.mpl_axes.get_children():
-                    if id(child) not in children:
-                        _hide(child)
+        known = self.control_parameters.get(parameter.id)
+        if known is not None and known.build() != parameter.build():
+            raise ValueError(f"two different control parameters are both called {parameter.id!r}")
+        self.control_parameters[parameter.id] = parameter
+        if visible_when.value != parameter.data_type.effective_default:
+            for child in self.mpl_axes.get_children():
+                if id(child) not in children:
+                    _hide(child)
         return result
 
     return inner
@@ -543,6 +548,8 @@ class CapturingDataset:
         # captured here, and the project must have added them.
         self.shared: dict[str, Dataset] = {}
         self.package_columns: dict[str, set[str]] = {}
+        # The CSV datasets made of the columns (`csv_datasets`), by group, columns and provenance.
+        self._csv_made: dict[tuple[str, tuple[str, ...], int], Dataset] = {}
 
     def package_column(self, values: Any) -> tuple[Any, str] | None:
         """The dataset and column `values` is, if a dataset read from a file handed it out."""
@@ -629,6 +636,23 @@ class CapturingDataset:
         written here, with their final ids (`<dataset_id>-<key>`)."""
         written = [Dataset(dataclasses.replace(dataset.spec, id=f"{dataset_id}-{key}")) for key, dataset in self._written.items()]
         return [*self._declared.values(), *written]
+
+    def csv_datasets(self, dataset_id: str, *, provenance: Any = None) -> list[Dataset]:
+        """The datasets of the columns captured so far, one CSV dataset of
+        each length (`partition`), made once for each set of columns. A
+        later figure sharing this dataset may have captured more: its copy,
+        with those too, replaces the earlier one in a report
+        (`Dataset.origin` is this)."""
+        made = []
+        for group_id, columns in self.partition(dataset_id).items():
+            key = (group_id, tuple(columns), id(provenance))
+            dataset = self._csv_made.get(key)
+            if dataset is None:
+                dataset = csv_dataset(id=group_id, columns=columns, provenance=provenance)
+                dataset.origin = self
+                self._csv_made[key] = dataset
+            made.append(dataset)
+        return made
 
     def index_for(self, length: int) -> np.ndarray:
         """The implicit x of `plot(y)` - 0, 1, 2, ... - one array per length,
@@ -774,18 +798,18 @@ class CapturingAxes:
         self.title: str | None = None
         self.x_label: str | None = None
         self.y_label: str | None = None
-        self.y_scale: str = "Linear"
-        self.x_scale: str = "Linear"
+        self.y_scale: str = "linear"
+        self.x_scale: str = "linear"
         # The panel's x share group in the real figure: panels with the same
         # one pan/zoom together, as matplotlib's sharex links them. Never
         # left unset - a Limelight panel with no share group joins every
         # other such panel, which is not what an unshared matplotlib Axes
         # does.
-        self.share_x = share_x if share_x is not None else f"panel-{next(_share_counter)}"
+        self.share_x = share_x if share_x is not None else _AutomaticGroup(f"panel-{next(_share_counter)}")
         # The panel's y share group, as matplotlib's sharey links them;
         # unset, its y-axis is its own (as a Limelight y-axis is by default).
         self.share_y: str | None = None
-        # An explicit Panel id, for view_action/to_panel; left unset, both
+        # An explicit Panel id, for panel_ids/to_panel; left unset, both
         # fall back to the figure's default <figure id>-plot<n> naming.
         self.panel_id: str | None = None
         # This panel's height relative to the others in a stacked figure
@@ -2084,10 +2108,10 @@ class CapturingAxes:
     def _set_scale(self, call: str, value: Any, kwargs: dict[str, Any]) -> str:
         uncaptured = _Uncaptured(call)
         getattr(self.mpl_axes, call)(value, **kwargs)
-        scale = _MPL_TO_AXIS_SCALE.get(value) if isinstance(value, str) else None
+        scale = value if value in _AXIS_SCALES else None
         if scale is None:
             uncaptured.add(f"the {value!r} scale (a package's axes are linear or log)")
-            scale = "Linear"
+            scale = "linear"
         uncaptured.keywords(kwargs)
         uncaptured.report()
         return scale
@@ -2208,7 +2232,7 @@ class CapturingAxes:
             shown = None if shown is None else ordered(shown)
             if time:
                 return pfig.TimeAxis(**common, limits=shown, calendar=_CALENDARS.get(self.x_date_kind or "instant"))
-            return pfig.ContinuousAxis(**common, limits=shown, scale="log" if scale == "Log" else None)
+            return pfig.ContinuousAxis(**common, limits=shown, scale="log" if scale == "log" else None)
 
         # An axis turned upside down (imshow's origin "upper", invert_yaxis()) stays so.
         x_axis = axis("x", _axis_categories(self.mpl_axes.xaxis) or self.x_categories, self.mpl_axes.xaxis_inverted(),
@@ -2278,9 +2302,11 @@ class CapturingFigure:
         # size when `configure` gives none.
         self.figsize_aspect: float | None = None
         self.provenance: Any | None = None
-        # Forms of controls shown with the figure (`FormSpec`s): nothing
+        # Forms of controls shown with the figure (`pfig.Form`s): nothing
         # matplotlib draws, so they are given here rather than captured.
         self.forms: list[Any] = []
+        # The views registered with `view(...)`, in order.
+        self.views: list[Any] = []
 
     def _follow_the_real_figure(self) -> None:
         """Takes what the matplotlib figure itself says - however its Axes
@@ -2292,13 +2318,14 @@ class CapturingFigure:
         by_axes = {id(panel.mpl_axes): panel for panel in self.panels}
         for panel in self.panels:
             x_linked = [by_axes[id(a)] for a in panel.mpl_axes.get_shared_x_axes().get_siblings(panel.mpl_axes) if id(a) in by_axes]
-            if len(x_linked) > 1 and all(p.share_x.startswith("panel-") for p in x_linked):
+            if len(x_linked) > 1 and all(isinstance(p.share_x, _AutomaticGroup) and p.share_x.startswith("panel-")
+                                         for p in x_linked):
                 group = min(p.share_x for p in x_linked)
                 for linked in x_linked:
                     linked.share_x = group
             y_linked = [by_axes[id(a)] for a in panel.mpl_axes.get_shared_y_axes().get_siblings(panel.mpl_axes) if id(a) in by_axes]
             if len(y_linked) > 1 and all(p.share_y is None for p in y_linked):
-                group = f"share-y-{next(_share_counter)}"
+                group = _AutomaticGroup(f"share-y-{next(_share_counter)}")
                 for linked in y_linked:
                     linked.share_y = group
             spec = panel.mpl_axes.get_subplotspec()
@@ -2363,7 +2390,8 @@ class CapturingFigure:
     ) -> "CapturingFigure":
         """Set what the figure is: its id, title, captions, size, dataset, provenance and forms.
 
-        `caption` is shown with the figure and in the table of figures.
+        `caption` is shown with the figure and in the table of figures;
+        `size` is a `pfig.Size` and `forms` are `pfig.Form`s.
 
         A form's controls made with `parameter.dropdown()`/`.slider()`, like
         `visible_when=parameter.when(...)` matches, bring their parameters:
@@ -2385,116 +2413,100 @@ class CapturingFigure:
             self.provenance = provenance
         return self
 
-    def view_action(self, panel_index: int, action: Any) -> Any:
-        """A `FigureViewAction` aimed at `self.panels[panel_index]`, without
-        having to know or compute the panel's id string yourself. Needs
-        `configure(id=...)` (or an `id` given to `add_figure`)
-        first, since a panel's id is `<figure id>-plot<n>` by default."""
-
-        from .writer import FigureViewAction, panel_axes_id
+    def panel_ids(self) -> list[str]:
+        """The id of each panel, in order, as the figure carries it: its own
+        `panel_id`, or one named after the figure. Needs the figure's id."""
+        from .writer import panel_axes_id
 
         if self.id is None:
-            raise ValueError("view_action needs this figure's id - call configure(id=...) first")
-        panel = self.panels[panel_index]
-        panel_id = panel.panel_id or panel_axes_id(self.id, panel_index + 1)
-        return FigureViewAction(ref=panel_id, action=action)
+            raise ValueError("the figure has no id yet - call configure(id=...) first")
+        return [panel.panel_id or panel_axes_id(self.id, number) for number, panel in enumerate(self.panels, start=1)]
 
-    def view(self, id: str | None = None) -> Any:
-        """A `FigureViewBuilder` for this figure - `.xlim()`, `.shade_regions()`,
-        `.hline()`/`.vline()`, `.annotate()`, chained, instead of building a
-        raw list of actions by hand. Needs `configure(id=...)`
-        (or an `id` already given to `add_figure`) first.
-
-        Its methods take `panel=1` (the first) by default, matching this
-        figure's own panels in the order they were captured; a panel given
-        an explicit `panel_id` of its own isn't resolved by panel number
-        here - use `view_action` for that case.
-        """
-
-        from .writer import FigureViewBuilder
+    def view(self, id: str) -> Any:
+        """A new view of this figure, called `id`, registered on it - `.xlim()`,
+        `.shade_regions()`, `.hline()`, `.arrow()`, ... chained - which travels
+        with the figure into its package or report. Needs `configure(id=...)`
+        first. Its methods take `panel=`: a panel's number, from 1, or its id."""
+        from .writer import ViewBuilder, unique_views
 
         if self.id is None:
             raise ValueError("view() needs this figure's id - call configure(id=...) first")
-        return FigureViewBuilder(self.id, id=id)
+        view = ViewBuilder(self.id, id)
+        self.views.append(view)
+        unique_views(self.views, self.id)
+        return view
 
     def savefig(self, path: Any, **kwargs: Any) -> None:
         self.mpl_figure.savefig(path, **kwargs)
 
-    def write_pfig(
-        self,
-        path: str | Path,
-        *,
-        context: Any | None = None,
-        views: Sequence[Any] = (),
-        overwrite: bool = False,
-    ) -> Path:
-        """Write this figure as a figure package: one figure, compiled, in a
-        file of its own, for `LimelightProject.add_figure_package` to add to a
-        report without this script or matplotlib (see figure_package).
+    def write_pfig(self, path: str | Path, *, context: Any | None = None) -> Path:
+        """Write this figure as a figure package, replacing what is there:
+        one figure, compiled, in a file of its own, for
+        `LimelightProject.add_figure_package` to add to a report without this
+        script or matplotlib (see figure_package).
 
         `path` ends `.pfig` (a zip, holding every file its datasets read) or
         `.pfigf` (a folder, which names the files the script read where they
-        are). It captures what `add_figure` would,
-        so `configure(id=..., title=...)` first. `views` are this figure's
-        views - `fig.view(id=...)` builders - which travel
-        with it; with none, it holds one plain view with the figure's id, so
-        a story places it as `@figure(figure-id)`. `context` (`FigureContext.default()` when unset) says the
-        page, typography and dpi the package's preview.png is drawn for, and
+        are). It holds what `add_figure` would add, so `configure(id=...,
+        title=...)` first: with the views registered (`fig.view("id")`), or
+        with none one plain view with the figure's id, which a story places
+        as `@figure(figure-id)`. `context` (`FigureContext()` when unset)
+        says the page, typography and dpi its preview.png is drawn for, and
         whether it is stamped DRAFT; the figure itself is drawn on a copy and
         left as it was.
         """
 
         from .figure_package import write_figure_package
 
-        return write_figure_package(self, path, context=context, views=views, overwrite=overwrite)
+        return write_figure_package(self, path, context=context)
 
-    def _add_to(
-        self,
-        project: Any,
-        *,
-        id: str | None = None,
-        title: str | None = None,
-        caption: str | None = None,
-        size: Any | None = None,
-        dataset_id: str | None = None,
-        provenance: Any | None = None,
-    ) -> Any:
-        self.configure(
-            id=id,
-            title=title,
-            caption=caption,
-            size=size,
-            dataset_id=dataset_id,
-            provenance=provenance,
-        )
+    def to_figure(self) -> Any:
+        """The figure as pfig's model, ready to add or write
+        (`writer.FigureParts`): its panels, bound to the datasets their
+        columns went into (`<dataset_id>`, `<dataset_id>-n<length>` for
+        another length, and `<dataset_id>-<key>` for what capture wrote),
+        with share groups named after the figure; its views, forms and
+        the control parameters they use. Calls made on its axes after this
+        draw on the preview only, with a warning."""
+        from .writer import FigureParts, lowered
+
         if self.id is None or self.title is None:
-            raise ValueError("add_figure needs an id and a title, directly or via configure()")
+            raise ValueError("the figure needs an id and a title: configure(id=..., title=...)")
         if self.dataset_id is None:
-            # _add_mpl_figure's own default, written back so name_for's
-            # caller can read the dataset id this figure actually ended up
-            # registered under, rather than guess it matches that default.
+            # Written back, so another figure sharing this CapturingDataset
+            # draws from the same datasets.
             self.dataset_id = f"{self.id}-data"
+        dataset_id = self.dataset_id
+        if any(panel.dataset is not self.dataset for panel in self.panels):
+            raise ValueError(f"figure {self.id!r}: its panels capture into different CapturingDatasets; build them "
+                             "with one subplots() call, or pass the same dataset= to each")
         self._follow_the_real_figure()
-        size = self.size
-        if size is None and self.figsize_aspect is not None:
-            from .writer import FigureSize
-
-            size = FigureSize(aspect=self.figsize_aspect)
         if self._needs_frames():
             self.place_panels()
-        figure_spec = project._add_mpl_figure(
-            id=self.id,
-            title=self.title,
-            caption=self.caption,
-            size=size,
-            panels=self.panels,
-            dataset_id=self.dataset_id,
-            provenance=self.provenance,
-            forms=self.forms,
-        )
+        captured = self.dataset
+        datasets = [*captured.csv_datasets(dataset_id, provenance=self.provenance),
+                    *captured.series_datasets(dataset_id)]
+        shared = list(captured.shared.values())
+        # A figure that captured no columns of its own - everything it plots
+        # is a shared dataset's - has no `<id>-data` to stand in for its panels.
+        panel_data = dataset_id if captured.columns or not shared else shared[0].id
+        size = self.size
+        if size is None and self.figsize_aspect is not None:
+            size = pfig.Size(aspect=self.figsize_aspect)
+        parameters: dict[str, Any] = {}
+        for panel in self.panels:
+            parameters.update(panel.control_parameters)
+        panels = [panel.to_panel(id=panel_id, data=panel_data, written=dataset_id)
+                  for panel, panel_id in zip(self.panels, self.panel_ids())]
+        figure = pfig.Figure(id=self.id, title=self.title, caption=self.caption, size=size,
+                             panels=_named_share_groups(self.id, panels), forms=self.forms)
+        figure = lowered(figure, parameters)
         for panel in self.panels:
             panel._added_as = self.id
-        return figure_spec
+        panel_ids = [panel.id for panel in figure.panels]
+        return FigureParts(figure=figure, views=tuple(view.build(panel_ids) for view in self.views),
+                           parameters=tuple(parameter.build() for parameter in parameters.values()),
+                           datasets=tuple(datasets), shared=tuple(shared))
 
     def __getattr__(self, name: str) -> Any:
         # Same passthrough as CapturingAxes: fig.tight_layout(), fig.suptitle(...),
@@ -2502,6 +2514,20 @@ class CapturingFigure:
         if name == "mpl_figure":
             raise AttributeError(name)
         return getattr(self.mpl_figure, name)
+
+
+def _named_share_groups(figure_id: str, panels: Sequence[pfig.Panel]) -> list[pfig.Panel]:
+    """The panels with each share group capture named itself made
+    `<figure id>-share-<n>`, in the order the panels name them."""
+    renamed: dict[str, str] = {}
+
+    def named(axis: Any) -> Any:
+        if not isinstance(axis.share_group, _AutomaticGroup):
+            return axis
+        name = renamed.setdefault(axis.share_group, f"{figure_id}-share-{len(renamed) + 1}")
+        return dataclasses.replace(axis, share_group=name)
+
+    return [dataclasses.replace(panel, x=named(panel.x), y=named(panel.y)) for panel in panels]
 
 
 def _share_groups(nrows: int, ncols: int, share: Any, share_name: str | None, *, axis: str) -> np.ndarray:
@@ -2514,19 +2540,20 @@ def _share_groups(nrows: int, ncols: int, share: Any, share_name: str | None, *,
 
     token = next(_share_counter)
     base = share_name if share_name is not None else f"share-{axis}-{token}"
+    named = str if share_name is not None else _AutomaticGroup
     groups = np.empty((nrows, ncols), dtype=object)
     for row in range(nrows):
         for column in range(ncols):
             if share is True or share == "all":
-                groups[row, column] = base
+                groups[row, column] = named(base)
             elif share == "col":
-                groups[row, column] = f"{base}-col{column}"
+                groups[row, column] = named(f"{base}-col{column}")
             elif share == "row":
-                groups[row, column] = f"{base}-row{row}"
+                groups[row, column] = named(f"{base}-row{row}")
             elif share_name is not None:
                 groups[row, column] = share_name
             elif axis == "x":
-                groups[row, column] = f"panel-{token}-{row}-{column}"
+                groups[row, column] = _AutomaticGroup(f"panel-{token}-{row}-{column}")
             else:
                 groups[row, column] = None
     return groups

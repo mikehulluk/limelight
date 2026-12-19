@@ -6,17 +6,19 @@ import logging
 import math
 import re
 import shutil
-from collections import Counter
 import dataclasses
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import MappingProxyType
-from typing import Any, Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
 import pfig
 import seriessource as ss
+
+if TYPE_CHECKING:
+    from .mpl_capture import CapturingFigure
 
 from .images import (
     DEFAULT_MAX_WIDTH,
@@ -27,10 +29,7 @@ from .images import (
 from .geometry import PageGeometry, StorySpacing
 from .datasets import Dataset, HdfColumn, column, as_dataset, csv_dataset, hdf_column, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .package_io import replacing, write_zip
-from .pfig_values import CALENDARS, panel_axes_id
-from .pfig_values import axis_range as _axis_limit
-from .pfig_values import plain
-from .pfig_values import ordered as _ordered
+from .pfig_values import axis_range, ordered, panel_axes_id, plain
 from . import manifest
 from .manifest import FrontMatter, MetadataEntry
 from .errors import LimelightError
@@ -85,7 +84,7 @@ def summary_statistics(values: Sequence[float]) -> dict[str, float]:
 
     Intended for precomputing small summary tables at example-build time -
     the result is ordinary Python data meant to be written straight into an
-    column()/TableViewSpec, not evaluated by any Limelight runtime transform.
+    column()/pfig.Table, not evaluated by any Limelight runtime transform.
     """
     if not values:
         raise ValueError("summary_statistics requires at least one value")
@@ -228,110 +227,6 @@ def _sign_all(content: bytes, signers: Sequence[tuple[str, bytes]]) -> list[Docu
     return [sign_document(content, signer=name, private_key_bytes=private_key) for name, private_key in signers]
 
 
-ALIGNMENTS = {"Left", "Center", "Right"}
-FONT_STYLES = {"Bold", "Italic"}
-AXIS_SCALES = {"Linear", "Log"}
-MISSING_MARKERS = {"cross", "none"}
-DRAW_STYLES = {"straight", "stepsPre", "stepsPost", "stepsMid"}
-
-
-def _choice(name: str, choices: set[str], value: str) -> str:
-    if value not in choices:
-        raise ValueError(f"Unsupported {name} {value!r}; expected one of {', '.join(sorted(choices))}")
-    return value
-
-
-def _optional_choice(name: str, choices: set[str], value: str | None) -> str | None:
-    return None if value is None else _choice(name, choices, value)
-
-
-@dataclass(frozen=True)
-class AxisDataType:
-    """An axis of a panel, built into pfig's model (`build`): a number line
-    (`continuous`), categories (`discrete`) or time (`time_series`).
-
-    `label` and `share_group` are every axis's; `unit` and `scale` a number
-    line's, `calendar` a time axis's (`CalendarDay`, `monthOrdinal1970`, or
-    none for instants) and `categories` a discrete axis's.
-    """
-
-    kind: str
-    label: str | None = None
-    unit: str | None = None
-    calendar: str | None = None
-    share_group: str | None = None
-    scale: str = "Linear"
-    categories: tuple[str, ...] | None = None
-    # True draws the axis from high to low (an image's row 0 at the top).
-    inverted: bool | None = None
-
-    @classmethod
-    def continuous(
-        cls,
-        *,
-        label: str | None = None,
-        unit: str | None = None,
-        share_group: str | None = None,
-        scale: str = "Linear",
-        inverted: bool | None = None,
-    ) -> "AxisDataType":
-        return cls("continuous", label=label, unit=unit, share_group=share_group, scale=scale,
-                   inverted=inverted)
-
-    @classmethod
-    def discrete(
-        cls,
-        *,
-        label: str | None = None,
-        share_group: str | None = None,
-        categories: Sequence[str] | None = None,
-        inverted: bool | None = None,
-    ) -> "AxisDataType":
-        """A discrete axis. `categories` fixes the order of its rows (or
-        columns), and every value drawn on it must be one of them; left out,
-        categories follow first appearance across the axes' artists. It has
-        no unit: its values are names, not quantities."""
-        if categories is not None:
-            categories = tuple(categories)
-            if not categories:
-                raise ValueError("A discrete axis's categories must not be empty")
-            duplicates = sorted(category for category, count in Counter(categories).items() if count > 1)
-            if duplicates:
-                raise ValueError(f"A discrete axis's categories repeat {duplicates!r}")
-        return cls("discrete", label=label, share_group=share_group, categories=categories,
-                   inverted=inverted)
-
-    @classmethod
-    def time_series(
-        cls,
-        *,
-        label: str | None = None,
-        calendar: str | None = None,
-        share_group: str | None = None,
-        inverted: bool | None = None,
-    ) -> "AxisDataType":
-        return cls("timeSeries", label=label, calendar=calendar, share_group=share_group, inverted=inverted)
-
-    def build(self, limits: "pfig.Range | None" = None) -> pfig.Axis:
-        """The axis as pfig's model, showing `limits` (a panel's own, set by
-        its actions) when given."""
-        common = {"label": self.label, "share_group": self.share_group, "inverted": True if self.inverted else None}
-        if self.kind == "discrete":
-            if limits is not None:
-                raise ValueError("a discrete axis takes no limits")
-            return pfig.DiscreteAxis(**common, categories=self.categories or None)
-        if self.kind == "timeSeries":
-            if self.calendar not in CALENDARS:
-                raise ValueError(f"Unsupported calendar {self.calendar!r}; expected one of "
-                                 f"{', '.join(name for name in CALENDARS if name)}")
-            return pfig.TimeAxis(**common, limits=limits, calendar=CALENDARS[self.calendar])
-        if self.kind == "continuous":
-            _choice("AxisScale", AXIS_SCALES, self.scale)
-            return pfig.ContinuousAxis(**common, limits=limits, unit=self.unit or None,
-                                       scale="log" if self.scale == "Log" else None)
-        raise ValueError(f"Unsupported axis data type {self.kind!r}")
-
-
 def _is_remote_reference(source: str) -> bool:
     lowered = source.lower()
     return lowered.startswith(("http://", "https://", "data:", "//"))
@@ -360,34 +255,6 @@ def _image_id_from_source(source: str) -> str:
 
 
 @dataclass(frozen=True)
-class ImageWidth:
-    """How wide an image is drawn, in millimetres or as a percent of the column.
-
-    This is layout, not packaging: an image can be stored at 1600px for print
-    quality and drawn at 40mm. Use `ImageWidth.millimetres` or
-    `ImageWidth.percent` rather than constructing one directly.
-    """
-
-    millimetres_value: float | None = None
-    percent_value: float | None = None
-
-    @classmethod
-    def millimetres(cls, value: float) -> "ImageWidth":
-        return cls(millimetres_value=value)
-
-    @classmethod
-    def percent(cls, value: float) -> "ImageWidth":
-        return cls(percent_value=value)
-
-    def build(self) -> "pfig.Millimetres | pfig.Percent":
-        """The width as pfig's model, for a figure's size."""
-        if self.millimetres_value is not None:
-            return pfig.Millimetres(value=plain(self.millimetres_value))
-        if self.percent_value is not None:
-            return pfig.Percent(value=plain(self.percent_value))
-        raise ValueError("ImageWidth must be millimetres or percent")
-
-@dataclass(frozen=True)
 class _DeclaredImage:
     """Settings `add_image` pinned for one source file.
 
@@ -402,7 +269,7 @@ class _DeclaredImage:
     max_width: int | None
     format: str | None
     quality: int | None
-    display_width: "ImageWidth | None"
+    display_width: "pfig.Millimetres | pfig.Percent | None"
 
 
 @dataclass(frozen=True)
@@ -433,7 +300,7 @@ class ImageAsset:
     source_path: Path
     path: str
     converted: ConvertedImage
-    display_width: "ImageWidth | None" = None
+    display_width: "pfig.Millimetres | pfig.Percent | None" = None
 
     @property
     def svg_path(self) -> str | None:
@@ -454,303 +321,12 @@ class ImageAsset:
             id=self.id,
             path=self.path,
             format=self.converted.format,
-            display_width=None if self.display_width is None else self.display_width.build(),
+            display_width=self.display_width,
             svg_path=self.svg_path,
         )
 
 
-def _visible(match: "TextControlParameterMatch | None") -> pfig.VisibleWhen | None:
-    return None if match is None else pfig.VisibleWhen(parameter=match.control_parameter, equals=match.value)
-
-
-@dataclass
-class LineArtist:
-    array: str
-    label: str | None = None
-    data: str | None = None
-    alpha: float | None = None
-    x: str | None = None
-    color: str | None = None
-    # "-" (default), "--", "-." or ":"; or "none", to draw the markers alone.
-    linestyle: str | None = None
-    linewidth: float | None = None
-    # "straight" (default), "stepsPre", "stepsPost" or "stepsMid": how samples are joined.
-    draw_style: str | None = None
-    marker: str | None = None
-    # "cross" (default) or "none": how a missing (null/NaN) sample is shown.
-    missing_marker: str | None = None
-    # Shades the area between the line and `fill_baseline` (0 by default).
-    # Pair with draw_style="stepsPost" and narrow, regularly-spaced samples
-    # for a histogram look, each sample held as a rectangle to the next.
-    fill_color: str | None = None
-    fill_alpha: float | None = None
-    fill_baseline: float | None = None
-    visible_when: "TextControlParameterMatch | None" = None
-
-    def build(self, data: str | None = None, x: str | None = None) -> pfig.Line:
-        """The line as pfig's model; `data` and `x` are its panel's, for an
-        artist that names neither."""
-        fill = None
-        if self.fill_color is not None:
-            fill = pfig.Fill(color=self.fill_color, alpha=plain(self.fill_alpha), baseline=plain(self.fill_baseline))
-        elif self.fill_alpha is not None or self.fill_baseline is not None:
-            raise ValueError(f"line {self.array!r} has a fill_alpha or fill_baseline and no fill_color")
-        return pfig.Line(
-            data=self.data or data, y=self.array, x=self.x or x or None, label=self.label,
-            visible_when=_visible(self.visible_when), color=self.color, alpha=plain(self.alpha),
-            line_style=self.linestyle, line_width=plain(self.linewidth),
-            draw_style=_optional_choice("DrawStyle", DRAW_STYLES, self.draw_style), marker=self.marker,
-            missing_marker=_optional_choice("MissingMarker", MISSING_MARKERS, self.missing_marker), fill=fill)
-
-
-@dataclass
-class ScatterArtist:
-    array: str
-    label: str | None = None
-    data: str | None = None
-    x: str | None = None
-    color_by: str | None = None
-    size_by: str | None = None
-    color: str | None = None
-    marker: str | None = None
-    alpha: float | None = None
-    # Every marker's area in points squared (24 when unset), unless size_by
-    # gives one per point.
-    size: float | None = None
-    # A numeric color_by draws a colour bar unless colorbar=False, labelled
-    # color_label (the color_by column's name when unset).
-    colorbar: bool | None = None
-    color_label: str | None = None
-    # Each marker's outline: white and 0.45pt wide when unset. Set
-    # edge_width=0.0 (or edge_color matching color) for a dense scatter
-    # with no visible edge between overlapping markers.
-    edge_color: str | None = None
-    edge_width: float | None = None
-    visible_when: "TextControlParameterMatch | None" = None
-
-    def build(self, data: str | None = None, x: str | None = None) -> pfig.Scatter:
-        """The scatter as pfig's model; `data` and `x` are its panel's, for
-        an artist that names neither."""
-        # No colorBy has no colour bar: a `False` beside none says nothing.
-        colorbar = None if self.color_by is None and self.colorbar is False else self.colorbar
-        return pfig.Scatter(
-            data=self.data or data, y=self.array, x=self.x or x or None, label=self.label,
-            visible_when=_visible(self.visible_when), color=self.color, color_by=self.color_by or None,
-            colorbar=colorbar, color_label=self.color_label, size_by=self.size_by or None, size=plain(self.size),
-            marker=self.marker, alpha=plain(self.alpha), edge_color=self.edge_color,
-            edge_width=plain(self.edge_width))
-
-
-Frame = tuple[float, float, float, float]
-"""A panel's exact place in its figure: (left, bottom, width, height), each a
-fraction of the figure, as matplotlib's `add_axes` takes them."""
-
-
-@dataclass(frozen=True)
-class FigureSize:
-    """How big a figure is drawn in the story and on the page.
-
-    `width` is millimetres or a percent of the text column, as for an image;
-    left unset, the figure fills the column. `aspect` is height over width;
-    left unset, it follows from how many panels are stacked.
-    """
-
-    width: ImageWidth | None = None
-    aspect: float | None = None
-
-    def build(self) -> pfig.Size:
-        return pfig.Size(width=None if self.width is None else self.width.build(), aspect=plain(self.aspect))
-
-
-def _frame(value: Frame | None) -> pfig.Frame | None:
-    if value is None:
-        return None
-    left, bottom, width, height = (plain(item) for item in value)
-    return pfig.Frame(left=left, bottom=bottom, width=width, height=height)
-
-
-@dataclass
-class Panel:
-    """One panel of a figure, built into pfig's `Panel`.
-
-    `artists` are drawn in the order given, and `actions` are the panel's
-    own limits and decorations, which the `axes_action_*` helpers build.
-    `data` and `x` are the dataset and the x column the artists on this
-    panel plot against unless one names its own, so a panel says them once
-    and a panel showing another dataset differs from its neighbours in that
-    one line.
-
-    `artists` takes a shorthand for a line as well as the artists: an array
-    name, or an (array, label) pair.
-
-    Panels without a `frame` are stacked top to bottom in the order they are
-    given, each `height` tall relative to the others (all 1 by default); a
-    `frame` places the panel exactly instead and takes it out of the stack.
-    A panel given no `x_axis` gets one from its x column when its figure
-    is added to a project, however the figure was made: a time axis for
-    moments and days, a continuous one for anything else.
-
-    Panels whose x-axes name no `share_group` pan and zoom together, as one
-    figure; give a panel's `x_axis` a `share_group` of its own to take it
-    out of that, which is what side-by-side panels usually want. Y-axes are
-    linked only when their `y_axis` names the same `share_group`.
-    """
-
-    artists: Sequence["str | tuple[str, str] | Artist"] = ()
-    # Limits and decorations: what a panel shows besides its artists.
-    actions: Sequence["AxesAction"] = ()
-    x_axis: "AxisDataType | None" = None
-    y_axis: "AxisDataType | None" = None
-    title: str | None = None
-    caption: str | None = None
-    data: str | None = None
-    x: str | None = None
-    id: str | None = None
-    height: float | None = None
-    frame: Frame | None = None
-    # False leaves the panel's legend out; unset, it has one whenever an
-    # artist on it is labelled.
-    legend: bool | None = None
-
-    def build(self, panel_id: str) -> pfig.Panel:
-        """The panel as pfig's model, called `panel_id` unless it names its own `id`."""
-        limits: dict[str, pfig.Range] = {}
-        decorations = []
-        for action in self.actions:
-            if not isinstance(action, AxesAction):
-                raise TypeError(f"a panel's actions are limits and decorations (axes_action_*), not "
-                                f"{type(action).__name__}")
-            if action.decoration is not None:
-                decorations.append(action.decoration)
-            else:
-                # The last limits of an axis are the ones drawn.
-                limits[action.axis] = _ordered(action.limits)
-        x_axis = self.x_axis or AxisDataType.continuous(label=self.x)
-        y_axis = self.y_axis or AxisDataType.continuous(label="Value")
-        return pfig.Panel(
-            id=self.id or panel_id,
-            x=x_axis.build(limits.get("x")),
-            y=y_axis.build(limits.get("y")),
-            artists=[_to_artist(item).build(self.data, self.x) for item in self.artists],
-            decorations=decorations, title=self.title, caption=self.caption, legend=self.legend,
-            height=plain(self.height), frame=_frame(self.frame))
-
-
-def _places_time(spec: ss.RecordingSpec, x: str | None, y: str) -> bool:
-    """Whether column `x` of `spec` - for none, the x of the table holding
-    `y` - is of moments or days: what a time axis places. False for a column
-    there is not, which writing refuses."""
-    try:
-        if not x:
-            return ss.axis_kind(spec.table_of(y)) in ("utc", "dates")
-        return spec.column(x).dtype in ("datetime", "date", "calendarPeriod")
-    except KeyError:
-        return False
-
-
-def _to_artist(item: "str | tuple[str, str] | Artist") -> "Artist":
-    """An artist, from itself or a line's shorthand."""
-    if isinstance(item, tuple):
-        return LineArtist(array=item[0], label=item[1])
-    if isinstance(item, str):
-        return LineArtist(array=item, label=item)
-    if not isinstance(item, (LineArtist, ScatterArtist, StemArtist, TimeSeriesArtist, ImageArtist)):
-        raise TypeError(f"a panel's artist is a LineArtist, ScatterArtist, StemArtist, TimeSeriesArtist or "
-                        f"ImageArtist (or a line's array name), not {type(item).__name__}")
-    return item
-
-
-@dataclass
-class TimeSeriesArtist:
-    data: str
-    array: str
-    label: str | None = None
-    target_buckets: int | None = None
-    color: str | None = None
-    fill_color: str | None = None
-    fill_alpha: float | None = None
-    # "cross" (default) or "none": how a missing sample is shown in the raw view.
-    missing_marker: str | None = None
-    visible_when: "TextControlParameterMatch | None" = None
-
-    def build(self, data: str | None = None, x: str | None = None) -> pfig.TimeSeries:
-        """The series as pfig's model: it always names its own dataset."""
-        return pfig.TimeSeries(
-            data=self.data, y=self.array, label=self.label, visible_when=_visible(self.visible_when),
-            color=self.color, fill_color=self.fill_color, fill_alpha=plain(self.fill_alpha),
-            target_buckets=self.target_buckets,
-            missing_marker=_optional_choice("MissingMarker", MISSING_MARKERS, self.missing_marker))
-
-
-IMAGE_SCALES = {"linear", "log"}
-IMAGE_INTERPOLATIONS = {"nearest", "auto"}
-IMAGE_ASPECTS = {"auto", "equal"}
-
-
-@dataclass
-class ImageArtist:
-    """An image of a dataset (a recording's `images`, doc/seriessource.md
-    section 18), each cell coloured by its value: its columns across the
-    panel's x axis and its rows up its y axis, placed by the image's
-    coordinates. An image file's row 0 is its top: draw it upright with
-    `inverted=True` on the panel's y axis.
-
-    `colormap` is one of `pfig.COLORMAPS` (`viridis` when unset), or for a
-    category image `tab10` or `tab20`. `vmin`/`vmax` default to the image's
-    finite minimum and maximum; `scale="log"` needs `vmin`. A colour bar is
-    drawn unless `colorbar=False`, labelled `color_label` (the image's label
-    and unit when unset). Missing cells (NaN, and values <= 0 on a log
-    scale) are drawn in `missing_color`, transparent when unset."""
-
-    data: str
-    image: str
-    label: str | None = None
-    colormap: str | None = None
-    vmin: float | None = None
-    vmax: float | None = None
-    scale: str | None = None
-    colorbar: bool | None = None
-    color_label: str | None = None
-    # "nearest" (default) or "auto": antialiased when there are more cells than pixels.
-    interpolation: str | None = None
-    # "auto" (default) or "equal": one unit as long across as up.
-    aspect: str | None = None
-    alpha: float | None = None
-    missing_color: str | None = None
-    visible_when: "TextControlParameterMatch | None" = None
-
-    def build(self, data: str | None = None, x: str | None = None) -> pfig.Image:
-        """The image as pfig's model: it always names its own dataset."""
-        return pfig.Image(
-            data=self.data, image=self.image, label=self.label, visible_when=_visible(self.visible_when),
-            colormap=self.colormap, vmin=plain(self.vmin), vmax=plain(self.vmax),
-            scale=_optional_choice("ImageScale", IMAGE_SCALES, self.scale), colorbar=self.colorbar,
-            color_label=self.color_label,
-            interpolation=_optional_choice("ImageInterpolation", IMAGE_INTERPOLATIONS, self.interpolation),
-            aspect=_optional_choice("ImageAspect", IMAGE_ASPECTS, self.aspect), alpha=plain(self.alpha),
-            missing_color=self.missing_color)
-
-
-@dataclass
-class StemArtist:
-    array: str
-    label: str | None = None
-    data: str | None = None
-    x: str | None = None
-    baseline: float | None = None
-    color: str | None = None
-    visible_when: "TextControlParameterMatch | None" = None
-
-    def build(self, data: str | None = None, x: str | None = None) -> pfig.Stem:
-        """The stems as pfig's model; `data` and `x` are its panel's, for an
-        artist that names neither. A baseline of 0 is the format's default."""
-        return pfig.Stem(
-            data=self.data or data, y=self.array, x=self.x or x or None, label=self.label,
-            visible_when=_visible(self.visible_when), baseline=plain(self.baseline) or None, color=self.color)
-
-
-# What a panel draws, in its order.
-Artist = LineArtist | ScatterArtist | StemArtist | TimeSeriesArtist | ImageArtist
+# --- control parameters ----------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -782,8 +358,11 @@ class ControlParameterDataType:
 class ControlParameter:
     """A value the reader sets with a control, shared by every figure that uses it.
 
-    Made with `discrete`, `integer` or `float`, and checked as it is made;
-    `build` gives pfig's model of it, which a figure's document lists.
+    Made with `discrete`, `integer` or `float`, and checked as it is made
+    (ValueError); `build` gives pfig's model of it, which a figure's document
+    lists. What it makes - `when(value)` for an artist's `visible_when=`,
+    `dropdown()` and `slider()` for a `pfig.Form`'s controls - carry it, so a
+    figure that uses them brings the parameter with it.
     """
 
     id: str
@@ -808,12 +387,12 @@ class ControlParameter:
         default, minimum, maximum = self.data_type.default, self.data_type.min, self.data_type.max
         if None in (default, minimum, maximum):
             raise ValueError(f"ControlParameter {self.id!r} needs a default, a min and a max: a slider steps "
-                                 "between them")
+                             "between them")
         if minimum > maximum:
             raise ValueError(f"ControlParameter {self.id!r} min {minimum!r} is greater than max {maximum!r}")
         if not minimum <= default <= maximum:
             raise ValueError(f"ControlParameter {self.id!r} default {default!r} is outside min..max "
-                                 f"({minimum!r}..{maximum!r})")
+                             f"({minimum!r}..{maximum!r})")
 
     @classmethod
     def discrete(
@@ -849,567 +428,348 @@ class ControlParameter:
         model = pfig.IntegerParameter if data_type.kind == "integer" else pfig.FloatParameter
         return model(id=self.id, label=self.label, default=data_type.default, min=data_type.min, max=data_type.max)
 
-    def dropdown(self, *, label: str | None = None) -> "DropdownCtrlSpec":
-        """A dropdown that sets this parameter, for a figure's form. The figure
-        brings the parameter with it."""
-        return DropdownCtrlSpec(control_parameter=self.id, label=label, parameter=self)
+    def dropdown(self, *, label: str | None = None) -> "ParameterDropdown":
+        """A dropdown that sets this parameter, for a `pfig.Form`'s controls."""
+        return ParameterDropdown(parameter=self, label=label)
 
-    def slider(self, *, label: str | None = None) -> "SliderCtrlSpec":
-        """A slider that sets this parameter, for a figure's form. The figure
-        brings the parameter with it."""
-        return SliderCtrlSpec(control_parameter=self.id, label=label, parameter=self)
+    def slider(self, *, label: str | None = None) -> "ParameterSlider":
+        """A slider that sets this parameter, for a `pfig.Form`'s controls."""
+        return ParameterSlider(parameter=self, label=label)
 
-    def when(self, value: str) -> "TextControlParameterMatch":
-        """The match `visible_when=` takes: shown while this parameter is `value`.
-
-        The match keeps the parameter, so a captured figure that uses it knows
-        the parameter - its default, for the preview - and its package carries it.
-        """
+    def when(self, value: str) -> "ParameterMatch":
+        """What an artist's `visible_when=` takes: shown while this parameter is `value`."""
         options = [option.value for option in self.data_type.options]
         if options and value not in options:
             raise ValueError(f"{value!r} is not an option of control parameter {self.id!r}: {', '.join(options)}")
-        return TextControlParameterMatch(control_parameter=self.id, value=value, parameter=self)
+        return ParameterMatch(parameter=self, value=value)
 
 
 @dataclass(frozen=True)
-class TextControlParameterMatch:
-    control_parameter: str
+class ParameterMatch:
+    """`parameter.when(value)`: pfig's `VisibleWhen`, carrying the parameter."""
+
+    parameter: ControlParameter
     value: str
-    # The parameter itself, when the match came from `ControlParameter.when`:
-    # the figure brings it to the project (a figure package lists its parameters).
-    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False)
+
+    def build(self) -> pfig.VisibleWhen:
+        return pfig.VisibleWhen(parameter=self.parameter.id, equals=self.value)
 
 
 @dataclass(frozen=True)
-class DropdownCtrlSpec:
-    control_parameter: str
+class ParameterDropdown:
+    """`parameter.dropdown()`: pfig's `Dropdown`, carrying the parameter."""
+
+    parameter: ControlParameter
     label: str | None = None
-    # The parameter itself, when the control came from `ControlParameter.dropdown`:
-    # the figure it is on brings it to the project.
-    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False)
 
     def build(self) -> pfig.Dropdown:
-        return pfig.Dropdown(parameter=self.control_parameter, label=self.label)
+        return pfig.Dropdown(parameter=self.parameter.id, label=self.label)
 
 
 @dataclass(frozen=True)
-class SliderCtrlSpec:
-    control_parameter: str
+class ParameterSlider:
+    """`parameter.slider()`: pfig's `Slider`, carrying the parameter."""
+
+    parameter: ControlParameter
     label: str | None = None
-    # The parameter itself, when the control came from `ControlParameter.slider`:
-    # the figure it is on brings it to the project.
-    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False)
 
     def build(self) -> pfig.Slider:
-        return pfig.Slider(parameter=self.control_parameter, label=self.label)
-
-
-@dataclass
-class FormSpec:
-    """A figure's form of controls, built into pfig's `Form`.
-
-    `controls` are the dropdowns (of discrete parameters) and sliders (of
-    integer and float ones) that set the project's control parameters. A
-    figure can carry more than one form - a group per thing being
-    controlled - and each has its own `title` and `caption`.
-    """
-
-    controls: Sequence[DropdownCtrlSpec | SliderCtrlSpec] = ()
-    title: str | None = None
-    caption: str | None = None
-
-    def build(self) -> pfig.Form:
-        return pfig.Form(controls=[control.build() for control in self.controls], title=self.title,
-                         caption=self.caption)
-
-
-@dataclass
-class FigureSpec:
-    """A figure written with the builders: its panels, or its one table or
-    map, and the forms beside it; `build` gives pfig's model of it, the
-    figure a project holds.
-
-    Each entry of `panels` and `forms` is the whole panel or form: a figure
-    that is one plot is a figure with one Panel. A `Figure` holds one of
-    these, and `Figure.line` builds the single-panel case. `caption` is
-    shown with the figure and in the table of figures.
-    """
-
-    id: str
-    title: str
-    panels: list[Panel] = field(default_factory=list)
-    caption: str | None = None
-    size: FigureSize | None = None
-    map_specs: list["MapSpec"] = field(default_factory=list)
-    table_views: list["TableViewSpec"] = field(default_factory=list)
-    forms: list[FormSpec] = field(default_factory=list)
-
-    def view(self, id: str | None = None) -> "FigureViewBuilder":
-        """A view of this figure, for `project.add_figure_view(...)`."""
-        return FigureViewBuilder(self.id, id=id)
-
-    def panel_ids(self) -> list[str]:
-        """The id of each panel, in order, as the figure will carry it.
-
-        What a FigureViewAction aims at; a panel that named its own `id` has
-        that one, and the rest are named after the figure.
-        """
-
-        return [
-            panel.id or panel_axes_id(self.id, number) for number, panel in enumerate(self.panels, start=1)
-        ]
-
-    def map_files(self) -> dict[str, bytes]:
-        """The GeoJSON files its map's layers draw, by their path in a package."""
-        return map_files((self.id, dict(action.files)) for map_spec in self.map_specs for action in map_spec.actions)
-
-    def build(self) -> pfig.Figure:
-        """The figure as pfig's model. ValueError for one that is not one
-        thing: panels (one or more), one table or one map."""
-        given = [name for name, items in (("panels", self.panels), ("table views", self.table_views),
-                                          ("maps", self.map_specs)) if items]
-        if given != ["panels"] and (len(given) != 1 or len(self.table_views) > 1 or len(self.map_specs) > 1):
-            raise ValueError(f"figure {self.id!r}: a figure is one thing - panels (one or more), one table "
-                             f"or one map - and this has {' and '.join(given) or 'none of them'}")
-        return pfig.Figure(
-            id=self.id, title=self.title, caption=self.caption,
-            size=None if self.size is None else self.size.build(),
-            panels=[panel.build(panel_axes_id(self.id, number)) for number, panel in enumerate(self.panels, start=1)],
-            table=next((table.build() for table in self.table_views), None),
-            map=next((map_spec.build() for map_spec in self.map_specs), None),
-            forms=[form.build() for form in self.forms])
-
-
-@dataclass(frozen=True)
-class MapAction:
-    """One thing a map shows: its limits, a layer of shapes or points of a
-    dataset, as pfig's model (`model`)."""
-
-    model: "pfig.MapLimits | pfig.GeoJsonLayer | pfig.MapPoints"
-    # Files the action draws from, which the report holds: each a path in
-    # the package, and its bytes.
-    files: tuple[tuple[str, bytes], ...] = field(default=(), compare=False, repr=False)
-
-
-def map_action_set_limits(
-    *,
-    longitude_lower: float,
-    longitude_upper: float,
-    latitude_lower: float,
-    latitude_upper: float,
-) -> MapAction:
-    return MapAction(pfig.MapLimits(
-        longitude_lower=plain(longitude_lower), longitude_upper=plain(longitude_upper),
-        latitude_lower=plain(latitude_lower), latitude_upper=plain(latitude_upper)))
-
-
-def map_action_add_dataset_scatter(
-    *,
-    data: str,
-    longitude: str,
-    latitude: str,
-    label: str | None = None,
-    color_by: str | None = None,
-    size_by: str | None = None,
-) -> MapAction:
-    return MapAction(pfig.MapPoints(data=data, longitude=longitude, latitude=latitude, label=label,
-                                    color_by=color_by or None, size_by=size_by or None))
-
-
-def map_action_add_geojson_layer(
-    *,
-    file: str | Path,
-    label: str | None = None,
-    fill: str | None = None,
-    stroke: str | None = None,
-    alpha: float | None = None,
-) -> MapAction:
-    """A layer of GeoJSON shapes drawn under the map's points. `file` is the
-    `.geojson` file on disk, read now; the report holds it as `maps/<its name>`,
-    as a figure package does. Left unset, `fill`, `stroke` and `alpha` are
-    the renderer's (light grey, mid grey, 0.75). A labelled layer is in the
-    map's legend."""
-    source = Path(file)
-    if source.suffix != ".geojson":
-        raise ValueError(f"a GeoJSON layer's file is a .geojson file, not {source.name!r}")
-    path = f"maps/{source.name}"
-    return MapAction(pfig.GeoJsonLayer(file=path, label=label, fill=fill, stroke=stroke, alpha=plain(alpha)),
-                     files=((path, source.read_bytes()),))
-
-
-def map_files(figures: Iterable[tuple[str, Mapping[str, bytes]]]) -> dict[str, bytes]:
-    """The GeoJSON files figures' map layers draw, by their path in the
-    package, from each figure's id and its files."""
-    files: dict[str, bytes] = {}
-    for figure_id, figure_files in figures:
-        for package_path, content in figure_files.items():
-            if files.get(package_path, content) != content:
-                raise ValueError(
-                    f"figure {figure_id!r}: two different files would be written at {package_path!r}; "
-                    "give one of them another name"
-                )
-            files[package_path] = content
-    return files
-
-
-@dataclass(frozen=True)
-class MapSpec:
-    """A figure's map, built into pfig's `Map`: its `actions` are its limits,
-    its layers of shapes (drawn first) and its points."""
-
-    actions: list[MapAction]
-    title: str | None = None
-    caption: str | None = None
-
-    def build(self) -> pfig.Map:
-        models = [action.model for action in self.actions]
-        limits = [model for model in models if isinstance(model, pfig.MapLimits)]
-        return pfig.Map(layers=[model for model in models if isinstance(model, pfig.GeoJsonLayer)],
-                        points=[model for model in models if isinstance(model, pfig.MapPoints)],
-                        title=self.title, caption=self.caption, limits=limits[-1] if limits else None)
-
-
-@dataclass(frozen=True)
-class ColumnWidth:
-    """How wide a table column is: fitted to its content, fixed, or a share of what is left."""
-
-    model: "pfig.Auto | pfig.Millimetres | pfig.Share"
-
-    @classmethod
-    def auto(cls) -> "ColumnWidth":
-        return cls(pfig.Auto())
-
-    @classmethod
-    def mm(cls, width_mm: float) -> "ColumnWidth":
-        if not width_mm > 0:
-            raise ValueError(f"A column's width must be positive, got {width_mm!r} mm")
-        return cls(pfig.Millimetres(value=plain(width_mm)))
-
-    @classmethod
-    def share(cls, share: float = 1.0) -> "ColumnWidth":
-        if not share > 0:
-            raise ValueError(f"A column's share must be positive, got {share!r}")
-        return cls(pfig.Share(value=plain(share)))
-
-
-def _styles(styles: Sequence[str]) -> list[str]:
-    """Font styles (`Bold`, `Italic`) as the format names them."""
-    return [_choice("FontStyle", FONT_STYLES, style.capitalize()).lower() for style in styles]
-
-
-@dataclass(frozen=True)
-class ColumnFormat:
-    column: str
-    # "Left", "Center" or "Right".
-    alignment: str | None = None
-    format: str | None = None
-    width: ColumnWidth | None = None
-
-    def build(self) -> pfig.ColumnFormat:
-        alignment = None if self.alignment is None else _choice("Alignment", ALIGNMENTS, self.alignment.capitalize())
-        return pfig.ColumnFormat(column=self.column, alignment=None if alignment is None else alignment.lower(),
-                                 format=self.format, width=None if self.width is None else self.width.model)
-
-
-@dataclass(frozen=True)
-class CellStyleRule:
-    styles: list[str]
-    row: int | None = None
-    column: int | None = None
-
-    def build(self) -> pfig.CellStyle:
-        return pfig.CellStyle(styles=_styles(self.styles), row=self.row, column=self.column)
-
-
-@dataclass(frozen=True)
-class TableViewSpec:
-    """A figure's table, built into pfig's `Table`: dataset `data`'s rows,
-    its `columns` (all of them when unset) in their order."""
-
-    data: str
-    columns: list[str] | None = None
-    title: str | None = None
-    caption: str | None = None
-    # How many rows are shown; None leaves the viewer's default (2000).
-    row_limit: int | None = None
-    column_formats: list[ColumnFormat] = field(default_factory=list)
-    header_style: list[str] = field(default_factory=list)
-    cell_styles: list[CellStyleRule] = field(default_factory=list)
-
-    def build(self) -> pfig.Table:
-        return pfig.Table(
-            data=self.data, title=self.title, caption=self.caption,
-            columns=None if self.columns is None else list(self.columns), row_limit=self.row_limit,
-            column_formats=[item.build() for item in self.column_formats], header_style=_styles(self.header_style),
-            cell_styles=[rule.build() for rule in self.cell_styles])
-
-
-@dataclass(frozen=True)
-class AxesAction:
-    """What a panel shows besides its artists: limits on one of its axes
-    (`axis`, "x" or "y", and `limits`) or a decoration (pfig's model). The
-    `axes_action_*` helpers make them; a view aims one at a panel
-    (`FigureViewAction`)."""
-
-    axis: str | None = None
-    limits: "pfig.Range | None" = None
-    decoration: "pfig.Decoration | None" = None
-
-    def __post_init__(self) -> None:
-        if (self.decoration is None) == (self.limits is None) or (self.limits is not None) != (self.axis in ("x", "y")):
-            raise TypeError("an AxesAction is limits on the x or y axis, or a decoration: axes_action_*(...)")
-
-
-def axes_action_set_x_limits(lower: float | str, upper: float | str) -> AxesAction:
-    """Show x from `lower` to `upper`: numbers, or ISO dates on a time axis."""
-    return AxesAction(axis="x", limits=_axis_limit("x", lower, upper))
-
-
-def axes_action_set_y_limits(lower: float | str, upper: float | str) -> AxesAction:
-    """Show y from `lower` to `upper`: numbers, or ISO dates on a time axis."""
-    return AxesAction(axis="y", limits=_axis_limit("y", lower, upper))
-
-
-def axes_action_add_axis_window_decorator(
-    *,
-    lower: float | str,
-    upper: float | str,
-    label: str | None = None,
-    color: str | None = None,
-    alpha: float | None = None,
-    linewidth: float | None = None,
-) -> AxesAction:
-    """A vertical line (`lower == upper`) or band between two x values: numbers,
-    or ISO dates on a time axis."""
-    return AxesAction(decoration=pfig.XSpan(range=_axis_limit("x", lower, upper), label=label, color=color,
-                                            alpha=plain(alpha), line_width=plain(linewidth)))
-
-
-def axes_action_add_y_axis_window_decorator(
-    *,
-    lower: float | str,
-    upper: float | str,
-    label: str | None = None,
-    color: str | None = None,
-    alpha: float | None = None,
-    linewidth: float | None = None,
-) -> AxesAction:
-    """Like `axes_action_add_axis_window_decorator`, but a horizontal line
-    (`lower == upper`) or band at a y value/range instead of a vertical one."""
-    return AxesAction(decoration=pfig.YSpan(range=_axis_limit("y", lower, upper), label=label, color=color,
-                                            alpha=plain(alpha), line_width=plain(linewidth)))
-
-
-def axes_action_add_rect_decorator(
-    *,
-    x_lower: float | str,
-    x_upper: float | str,
-    y_lower: float | str,
-    y_upper: float | str,
-    label: str | None = None,
-    color: str | None = None,
-    alpha: float | None = None,
-) -> AxesAction:
-    """A shaded box between the given bounds, drawn over the data without
-    changing the axes' limits. Bounds on a time axis are ISO date strings;
-    anywhere else they are numbers."""
-    return AxesAction(decoration=pfig.Rect(
-        x_range=_axis_limit("x", x_lower, x_upper), y_range=_axis_limit("y", y_lower, y_upper), label=label,
-        color=color, alpha=plain(alpha)))
-
-
-def axes_action_add_annotation(
-    arrow: "PlotArrow",
-    *,
-    label: str | None = None,
-    color: str | None = None,
-    label_offset: tuple[float, float] | None = None,
-    label_at: str | None = None,
-) -> AxesAction:
-    """An arrow from `arrow.start` to `arrow.end`, or a labelled point when
-    they are equal. Its label is written at the arrow's start, or with
-    `label_at="middle"` halfway along it."""
-    if label_at not in (None, "start", "middle"):
-        raise ValueError(f"label_at is 'start' or 'middle', not {label_at!r}")
+        return pfig.Slider(parameter=self.parameter.id, label=self.label)
+
+
+_CARRIERS = (ParameterMatch, ParameterDropdown, ParameterSlider)
+
+
+def lowered(value: Any, parameters: dict[str, ControlParameter]) -> Any:
+    """`value` - pfig's model, or a list of it - with each `parameter.when()`,
+    `.dropdown()` and `.slider()` in it made pfig's own, and the parameters
+    they carry put in `parameters`, by id (ValueError for two different
+    parameters of one id); a numpy number in it is made Python's, which
+    pfig writes."""
+    if isinstance(value, _CARRIERS):
+        known = parameters.setdefault(value.parameter.id, value.parameter)
+        if known.build() != value.parameter.build():
+            raise ValueError(f"two different control parameters are both called {value.parameter.id!r}")
+        return value.build()
+    if isinstance(value, (list, tuple)):
+        items = [lowered(item, parameters) for item in value]
+        return tuple(items) if any(new is not old for new, old in zip(items, value)) else value
+    if type(value).__module__ == "numpy":
+        return plain(value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type) and hasattr(type(value), "KIND"):
+        changes = {}
+        for item in dataclasses.fields(value):
+            current = getattr(value, item.name)
+            new = lowered(current, parameters)
+            if new is not current:
+                changes[item.name] = new
+        return replace(value, **changes) if changes else value
+    return value
+
+
+# --- decorations ---------------------------------------------------------------
+#
+# What a panel shows besides its artists, as pfig's model: the same helpers
+# make a panel's own (`Panel(decorations=[...])`) and a view's (`fig.view(...)
+# .vline(...)`). A bound is a number, or an ISO date ("2024-03-01") or
+# instant on a time axis.
+
+
+def vline(x: float | str, *, label: str | None = None, color: str | None = None, alpha: float | None = None,
+          line_width: float | None = None) -> pfig.XSpan:
+    """A vertical line at `x`."""
+    return vspan(x, x, label=label, color=color, alpha=alpha, line_width=line_width)
+
+
+def hline(y: float | str, *, label: str | None = None, color: str | None = None, alpha: float | None = None,
+          line_width: float | None = None) -> pfig.YSpan:
+    """A horizontal line at `y`."""
+    return hspan(y, y, label=label, color=color, alpha=alpha, line_width=line_width)
+
+
+def vspan(lower: float | str, upper: float | str, *, label: str | None = None, color: str | None = None,
+          alpha: float | None = None, line_width: float | None = None) -> pfig.XSpan:
+    """A band over the panel's full height, between two x values (a line when they are equal)."""
+    return pfig.XSpan(range=axis_range("x", lower, upper), label=label, color=color, alpha=plain(alpha),
+                      line_width=plain(line_width))
+
+
+def hspan(lower: float | str, upper: float | str, *, label: str | None = None, color: str | None = None,
+          alpha: float | None = None, line_width: float | None = None) -> pfig.YSpan:
+    """A band across the panel's full width, between two y values (a line when they are equal)."""
+    return pfig.YSpan(range=axis_range("y", lower, upper), label=label, color=color, alpha=plain(alpha),
+                      line_width=plain(line_width))
+
+
+def shade(*, x: tuple[float | str, float | str], y: tuple[float | str, float | str], label: str | None = None,
+          color: str | None = None, alpha: float | None = None) -> pfig.Rect:
+    """A shaded box from `x[0]` to `x[1]` and `y[0]` to `y[1]`, drawn over the
+    data without changing the axes' limits."""
+    return pfig.Rect(x_range=axis_range("x", *x), y_range=axis_range("y", *y), label=label, color=color,
+                     alpha=plain(alpha))
+
+
+def arrow(start: tuple[float, float], end: tuple[float, float] | None = None, *, label: str | None = None,
+          color: str | None = None, label_offset: tuple[float, float] | None = None,
+          label_at: str | None = None) -> pfig.Arrow:
+    """An arrow from `start` to `end`, in data coordinates; with no `end`, a
+    labelled point. Its label is at the start, or halfway along with
+    `label_at="middle"`."""
 
     def point(value: tuple[float, float]) -> tuple[float, float]:
         return (plain(value[0]), plain(value[1]))
 
-    return AxesAction(decoration=pfig.Arrow(
-        start=point(arrow.start), end=point(arrow.end), label=label, color=color, label_at=label_at,
-        label_offset=None if label_offset is None else point(label_offset)))
+    return pfig.Arrow(start=point(start), end=point(end if end is not None else start), label=label, color=color,
+                      label_at=label_at, label_offset=None if label_offset is None else point(label_offset))
 
 
-@dataclass(frozen=True)
-class FigureViewAction:
-    """An action of a view, aimed at panel `ref` of its figure."""
-
-    ref: str
-    action: AxesAction
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.action, AxesAction):
-            raise TypeError(f"a view's action is limits or a decoration (axes_action_*), not "
-                            f"{type(self.action).__name__}: a view only sets limits and adds decorations")
-
-    def build(self) -> pfig.Action:
-        if self.action.decoration is not None:
-            return pfig.AddDecoration(panel=self.ref, decoration=self.action.decoration)
-        return pfig.SetLimits(panel=self.ref, axis=self.action.axis, range=_ordered(self.action.limits))
+# --- panels and figures ------------------------------------------------------------
 
 
-def _figure_view_action(figure_id: str, action: AxesAction, *, panel: int = 1) -> FigureViewAction:
-    """An action for one panel of a figure, the first unless `panel` says otherwise.
+Frame = tuple[float, float, float, float]
+"""A panel's exact place in its figure: (left, bottom, width, height), each a
+fraction of the figure, as matplotlib's `add_axes` takes them."""
 
-    A panel given an `id` of its own is aimed at by that id, which
-    `FigureSpec.panel_ids` reports: `FigureViewAction(ref=..., action=...)`.
+# What a panel draws, in its order: pfig's artists.
+Artist = pfig.Line | pfig.Scatter | pfig.Stem | pfig.TimeSeries | pfig.Image
+
+
+def _with_limits(axis: pfig.Axis, limits: tuple[Any, Any] | None, name: str) -> pfig.Axis:
+    if limits is None:
+        return axis
+    if isinstance(axis, pfig.DiscreteAxis):
+        raise ValueError(f"a discrete axis takes no limits: {name}lim= is for a number line or a time axis")
+    return replace(axis, limits=ordered(axis_range(name, *limits)))
+
+
+@dataclass(kw_only=True)
+class Panel:
+    """One panel of a figure, built into pfig's `Panel`.
+
+    `artists` are pfig's (`pfig.Line`, `pfig.Scatter`, `pfig.Stem`,
+    `pfig.TimeSeries`, `pfig.Image`), drawn in the order given, or a line's
+    shorthand: a column's name, or a (column, label) pair. `data` and `x`
+    are the dataset and the x column for an artist that names neither (its
+    `data=None`, its `x=None`), so a panel says them once.
+
+    `x_axis` and `y_axis` are pfig's axes; a panel given no `x_axis` gets
+    one from its x column when its figure is added (a time axis for moments
+    and days, a number line for anything else), and one given no `y_axis` a
+    number line labelled "Value". `xlim` and `ylim` show (lower, upper) on
+    an axis, and `decorations` are drawn over the artists (`vline`,
+    `vspan`, `shade`, `arrow`, ...).
+
+    Panels without a `frame` are stacked top to bottom in the order they
+    are given, each `height` tall relative to the others (all 1 by default);
+    a `frame` places the panel exactly instead. Panels whose x axes name no
+    `share_group` pan and zoom together; y axes are linked only when they
+    name the same `share_group`.
     """
 
-    return FigureViewAction(ref=panel_axes_id(figure_id, panel), action=action)
+    artists: Sequence["str | tuple[str, str] | Artist"] = ()
+    data: str | None = None
+    x: str | None = None
+    x_axis: pfig.Axis | None = None
+    y_axis: pfig.Axis | None = None
+    xlim: tuple[Any, Any] | None = None
+    ylim: tuple[Any, Any] | None = None
+    decorations: Sequence[Any] = ()
+    title: str | None = None
+    caption: str | None = None
+    id: str | None = None
+    height: float | None = None
+    frame: "Frame | pfig.Frame | None" = None
+    # False leaves the panel's legend out; unset, it has one whenever an
+    # artist on it is labelled.
+    legend: bool | None = None
+
+    def bound_artists(self) -> list[Any]:
+        """Its artists as pfig's, each with the panel's `data` and `x` where it names none."""
+        artists = []
+        for item in self.artists:
+            if isinstance(item, tuple):
+                item = pfig.Line(data=self.data, y=item[0], label=item[1], x=self.x or None)
+            elif isinstance(item, str):
+                item = pfig.Line(data=self.data, y=item, label=item, x=self.x or None)
+            elif not isinstance(item, (pfig.Line, pfig.Scatter, pfig.Stem, pfig.TimeSeries, pfig.Image)):
+                raise TypeError(f"a panel's artist is pfig's Line, Scatter, Stem, TimeSeries or Image (or a line's "
+                                f"column name), not {type(item).__name__}")
+            changes: dict[str, Any] = {}
+            if item.data is None:
+                changes["data"] = self.data
+            if hasattr(item, "x") and item.x is None and self.x:
+                changes["x"] = self.x
+            artists.append(replace(item, **changes) if changes else item)
+        return artists
+
+    def build(self, panel_id: str, *, x_axis: pfig.Axis | None = None) -> pfig.Panel:
+        """The panel as pfig's model, called `panel_id` unless it names its
+        own `id`; `x_axis` is the one inferred for it when it gives none."""
+        frame = self.frame
+        if frame is not None and not isinstance(frame, pfig.Frame):
+            left, bottom, width, height = (plain(item) for item in frame)
+            frame = pfig.Frame(left=left, bottom=bottom, width=width, height=height)
+        x = self.x_axis or x_axis or pfig.ContinuousAxis(label=self.x)
+        y = self.y_axis or pfig.ContinuousAxis(label="Value")
+        return pfig.Panel(
+            id=self.id or panel_id, x=_with_limits(x, self.xlim, "x"), y=_with_limits(y, self.ylim, "y"),
+            artists=self.bound_artists(), decorations=list(self.decorations), title=self.title,
+            caption=self.caption, legend=self.legend, height=plain(self.height), frame=frame)
 
 
-class FigureViewBuilder:
-    """A chainable builder for one view of a figure - a zoom window, a
-    shaded region, a reference line, layered on top of the base figure's own
-    panels without re-describing the data; `build` gives pfig's `View`.
+def _places_time(spec: ss.RecordingSpec, x: str | None, y: str) -> bool:
+    """Whether column `x` of `spec` - for none, the x of the table holding
+    `y` - is of moments or days: what a time axis places. False for a column
+    there is not, which writing refuses."""
+    try:
+        if not x:
+            return ss.axis_kind(spec.table_of(y)) in ("utc", "dates")
+        return spec.column(x).dtype in ("datetime", "date", "calendarPeriod")
+    except KeyError:
+        return False
 
-    Each call appends a `FigureViewAction` targeting `panel` (the first,
-    unless said otherwise) and returns `self`, so a view reads as one
+
+def inferred_x_axis(panel: Panel, datasets: Mapping[str, Dataset]) -> pfig.Axis:
+    """The x axis of a panel given none, from what its first artist's x
+    column places: a time axis for moments and days, a number line for
+    anything else (elapsed time included). The column is the artist's x,
+    or for none its table's x, in its dataset; a dataset not in `datasets`
+    gets a number line, which writing then checks."""
+    # An image is placed by its own coordinates, not a column.
+    artists = [artist for artist in panel.bound_artists() if not isinstance(artist, pfig.Image)]
+    if artists:
+        first = artists[0]
+        dataset = datasets.get(first.data) if first.data is not None else None
+        if dataset is not None and _places_time(dataset.spec, getattr(first, "x", None), first.y):
+            return pfig.TimeAxis(label=panel.x)
+    return pfig.ContinuousAxis(label=panel.x)
+
+
+class ViewBuilder:
+    """One view of a figure - a zoom, a shaded region, a reference line -
+    layered over the figure's own panels; `build` gives pfig's `View`.
+
+    `fig.view("id")` makes one and registers it on its figure, which then
+    carries it into a figure package (`fig.write_pfig`) or a report
+    (`project.add_figure`); the story places it as `@figure(id)`. A view
+    of a figure added from a package is made as `ViewBuilder(figure_id,
+    "id")` and added with `project.add_view(view)`.
+
+    Each method adds to the view and returns it, so a view reads as one
     expression:
 
-        view = fig.view(id="dt-scatter-zoom-c1") \\
-            .xlim(1.5, 2.2) \\
-            .shade_regions(regions, colors=STEP_COLORS, y=(0.0, y_max)) \\
-            .hline(1.0, label="1.0s", color="#888888", alpha=0.5, linewidth=0.9)
+        fig.view("trace-zoom").xlim(1.5, 2.2).hline(1.0, label="1.0 s", line_width=0.9)
 
-    A figure package carries it (`views=[view]`), or a report adds it with
-    `project.add_figure_view(view)`; the story places it as
-    `@figure(dt-scatter-zoom-c1)`.
-
-    `shade_regions`/`shade`/`vline`/`hline` all accept `panel=` for a
-    multi-panel figure; `shade_regions` clips to whatever `xlim` last set on
-    this view unless its own `x=` overrides that.
+    `panel=` is the panel each acts on: its number, from 1 (the first, by
+    default), or its id.
     """
 
-    def __init__(self, figure_id: str, *, id: str | None = None) -> None:
+    def __init__(self, figure_id: str, id: str) -> None:
+        if not isinstance(id, str) or not id:
+            raise TypeError(f"a view has an id, which the story names: view('id'), not {id!r}")
         self.figure_id = figure_id
         self.id = id
-        self.actions: list[FigureViewAction] = []
+        # Each action, with the panel (number or id) it is for.
+        self._actions: list[tuple[int | str, str, Any]] = []
         self._x_window: tuple[float, float] | None = None
 
-    def build(self) -> pfig.View:
-        """The view as pfig's model. It needs an id, which the story names."""
-        if self.id is None:
-            raise TypeError("a figure view needs an id, which the story names: fig.view(id=...)")
-        return pfig.View(id=self.id, actions=[action.build() for action in self.actions])
+    def build(self, panel_ids: Sequence[str]) -> pfig.View:
+        """The view as pfig's model, its panels named by `panel_ids`, the figure's in order."""
 
-    def _add(self, action: AxesAction, panel: int) -> "FigureViewBuilder":
-        self.actions.append(_figure_view_action(self.figure_id, action, panel=panel))
+        def panel_id(panel: int | str) -> str:
+            if isinstance(panel, str):
+                return panel
+            if not 1 <= panel <= len(panel_ids):
+                raise ValueError(f"view {self.id!r}: figure {self.figure_id!r} has no panel {panel} "
+                                 f"(it has {len(panel_ids)})")
+            return panel_ids[panel - 1]
+
+        actions = [pfig.SetLimits(panel=panel_id(panel), axis=kind, range=model) if kind in ("x", "y")
+                   else pfig.AddDecoration(panel=panel_id(panel), decoration=model)
+                   for panel, kind, model in self._actions]
+        return pfig.View(id=self.id, actions=actions)
+
+    def _add(self, panel: int | str, kind: str, model: Any) -> "ViewBuilder":
+        if isinstance(panel, bool) or not isinstance(panel, (int, str)):
+            raise TypeError(f"panel= is a panel's number, from 1, or its id, not {panel!r}")
+        self._actions.append((panel, kind, model))
         return self
 
-    def xlim(self, lower: float | str, upper: float | str, *, panel: int = 1) -> "FigureViewBuilder":
+    def xlim(self, lower: float | str, upper: float | str, *, panel: int | str = 1) -> "ViewBuilder":
         """Show x from `lower` to `upper`: numbers, or ISO dates on a time axis."""
         if not isinstance(lower, str):
             self._x_window = (lower, upper)
-        return self._add(axes_action_set_x_limits(lower, upper), panel)
+        return self._add(panel, "x", ordered(axis_range("x", lower, upper)))
 
-    def ylim(self, lower: float | str, upper: float | str, *, panel: int = 1) -> "FigureViewBuilder":
-        return self._add(axes_action_set_y_limits(lower, upper), panel)
+    def ylim(self, lower: float | str, upper: float | str, *, panel: int | str = 1) -> "ViewBuilder":
+        """Show y from `lower` to `upper`."""
+        return self._add(panel, "y", ordered(axis_range("y", lower, upper)))
 
-    def vline(
-        self,
-        x: float | str,
-        *,
-        label: str | None = None,
-        color: str | None = None,
-        alpha: float | None = None,
-        linewidth: float | None = None,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        return self._add(
-            axes_action_add_axis_window_decorator(lower=x, upper=x, label=label, color=color, alpha=alpha, linewidth=linewidth),
-            panel,
-        )
+    def decorate(self, decoration: Any, *, panel: int | str = 1) -> "ViewBuilder":
+        """Draw `decoration` (`vline(...)`, `shade(...)`, or any of pfig's) on the panel."""
+        if not isinstance(decoration, (pfig.XSpan, pfig.YSpan, pfig.Rect, pfig.Arrow)):
+            raise TypeError(f"a view only sets limits and adds decorations (pfig's XSpan, YSpan, Rect or Arrow), "
+                            f"not {type(decoration).__name__}")
+        return self._add(panel, "decoration", decoration)
 
-    def hline(
-        self,
-        y: float | str,
-        *,
-        label: str | None = None,
-        color: str | None = None,
-        alpha: float | None = None,
-        linewidth: float | None = None,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        return self._add(
-            axes_action_add_y_axis_window_decorator(lower=y, upper=y, label=label, color=color, alpha=alpha, linewidth=linewidth),
-            panel,
-        )
+    def vline(self, x: float | str, *, panel: int | str = 1, **style: Any) -> "ViewBuilder":
+        return self.decorate(vline(x, **style), panel=panel)
 
-    def vspan(
-        self,
-        lower: float | str,
-        upper: float | str,
-        *,
-        label: str | None = None,
-        color: str | None = None,
-        alpha: float | None = None,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        """A band over the panel's full height, between two x values."""
-        return self._add(
-            axes_action_add_axis_window_decorator(lower=lower, upper=upper, label=label, color=color, alpha=alpha), panel
-        )
+    def hline(self, y: float | str, *, panel: int | str = 1, **style: Any) -> "ViewBuilder":
+        return self.decorate(hline(y, **style), panel=panel)
 
-    def hspan(
-        self,
-        lower: float | str,
-        upper: float | str,
-        *,
-        label: str | None = None,
-        color: str | None = None,
-        alpha: float | None = None,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        """A band across the panel's full width, between two y values."""
-        return self._add(
-            axes_action_add_y_axis_window_decorator(lower=lower, upper=upper, label=label, color=color, alpha=alpha), panel
-        )
+    def vspan(self, lower: float | str, upper: float | str, *, panel: int | str = 1, **style: Any) -> "ViewBuilder":
+        return self.decorate(vspan(lower, upper, **style), panel=panel)
 
-    def shade(
-        self,
-        *,
-        x: tuple[float | str, float | str],
-        y: tuple[float | str, float | str],
-        color: str | None = None,
-        alpha: float | None = None,
-        label: str | None = None,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        return self._add(
-            axes_action_add_rect_decorator(x_lower=x[0], x_upper=x[1], y_lower=y[0], y_upper=y[1], label=label, color=color, alpha=alpha),
-            panel,
-        )
+    def hspan(self, lower: float | str, upper: float | str, *, panel: int | str = 1, **style: Any) -> "ViewBuilder":
+        return self.decorate(hspan(lower, upper, **style), panel=panel)
 
-    def annotate(
-        self,
-        *,
-        start: tuple[float, float],
-        end: tuple[float, float] | None = None,
-        label: str | None = None,
-        color: str | None = None,
-        label_offset: tuple[float, float] | None = None,
-        label_at: str | None = None,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
-        """An arrow (or, with `end` left unset, a point marker with a label)
-        at data coordinates `start`/`end`, as `axes_action_add_annotation`'s
-        `PlotArrow` takes them; its label at the start, or halfway along
-        with `label_at="middle"`."""
+    def shade(self, *, x: tuple[Any, Any], y: tuple[Any, Any], panel: int | str = 1, **style: Any) -> "ViewBuilder":
+        return self.decorate(shade(x=x, y=y, **style), panel=panel)
 
-        arrow = PlotArrow(start=start, end=end if end is not None else start)
-        return self._add(axes_action_add_annotation(arrow, label=label, color=color, label_offset=label_offset,
-                                                    label_at=label_at), panel)
+    def arrow(self, start: tuple[float, float], end: tuple[float, float] | None = None, *, panel: int | str = 1,
+              **style: Any) -> "ViewBuilder":
+        return self.decorate(arrow(start, end, **style), panel=panel)
 
     def shade_regions(
         self,
@@ -1419,8 +779,8 @@ class FigureViewBuilder:
         y: tuple[float, float],
         x: tuple[float, float] | None = None,
         alpha: float = 0.25,
-        panel: int = 1,
-    ) -> "FigureViewBuilder":
+        panel: int | str = 1,
+    ) -> "ViewBuilder":
         """Shades each `(start, end, label)` region `colors.get(label)` gives
         a color for, clipped to `x` (or, left unset, whatever `xlim()` last
         set on this view); a region outside that window, or whose label
@@ -1441,28 +801,79 @@ class FigureViewBuilder:
         return self
 
 
+def unique_views(views: Iterable[ViewBuilder], figure_id: str) -> None:
+    """ValueError for a view of another figure, or two of one id."""
+    seen: set[str] = set()
+    for view in views:
+        if view.figure_id != figure_id:
+            raise ValueError(f"view {view.id!r} is of figure {view.figure_id!r}, not of {figure_id!r}")
+        if view.id in seen:
+            raise ValueError(f"figure {figure_id!r} has two views called {view.id!r}")
+        seen.add(view.id)
+
+
 @dataclass(frozen=True)
-class PlotArrow:
-    start: tuple[float, float]
-    end: tuple[float, float]
+class FigureParts:
+    """A figure ready to be added to a report or written as a package
+    (`Figure.to_figure`, `CapturingFigure.to_figure`): pfig's model of the
+    figure, its views and the control parameters it uses; the datasets it
+    holds (`datasets`, made by its script) and those it refers to
+    (`shared`, read from a file, which a report adds); and the files its
+    map draws, by their path in a package."""
+
+    figure: pfig.Figure
+    views: tuple[pfig.View, ...] = ()
+    parameters: tuple[pfig.Parameter, ...] = ()
+    datasets: tuple[Dataset, ...] = ()
+    shared: tuple[Dataset, ...] = ()
+    files: Mapping[str, bytes] = field(default_factory=dict)
+
+
+def _map_with_files(figure_id: str, map_: pfig.Map | None, *, read: bool = True) -> tuple[pfig.Map | None, dict[str, bytes]]:
+    """The map with each layer's `file`, a `.geojson` file on disk, named as
+    a package holds it (`maps/<its name>`), and, with `read`, those files."""
+    if map_ is None:
+        return None, {}
+    files: dict[str, bytes] = {}
+    layers = []
+    for layer in map_.layers:
+        source = Path(layer.file)
+        if source.suffix != ".geojson":
+            raise ValueError(f"figure {figure_id!r}: a GeoJSON layer's file is a .geojson file, not {source.name!r}")
+        path = f"maps/{source.name}"
+        if read:
+            content = source.read_bytes()
+            if files.get(path, content) != content:
+                raise ValueError(f"figure {figure_id!r}: two different layers' files are both called {source.name!r}")
+            files[path] = content
+        layers.append(replace(layer, file=path))
+    return replace(map_, layers=layers), files
 
 
 class Figure:
-    """A figure written with the builders - panels, tables, maps, forms - made
-    without a project, as a captured figure is.
+    """A figure written with pfig's model - panels, a table or a map, and
+    forms - made without a project, as a captured figure is.
+
+    `panels` are `Panel`s; `table` a `pfig.Table`; `map` a `pfig.Map`, each
+    of whose layers names its `.geojson` file on disk (read when the figure
+    is added or written, and held as `maps/<its name>`); `size` a
+    `pfig.Size`; `forms` `pfig.Form`s, whose controls are made by
+    `parameter.dropdown()` and `.slider()`. A figure is panels, one table or
+    one map.
 
     `datasets` are what it draws from: datasets shared between build steps
     (an `.ssrec` path, or one read with `read_dataset`), which the figure
     refers to, and datasets of its own (`csv_dataset`, `hdf_dataset`). A
     figure step writes it as a figure package, `fig.write_pfig(path)`; a
-    report adds it with `project.add_figure(fig)`, which adds its datasets too.
+    report adds it with `project.add_figure(fig)`, which adds its datasets
+    and views too.
 
         summary = read_dataset("_build/data/summary.ssrec")
-        fig = Figure(id="summary", title="Summary", table_views=[TableViewSpec(data=summary.id)],
-                     datasets=[summary])
+        fig = Figure(id="summary", title="Summary", table=pfig.Table(data=summary.id), datasets=[summary])
         fig.write_pfig("_build/figures/summary.pfig")
 
-    `Figure.line(...)` is the figure of one panel, said on the call.
+    `Figure.line(...)` is the figure of one panel, said on the call. What
+    pfig's format refuses is refused here (ValueError).
     """
 
     def __init__(
@@ -1471,32 +882,29 @@ class Figure:
         id: str,
         title: str,
         panels: Sequence[Panel] = (),
+        table: pfig.Table | None = None,
+        map: pfig.Map | None = None,
         caption: str | None = None,
-        size: FigureSize | None = None,
-        map_specs: Sequence["MapSpec"] = (),
-        table_views: Sequence["TableViewSpec"] = (),
-        forms: Sequence[FormSpec] = (),
+        size: pfig.Size | None = None,
+        forms: Sequence[pfig.Form] = (),
         datasets: Sequence[Any] = (),
     ) -> None:
-        self.spec = FigureSpec(
-            id=id,
-            title=title,
-            panels=list(panels),
-            caption=caption,
-            size=size,
-            map_specs=list(map_specs),
-            table_views=list(table_views),
-            forms=list(forms),
-        )
-        self.datasets = list(datasets)
-
-    @property
-    def id(self) -> str:
-        return self.spec.id
-
-    @property
-    def title(self) -> str:
-        return self.spec.title
+        for panel in panels:
+            if not isinstance(panel, Panel):
+                raise TypeError(f"figure {id!r}: a panel is a limelight Panel, not {type(panel).__name__}")
+        self.id = id
+        self.title = title
+        self.panels = list(panels)
+        self.table = table
+        self.map = map
+        self.caption = caption
+        self.size = size
+        self.forms = list(forms)
+        self.datasets = [as_dataset(dataset) for dataset in datasets]
+        # The views registered with `view(...)`, in order.
+        self.views: list[ViewBuilder] = []
+        # What the format refuses, refused now, with the x axes as they would be.
+        self.build({dataset.id: dataset for dataset in self.datasets}, read=False)
 
     @classmethod
     def line(
@@ -1508,88 +916,132 @@ class Figure:
         x: str,
         artists: Sequence["str | tuple[str, str] | Artist"] = (),
         caption: str | None = None,
-        x_axis: AxisDataType | None = None,
-        y_axis: AxisDataType | None = None,
-        actions: Sequence["AxesAction"] = (),
-        forms: Sequence[FormSpec] = (),
-        size: FigureSize | None = None,
+        x_axis: pfig.Axis | None = None,
+        y_axis: pfig.Axis | None = None,
+        xlim: tuple[Any, Any] | None = None,
+        ylim: tuple[Any, Any] | None = None,
+        decorations: Sequence[Any] = (),
+        forms: Sequence[pfig.Form] = (),
+        size: pfig.Size | None = None,
         datasets: Sequence[Any] = (),
     ) -> "Figure":
         """A figure of one panel, drawn from one dataset: `data` is its id, or
         the dataset itself (or its `.ssrec` path), which the figure then draws
-        from. `artists` are the panel's, in their order (`Panel.artists`).
-
-        With no `x_axis`, the `x` column says what kind it is, as for any
-        panel (`Panel.x_axis`).
-        """
+        from. The rest are the panel's (`Panel`)."""
         named = isinstance(data, str) and not data.endswith(".ssrec")  # a dataset's id
         given = [] if named else [as_dataset(data)]
-        panel = Panel(
-            artists=list(artists),
-            actions=list(actions),
-            x_axis=x_axis,
-            y_axis=y_axis or AxisDataType.continuous(label="Value"),
-            data=data if named else given[0].id,
-            x=x,
-        )
-        return cls(
-            id=id,
-            title=title,
-            panels=[panel],
-            caption=caption,
-            size=size,
-            forms=forms,
-            datasets=[*given, *datasets],
-        )
+        panel = Panel(artists=list(artists), data=data if named else given[0].id, x=x, x_axis=x_axis,
+                      y_axis=y_axis, xlim=xlim, ylim=ylim, decorations=list(decorations))
+        return cls(id=id, title=title, panels=[panel], caption=caption, size=size, forms=forms,
+                   datasets=[*given, *datasets])
 
-    def view(self, id: str | None = None) -> "FigureViewBuilder":
-        """A view of this figure - `.xlim()`, `.vspan()`, `.shade()`, ... chained -
-        for `write_pfig(views=...)` or `project.add_figure_view(...)`."""
-        return FigureViewBuilder(self.id, id=id)
+    def panel_ids(self) -> list[str]:
+        """The id of each panel, in order, as the figure carries it: its own,
+        or one named after the figure (`<figure>-plot`, `<figure>-plot2`, ...)."""
+        return [panel.id or panel_axes_id(self.id, number) for number, panel in enumerate(self.panels, start=1)]
 
-    def write_pfig(
-        self,
-        path: str | Path,
-        *,
-        views: Sequence["FigureViewBuilder"] = (),
-        context: "FigureContext | None" = None,
-        overwrite: bool = False,
-    ) -> Path:
-        """Write this figure as a figure package (`.pfig` or `.pfigf`); return `path`.
+    def view(self, id: str) -> ViewBuilder:
+        """A new view of this figure, called `id`, registered on it: `.xlim()`,
+        `.vline()`, `.shade()`, ... chained."""
+        view = ViewBuilder(self.id, id)
+        self.views.append(view)
+        unique_views(self.views, self.id)
+        return view
 
-        The package holds the figure, its views (with none given, one plain
-        view with the figure's id), its own datasets, and a reference to
-        each shared dataset (`read_dataset`) it draws from, which the report
-        must add; and the control parameters the figure brings. Its preview is
+    def build(self, datasets: Mapping[str, Dataset], *,
+              read: bool = True) -> tuple[pfig.Figure, dict[str, ControlParameter], dict[str, bytes]]:
+        """The figure as pfig's model, with each panel's x axis inferred from
+        `datasets` where it gives none; the parameters its controls and
+        matches carry; and the files its map draws (read when `read`)."""
+        parameters: dict[str, ControlParameter] = {}
+        map_, map_files = _map_with_files(self.id, self.map, read=read)
+        panels = [panel.build(panel_id, x_axis=inferred_x_axis(panel, datasets))
+                  for panel, panel_id in zip(self.panels, self.panel_ids())]
+        figure = pfig.Figure(id=self.id, title=self.title, caption=self.caption, size=self.size, panels=panels,
+                             table=self.table, map=map_, forms=self.forms)
+        figure = lowered(figure, parameters)
+        try:
+            pfig.validate(figure)
+        except pfig.Error as error:
+            raise ValueError(f"figure {self.id!r}: {error}") from None
+        return figure, parameters, map_files
+
+    def to_figure(self, known: Mapping[str, Dataset] = MappingProxyType({})) -> FigureParts:
+        """The figure ready to add or write: its x axes inferred from its
+        datasets and those `known` (a report's)."""
+        datasets = {**known, **{dataset.id: dataset for dataset in self.datasets}}
+        figure, parameters, files = self.build(datasets)
+        panel_ids = [panel.id for panel in figure.panels]
+        return FigureParts(
+            figure=figure, views=tuple(view.build(panel_ids) for view in self.views),
+            parameters=tuple(parameter.build() for parameter in parameters.values()),
+            datasets=tuple(dataset for dataset in self.datasets if dataset.path is None),
+            shared=tuple(dataset for dataset in self.datasets if dataset.path is not None), files=files)
+
+    def write_pfig(self, path: str | Path, *, context: "FigureContext | None" = None) -> Path:
+        """Write this figure as a figure package (`.pfig` or `.pfigf`),
+        replacing what is there; return `path`.
+
+        The package holds the figure, its views (with none, one plain view
+        with the figure's id), its own datasets, and a reference to each
+        shared dataset (`read_dataset`) it draws from, which the report must
+        add; and the control parameters the figure brings. Its preview is
         drawn as `LL pdf` draws the figure, in `context`.
         """
         from .figure_package import write_figure_package
 
-        return write_figure_package(self, path, context=context, views=views, overwrite=overwrite)
+        return write_figure_package(self, path, context=context)
 
 
-def carried_control_parameters(value: Any) -> list[ControlParameter]:
-    """The control parameters `value` (a figure, or any part of one) carries, in
-    the order met: those of its `parameter.when(...)` matches and of its
-    controls made with `parameter.dropdown()`/`.slider()`."""
-    found: dict[str, ControlParameter] = {}
+def figure_document(parts: FigureParts, parameters: Mapping[str, pfig.Parameter],
+                    datasets: Mapping[str, Dataset], *, held: Iterable[str] = ()) -> pfig.FigurePackage:
+    """A figure's document (`pfig.FigurePackage`): the figure with its views
+    (one named after it when it has none) and the control parameters it uses
+    (from `parameters`, by id), listing the datasets it draws (from
+    `datasets`, by id) - those in `held` as held, the rest as referenced.
+    LimelightError, naming the figure, for one the format refuses."""
+    figure = parts.figure
+    views = list(parts.views) or [pfig.View(id=figure.id)]
+    panels = {panel.id for panel in figure.panels}
+    for view in views:
+        for action in view.actions:
+            if action.panel not in panels:
+                raise LimelightError(f"figure {figure.id!r}: view {view.id!r} names panel {action.panel!r}, which "
+                                     "the figure has not")
+    used = []
+    for parameter_id in used_parameters(figure):
+        if parameter_id not in parameters:
+            raise LimelightError(f"figure {figure.id!r}: it names control parameter {parameter_id!r}, which there "
+                                 "is not")
+        used.append(parameters[parameter_id])
+    held = set(held)
+    entries = []
+    for dataset_id in used_datasets(figure):
+        dataset = datasets.get(dataset_id)
+        if dataset is None:
+            raise LimelightError(f"figure {figure.id!r}: it draws dataset {dataset_id!r}, which there is not")
+        entries.append((pfig.HeldDataset if dataset_id in held else pfig.ReferencedDataset).of(dataset.spec))
+    document = pfig.FigurePackage(figure=figure, views=views, parameters=used, datasets=entries)
+    try:
+        pfig.dumps(document)
+    except pfig.Error as error:
+        raise LimelightError(f"figure {figure.id!r}: {error}") from None
+    return document
 
-    def walk(item: Any) -> None:
-        if isinstance(item, (TextControlParameterMatch, DropdownCtrlSpec, SliderCtrlSpec)):
-            if item.parameter is not None:
-                found.setdefault(item.parameter.id, item.parameter)
-        elif dataclasses.is_dataclass(item) and not isinstance(item, type):
-            for item_field in dataclasses.fields(item):
-                walk(getattr(item, item_field.name))
-        elif isinstance(item, (list, tuple)):
-            for element in item:
-                walk(element)
-        elif isinstance(item, dict):
-            for element in item.values():
-                walk(element)
 
-    walk(value)
-    return list(found.values())
+def map_files(figures: Iterable[tuple[str, Mapping[str, bytes]]]) -> dict[str, bytes]:
+    """The GeoJSON files figures' map layers draw, by their path in the
+    package, from each figure's id and its files."""
+    files: dict[str, bytes] = {}
+    for figure_id, figure_files in figures:
+        for package_path, content in figure_files.items():
+            if files.get(package_path, content) != content:
+                raise ValueError(
+                    f"figure {figure_id!r}: two different files would be written at {package_path!r}; "
+                    "give one of them another name"
+                )
+            files[package_path] = content
+    return files
 
 
 def used_parameters(figure: pfig.Figure) -> list[str]:
@@ -1655,9 +1107,6 @@ class LimelightProject:
         # package) as it is added; with the files each figure's map draws.
         self._figures: list[pfig.Figure] = []
         self._figure_files: dict[str, dict[str, bytes]] = {}
-        # Figure packages added (pfig.OpenedPackage): a zip's held recordings read
-        # their files from its scratch folder, which lives as long as it is open.
-        self._opened_figure_packages: list[Any] = []
         # The views, pfig's model, each with the id of the figure it is of.
         self._figure_views: list[tuple[str, pfig.View]] = []
         self._story_markdown: str | None = None
@@ -1683,9 +1132,8 @@ class LimelightProject:
         return tuple(self._figures)
 
     @property
-    def figure_views(self) -> tuple[pfig.View, ...]:
-        """The views the project adds (`add_figure_view`) or its figure
-        packages brought, pfig's model, in the order added."""
+    def views(self) -> tuple[pfig.View, ...]:
+        """The views of its figures, pfig's model, in the order added."""
         return tuple(view for _, view in self._figure_views)
 
     @property
@@ -1739,20 +1187,21 @@ class LimelightProject:
                 f"({existing.label!r}); declare it once and import it where it is used"
             )
 
-    def add_figure_view(self, view: "FigureViewBuilder") -> pfig.View:
-        """Add a view of a figure, `fig.view(id=...)`, which the story places
-        as `@figure(id)`; return it, pfig's model. `fig` is the figure (built
-        or captured), or `FigureViewBuilder(figure_id, id=...)`. A figure
-        package brings its own views; this is for a view the report adds.
-        """
-
-        if not isinstance(view, FigureViewBuilder):
-            raise TypeError(f"add_figure_view takes a view, fig.view(id=...), not {type(view).__name__}")
-        return self._add_view(view.figure_id, view.build())
+    def add_view(self, view: ViewBuilder) -> pfig.View:
+        """Add a view of a figure already added - one from a figure package,
+        made as `ViewBuilder(figure_id, "id")` - which the story places as
+        `@figure(id)`; return it, pfig's model. A figure's own views
+        (`fig.view("id")`) come with it."""
+        if not isinstance(view, ViewBuilder):
+            raise TypeError(f"add_view takes a ViewBuilder, not {type(view).__name__}")
+        figure = next((figure for figure in self._figures if figure.id == view.figure_id), None)
+        if figure is None:
+            raise ValueError(f"view {view.id!r} is of figure {view.figure_id!r}, which this project has not")
+        return self._add_view(figure.id, view.build([panel.id for panel in figure.panels]))
 
     def _add_view(self, figure_id: str, view: pfig.View) -> pfig.View:
         if any(existing.id == view.id for _, existing in self._figure_views):
-            raise ValueError(f"this project already has a figure view {view.id!r}")
+            raise ValueError(f"this project already has a view {view.id!r}")
         self._figure_views.append((figure_id, view))
         return view
 
@@ -1805,7 +1254,7 @@ class LimelightProject:
         max_width: int | None = None,
         format: str | None = None,
         quality: int | None = None,
-        display_width: ImageWidth | None = None,
+        display_width: "pfig.Millimetres | pfig.Percent | None" = None,
     ) -> str:
         """Declare settings for one image and return the reference to write.
 
@@ -1814,9 +1263,13 @@ class LimelightProject:
 
         The returned value is the source path as the story should reference it,
         so a generated story can interpolate it directly and go through exactly
-        the same discovery pass a hand-written one does.
+        the same discovery pass a hand-written one does. `display_width`
+        is how wide it is drawn: `pfig.Millimetres(value=90)`, or
+        `pfig.Percent(value=60)` of the column.
         """
 
+        if display_width is not None and not isinstance(display_width, (pfig.Millimetres, pfig.Percent)):
+            raise TypeError(f"display_width is pfig.Millimetres or pfig.Percent, not {type(display_width).__name__}")
         declared = _DeclaredImage(
             id=id,
             source_path=Path(source_path),
@@ -1969,61 +1422,61 @@ class LimelightProject:
         self._datasets[dataset.id] = dataset
         return dataset
 
-    def add_figure(self, figure: Any) -> pfig.Figure:
-        """Add a figure: one written with the builders (`Figure`, `Figure.line`),
-        with the datasets it draws from, or one captured with matplotlib
-        (`mpl_subplots`), once `fig.configure(id=..., title=...)` has named it;
-        return it as the project holds it, pfig's model. A figure package is
-        added with `add_figure_package`."""
+    def add_figure(self, figure: "Figure | CapturingFigure") -> pfig.Figure:
+        """Add a figure, with its views and the datasets and control
+        parameters it brings: one written with the builders (`Figure`,
+        `Figure.line`), or one captured with matplotlib (`mpl_subplots`),
+        once `fig.configure(id=..., title=...)` has named it; return it as
+        the project holds it, pfig's model. A figure package is added with
+        `add_figure_package`."""
+        from .mpl_capture import CapturingFigure
 
         if isinstance(figure, Figure):
-            return self._add_built_figure(figure)
-        if hasattr(figure, "_add_to"):
-            return figure._add_to(self)
-        raise TypeError(f"add_figure takes a Figure or a captured figure, not {type(figure).__name__}")
+            parts = figure.to_figure(self._datasets)
+        elif isinstance(figure, CapturingFigure):
+            parts = figure.to_figure()
+        else:
+            raise TypeError(f"add_figure takes a Figure or a CapturingFigure, not {type(figure).__name__}")
+        return self._add_parts(parts)
 
-    def _add_built_figure(self, figure: Figure) -> pfig.Figure:
-        for dataset in figure.datasets:
-            self.add_dataset(dataset)
-        spec = figure.spec
-        panels = [panel if panel.x_axis is not None else replace(panel, x_axis=self._x_axis_for(panel))
-                  for panel in spec.panels]
-        return self._add_figure_spec(replace(spec, panels=panels))
-
-    def _x_axis_for(self, panel: Panel) -> AxisDataType:
-        """The x axis of a panel given none, from what its first artist's x
-        column places: a time axis for moments and days, a continuous one
-        for anything else (elapsed time included). The column is the
-        artist's x (its own, or the panel's), or for none its table's x, in
-        its dataset (its own, or the panel's); a dataset not added yet gets
-        a continuous axis, which writing then checks."""
-        # An image is placed by its own coordinates, not a column.
-        artists = [artist for artist in map(_to_artist, panel.artists) if not isinstance(artist, ImageArtist)]
-        if not artists:
-            return AxisDataType.continuous(label=panel.x)
-        first = artists[0]
-        data = getattr(first, "data", None) or panel.data
-        x = getattr(first, "x", None) or panel.x
-        dataset = self._datasets.get(data) if data is not None else None
-        if dataset is not None and _places_time(dataset.spec, x, first.array):
-            return AxisDataType.time_series(label=panel.x)
-        return AxisDataType.continuous(label=panel.x)
-
-    def _add_figure_spec(self, figure_spec: FigureSpec) -> pfig.Figure:
-        if any(existing.id == figure_spec.id for existing in self._figures):
-            raise ValueError(f"this project already has a figure {figure_spec.id!r}")
-        model = figure_spec.build()
-        for parameter in carried_control_parameters(figure_spec):
-            self.add_control_parameter(parameter)
-        return self._add_figure_model(model, figure_spec.map_files())
-
-    def _add_figure_model(self, figure: pfig.Figure, files: Mapping[str, bytes]) -> pfig.Figure:
-        """Add `figure`, pfig's model, with the files its map draws (by their path in the package)."""
+    def _add_parts(self, parts: FigureParts) -> pfig.Figure:
+        figure = parts.figure
         if any(existing.id == figure.id for existing in self._figures):
             raise ValueError(f"this project already has a figure {figure.id!r}")
+        for view in parts.views:
+            if any(existing.id == view.id for _, existing in self._figure_views):
+                raise ValueError(f"this project already has a view {view.id!r}")
+        for parameter in parts.parameters:
+            existing = self._control_parameters.get(parameter.id)
+            if existing is not None and existing != parameter:
+                raise ValueError(f"this project already has a different control parameter {parameter.id!r} "
+                                 f"({existing.label!r}); declare it once and import it where it is used")
+        for dataset in parts.shared:
+            added = self._datasets.get(dataset.id)
+            if added is not None and added.data_sha256 != dataset.data_sha256:
+                raise ValueError(
+                    f"figure {figure.id!r} was drawn from other data than this project's dataset {dataset.id!r} "
+                    f"({dataset.path} against {added.path}); one of the two is stale")
+        for dataset in (*parts.shared, *parts.datasets):
+            self._add_figure_dataset(dataset)
+        for parameter in parts.parameters:
+            self._add_parameter(parameter)
         self._figures.append(figure)
-        self._figure_files[figure.id] = dict(files)
+        self._figure_files[figure.id] = dict(parts.files)
+        for view in parts.views:
+            self._figure_views.append((figure.id, view))
         return figure
+
+    def _add_figure_dataset(self, dataset: Dataset) -> None:
+        """A dataset a figure brings: added, unless it is a later copy of one
+        a figure captured from the same `CapturingDataset` brought, with the
+        columns captured since, which replaces it."""
+        existing = self._datasets.get(dataset.id)
+        if existing is not None and existing is not dataset and existing.origin is not None \
+                and existing.origin is dataset.origin:
+            self._datasets[dataset.id] = dataset
+        else:
+            self.add_dataset(dataset)
 
     def add_figure_package(self, path: str | Path) -> pfig.Figure:
         """Add the figure that a figure package (`.pfig` or `.pfigf`, written
@@ -2042,119 +1495,52 @@ class LimelightProject:
 
         return add_figure_package(self, path)
 
-    def _add_mpl_figure(
-        self,
-        *,
-        id: str,
-        title: str,
-        panels: Sequence[Any],
-        caption: str | None = None,
-        size: FigureSize | None = None,
-        dataset_id: str | None = None,
-        provenance: "SourceProvenance | None" = None,
-        forms: Sequence[FormSpec] = (),
-    ) -> pfig.Figure:
-        """A figure built from `mpl_capture.CapturingAxes` panels: each one
-        drew on a real matplotlib Axes with ordinary `scatter`/`plot`/etc
-        calls (good for an instant preview) while recording the same calls
-        as artists. This registers the panels' plotted arrays (by the column
-        names `CapturingAxes` assigned) and turns each panel into the
-        matching panel of the real figure (pfig's model) - one set of draw calls, no
-        second description of the same data.
-
-        The panels must share one `CapturingDataset` (one `subplots()` call
-        gives them one). Its columns go into `dataset_id` (`<id>-data` by
-        default); columns of another length than the first one captured go
-        into a dataset of their own, `<dataset_id>-n<length>`, since a CSV
-        dataset's columns are all one length.
-
-        If a dataset of that id is already in this project (typically
-        another figure's, captured earlier from the same `CapturingDataset`),
-        it is reused, and any column these panels captured since is added to
-        it - so two figures sharing a `CapturingDataset` share one dataset
-        however their calls interleave.
-        """
-
-        dataset_id = dataset_id or f"{id}-data"
-        # `id` is this method's own argument here, so the builtin is spelled out.
-        datasets = {builtins.id(panel.dataset): panel.dataset for panel in panels}
-        if len(datasets) > 1:
-            raise ValueError(
-                f"figure {id!r}: the panels capture into {len(datasets)} different CapturingDatasets; "
-                "build them with one subplots() call, or pass the same dataset= to each"
-            )
-        captured = next(iter(datasets.values()), None)
-        shared = captured.shared if captured is not None else {}
-        for dataset in shared.values():
-            self._check_shared_added(dataset, f"figure {id!r}")
-        groups = captured.partition(dataset_id) if captured is not None else {}
-        for group_id, columns in groups.items():
-            self._add_or_extend_csv_dataset(group_id, columns, provenance=provenance)
-        # Large series: the recordings the panels plot, declared by the
-        # script or written by the capture, each added once.
-        for dataset in captured.series_datasets(dataset_id) if captured is not None else ():
-            self.add_dataset(dataset)
-        # A figure that captured no columns of its own - everything it plots
-        # is a shared dataset's - has no `<id>-data` to stand in for its panels.
-        panel_data = dataset_id if groups or not shared else next(iter(shared))
-        if any(existing.id == id for existing in self._figures):
-            raise ValueError(f"this project already has a figure {id!r}")
-        figure = pfig.Figure(
-            id=id, title=title, caption=caption, size=None if size is None else size.build(),
-            panels=[panel.to_panel(id=panel_axes_id(id, number), data=panel_data, written=dataset_id)
-                    for number, panel in enumerate(panels, start=1)],
-            forms=[form.build() for form in forms])
-        for panel in panels:
-            for parameter in panel.control_parameters.values():
-                self.add_control_parameter(parameter)
-        for parameter in carried_control_parameters(list(forms)):
-            self.add_control_parameter(parameter)
-        return self._add_figure_model(figure, {})
-
-    def _check_shared_added(self, dataset: Dataset, what: str) -> None:
-        """A shared dataset a figure plots from must be in this project, the same data."""
-        added = self._datasets.get(dataset.id)
-        if added is None:
-            raise ValueError(
-                f"{what} plots dataset {dataset.id!r} ({dataset.path}): add it first, "
-                f"project.add_dataset({str(dataset.path)!r})"
-            )
-        if added.data_sha256 != dataset.data_sha256:
-            raise ValueError(
-                f"{what} was drawn from other data than this project's dataset {dataset.id!r} "
-                f"({dataset.path} against {added.path}); one of the two is stale"
-            )
-
-    def _add_or_extend_csv_dataset(
-        self, dataset_id: str, columns: Mapping[str, Any], *, provenance: "SourceProvenance | None"
-    ) -> None:
-        existing = self._datasets.get(dataset_id)
-        if existing is None:
-            self.add_dataset(csv_dataset(id=dataset_id, columns=columns, provenance=provenance))
-            return
-        if existing.csv_columns is None:
-            # Not one a capture made: its columns are not this capture's,
-            # even where the names (col0, col1, ...) happen to be the same.
-            raise ValueError(
-                f"dataset {dataset_id!r} is not one a captured figure made, so a captured figure cannot add to it; "
-                "give this figure a dataset_id of its own"
-            )
-        missing = {name: values for name, values in columns.items() if name not in existing.csv_columns}
-        if not missing:
-            return
-        if existing.spec.signatures:
-            raise ValueError(
-                f"dataset {dataset_id!r} is signed, so the columns {sorted(missing)} cannot be added to it; "
-                "give this figure a dataset_id of its own"
-            )
-        x = existing.spec.tables[0].x
-        if x is not None and x not in existing.csv_columns:
-            raise ValueError(f"dataset {dataset_id!r}'s x is a range, so a captured figure cannot add columns to it; "
-                             "give this figure a dataset_id of its own")
-        merged = {**existing.csv_columns, **{name: column(values) for name, values in missing.items()}}
-        self._datasets[dataset_id] = csv_dataset(
-            id=dataset_id, columns=merged, title=existing.title, x=x, provenance=existing.spec.provenance
-        )
+    def add_document(self, document: pfig.FigurePackage, held: Iterable[Any] = (),
+                     files: Mapping[str, bytes] = MappingProxyType({})) -> pfig.Figure:
+        """Add a figure's document (`pfig.FigurePackage`, as a figure
+        package holds it): its figure, views and parameters, as they are,
+        and the datasets it holds (`held`: `Dataset`s or `RecordingSpec`s);
+        `files` are those its map draws, by their path in the package. The
+        datasets it refers to must have been added, the same data;
+        ValueError for what does not fit."""
+        figure = document.figure
+        if any(existing.id == figure.id for existing in self._figures):
+            raise ValueError(f"this project already has a figure {figure.id!r}")
+        for view in document.views:
+            if any(existing.id == view.id for _, existing in self._figure_views):
+                raise ValueError(f"this project already has a view {view.id!r}")
+        given = {dataset.id: dataset for dataset in map(as_dataset, held)}
+        held = {dataset_id: dataset.spec for dataset_id, dataset in given.items()}
+        for dataset in document.datasets:
+            if isinstance(dataset, pfig.ReferencedDataset):
+                if dataset.id not in self._datasets:
+                    raise ValueError(f"the figure {figure.id!r} plots dataset {dataset.id!r}: add it first, with "
+                                     "project.add_dataset(...)")
+            elif dataset.id in self._datasets:
+                raise ValueError(
+                    f"this project already has a dataset {dataset.id!r}. Data two figures share is a dataset each "
+                    "figure plots from (read_dataset) and the report adds; otherwise give each figure a "
+                    "dataset_id of its own")
+            elif dataset.id not in held:
+                raise ValueError(f"the figure {figure.id!r} holds dataset {dataset.id!r}, which is not given")
+        recordings = {**held, **{dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()
+                                 if dataset_id not in held}}
+        try:
+            pfig.check(document, list(recordings.values()))
+        except pfig.Error as error:
+            raise ValueError(f"figure {figure.id!r}: {error}") from None
+        for parameter in document.parameters:
+            existing = self._control_parameters.get(parameter.id)
+            if existing is not None and existing != parameter:
+                raise ValueError(
+                    f"the figure {figure.id!r} uses control parameter {parameter.id!r} ({parameter.label!r}), but "
+                    f"this project has a different one under that id ({existing.label!r}); declare it once, in a "
+                    "module the figure script and the report both import")
+        return self._add_parts(FigureParts(
+            figure=figure, views=tuple(document.views), parameters=tuple(document.parameters),
+            datasets=tuple(given[dataset.id] for dataset in document.datasets
+                           if isinstance(dataset, pfig.HeldDataset)),
+            files=files))
 
     def manifest(self) -> manifest.Manifest:
         """The project's manifest, `project.json`: its datasets named by
@@ -2419,58 +1805,25 @@ class LimelightProject:
 
     def figure_documents(self) -> dict[str, pfig.FigurePackage]:
         """Each figure's document, by figure id: the figure package
-        (`pfig.FigurePackage`) the project holds as `figures/<id>.json`. See
-        `figure_document`. ValueError for two figures with a view of one id.
-        Checking them against the datasets is `write`'s."""
-        figure_ids = {figure.id for figure in self._figures}
-        for figure_id, view in self._figure_views:
-            if figure_id not in figure_ids:
-                raise LimelightError(f"view {view.id!r} is of figure {figure_id!r}, which this project has not")
+        (`pfig.FigurePackage`) the project holds as `figures/<id>.json`,
+        with its views (one named after it when it has none) and the control
+        parameters it uses, listing the datasets it draws as referenced (the
+        project holds them). LimelightError for one the format refuses, or
+        two figures with a view of one id. Checking them against the
+        datasets is `write`'s."""
         documents: dict[str, pfig.FigurePackage] = {}
         view_figures: dict[str, str] = {}
         for figure in self._figures:
-            document = self.figure_document(figure.id)
+            views = tuple(view for of, view in self._figure_views if of == figure.id)
+            document = figure_document(FigureParts(figure=figure, views=views), self._control_parameters,
+                                       self._datasets)
             for view in document.views:
                 other = view_figures.setdefault(view.id, figure.id)
                 if other != figure.id:
-                    raise LimelightError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a figure "
-                                     "with no view of its own has one named after it")
+                    raise LimelightError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a "
+                                         "figure with no view of its own has one named after it")
             documents[figure.id] = document
         return documents
-
-    def figure_document(self, figure_id: str, *, held: Iterable[str] = ()) -> pfig.FigurePackage:
-        """Figure `figure_id`'s document: the figure with its views (one
-        named after it when it has none) and the control parameters it
-        uses, listing the datasets it draws - those in `held` as held, the
-        rest as referenced (a project holds them itself). ValueError, naming
-        the figure, for one the format refuses."""
-        figure = next(item for item in self._figures if item.id == figure_id)
-        panels = {panel.id for panel in figure.panels}
-        views = [view for of, view in self._figure_views if of == figure_id] or [pfig.View(id=figure_id)]
-        for view in views:
-            for action in view.actions:
-                if action.panel not in panels:
-                    raise LimelightError(f"figure {figure_id!r}: view {view.id!r} names panel {action.panel!r}, which the "
-                                     "figure has not")
-        parameters = []
-        for parameter_id in used_parameters(figure):
-            if parameter_id not in self._control_parameters:
-                raise LimelightError(f"figure {figure_id!r}: it names control parameter {parameter_id!r}, which there "
-                                 "is not")
-            parameters.append(self._control_parameters[parameter_id])
-        held = set(held)
-        datasets = []
-        for dataset_id in used_datasets(figure):
-            dataset = self._datasets.get(dataset_id)
-            if dataset is None:
-                raise LimelightError(f"figure {figure_id!r}: it draws dataset {dataset_id!r}, which there is not")
-            datasets.append((pfig.HeldDataset if dataset_id in held else pfig.ReferencedDataset).of(dataset.spec))
-        document = pfig.FigurePackage(figure=figure, views=views, parameters=parameters, datasets=datasets)
-        try:
-            pfig.dumps(document)
-        except pfig.Error as error:
-            raise LimelightError(f"figure {figure_id!r}: {error}") from None
-        return document
 
     def _map_files(self) -> dict[str, bytes]:
         """The files the maps' layers draw from, by their path in the package."""

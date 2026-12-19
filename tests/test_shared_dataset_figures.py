@@ -230,10 +230,11 @@ def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
 # --- adding the figure directly ---------------------------------------------------
 
 
-def test_a_figure_needs_its_dataset_added_first(tmp_path: Path) -> None:
+def test_a_figure_brings_the_dataset_it_was_drawn_from(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    with pytest.raises(ValueError, match="add it first"):
-        LimelightProject(title="r", authors=["a"]).add_figure(_populations(simulation))
+    project = LimelightProject(title="r", authors=["a"])
+    project.add_figure(_populations(simulation))
+    assert [dataset.id for dataset in project.datasets] == ["simulation"]
 
 
 def test_a_figure_drawn_from_other_data_is_stale(tmp_path: Path) -> None:

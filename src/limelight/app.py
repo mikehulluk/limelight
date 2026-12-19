@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass, field
 from threading import RLock
 from time import perf_counter
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import pfig
 import seriessource as ss
@@ -522,7 +522,50 @@ class LimelightRuntime:
         *,
         debug_timing: bool = False,
     ) -> None:
+        self._set_up(package, manifest, figures=package.figures(), datasets=package.datasets(),
+                     story_markdown=package.read_text(manifest.story.document_path), debug_timing=debug_timing)
+
+    @classmethod
+    def from_parts(
+        cls,
+        figures: dict[str, pfig.FigurePackage],
+        datasets: dict[str, ss.RecordingSpec],
+        *,
+        page: PageGeometry,
+        typography: Typography,
+        files: Mapping[str, bytes] | None = None,
+    ) -> "LimelightRuntime":
+        """A runtime of figures alone, with no package: their documents and
+        recordings (by id), laid out on `page` in `typography`, and the
+        files their maps draw (by their path in a package). What draws a
+        figure package's preview."""
+        from .manifest import BuiltinSource, Font, Story
+        from .typography import builtin_fonts
+
+        fonts = tuple(Font(id=font_id, family=builtin_fonts()[font_id].family, source=BuiltinSource())
+                      for font_id in typography.font_ids() if font_id in builtin_fonts())
+        manifest = Manifest(title="figures", authors=(), fonts=fonts,
+                            story=Story(document_path="story/index.md", page=page, spacing=StorySpacing(),
+                                        typography=typography))
+        runtime = cls.__new__(cls)
+        runtime._set_up(None, manifest, figures=dict(figures), datasets=dict(datasets), story_markdown="",
+                        files=dict(files or {}))
+        return runtime
+
+    def _set_up(
+        self,
+        package: LimelightPackage | None,
+        manifest: Manifest,
+        *,
+        figures: dict[str, pfig.FigurePackage],
+        datasets: dict[str, ss.RecordingSpec],
+        story_markdown: str,
+        files: dict[str, bytes] | None = None,
+        debug_timing: bool = False,
+    ) -> None:
         self.package = package
+        # A runtime of figures alone holds the files their maps draw.
+        self._files = files
         self.manifest = manifest
         self.timing = TimingProbe(debug_timing)
         # Debug mode: the app shows what it is doing on top of the document -
@@ -533,10 +576,10 @@ class LimelightRuntime:
         self.debug_ui = False
         # The datasets, seriessource RecordingSpecs by id: every spec is made
         # when the package opens; values are read when first drawn.
-        self.datasets: dict[str, ss.RecordingSpec] = package.datasets()
+        self.datasets: dict[str, ss.RecordingSpec] = datasets
         # Each figure as pfig's model: its document, with its views and the
         # parameters it uses. What the renderers draw.
-        self.figures: dict[str, pfig.FigurePackage] = package.figures()
+        self.figures: dict[str, pfig.FigurePackage] = figures
         # Each view, by id, with the figure it is of.
         self.views: dict[str, tuple[str, pfig.View]] = {
             view.id: (figure_id, view) for figure_id, figure in self.figures.items() for view in figure.views
@@ -572,7 +615,7 @@ class LimelightRuntime:
         self.syntax_overrides: tuple[SyntaxStyle, ...] = _syntax_overrides()
         self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest.fonts, package)
         self._figure_text: FigureText | None = None
-        self.story_markdown = package.read_text(self.story_path)
+        self.story_markdown = story_markdown
         self.story_blocks, self.story_sections = parse_story_blocks(self.story_markdown)
         self.story_figure_view_ids = [
             block["figureView"]
@@ -632,7 +675,14 @@ class LimelightRuntime:
         return float(control_parameter.default)
 
     def close(self) -> None:
-        self.package.close()
+        if self.package is not None:
+            self.package.close()
+
+    def read_text(self, path: str) -> str:
+        """A file of the package (or, for figures alone, of their files) as text."""
+        if self.package is None:
+            return self._files[path].decode("utf-8")
+        return self.package.read_text(path)
 
     def control_parameter_value(self, control_parameter_id: str) -> str | float | None:
         return self.control_parameter_values.get(control_parameter_id)

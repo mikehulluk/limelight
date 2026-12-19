@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from common import HIGHLIGHT_REGION, dataset_path, figure_package
 
-from limelight import FormSpec, mpl_subplots, read_dataset
+import pfig
+
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
@@ -31,14 +33,14 @@ def main() -> None:
             "with an explicit named color, an explicit hex color, and the default color cycle."
         ),
         forms=[
-            FormSpec(
+            pfig.Form(
                 controls=[HIGHLIGHT_REGION.dropdown()],
                 title="Controls",
                 caption="Not wired to the plot; demonstrates a titled control panel.",
             )
         ],
     )
-    print(fig.write_pfig(figure_package("explicit-styling"), overwrite=True))
+    print(fig.write_pfig(figure_package("explicit-styling")))
 
 
 if __name__ == "__main__":

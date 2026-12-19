@@ -23,8 +23,9 @@ def main() -> None:
     package = read_dataset(dataset_path(dataset_id(figure_number)))
     fig = draw_figure(figure_number, package)
     figure = figure_id(figure_number)
-    views = [fig.view(id=chapter_view_id(figure)), fig.view(id=detail_view_id(figure))]
-    print(fig.write_pfig(figure_package(figure), views=views, overwrite=True))
+    fig.view(chapter_view_id(figure))
+    fig.view(detail_view_id(figure))
+    print(fig.write_pfig(figure_package(figure)))
 
 
 if __name__ == "__main__":

@@ -34,11 +34,11 @@ def main() -> None:
         ),
     )
     # The same marker down both panels, so a component lines up across them.
-    markers = fig.view(id="input-bode-markers")
+    markers = fig.view("input-bode-markers")
     for frequency_hz in COMPONENT_FREQUENCIES_HZ:
         for panel in (1, 2):
             markers.vline(frequency_hz, label=f"{frequency_hz:g} Hz", panel=panel)
-    print(fig.write_pfig(figure_package("input-bode"), views=[markers], overwrite=True))
+    print(fig.write_pfig(figure_package("input-bode")))
 
 
 if __name__ == "__main__":

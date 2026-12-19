@@ -4,6 +4,7 @@ dataset per array. seriessource checks the binding against the file when the
 dataset is made (`.checked()`), and `verify` reads it again."""
 
 from __future__ import annotations
+import pfig
 
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from limelight import Figure, hdf_dataset
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures, verify_datasets
-from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_column
+from limelight.writer import hdf_column, LimelightProject
 
 
 def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:
@@ -51,7 +52,7 @@ def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path
     h5 = _wide_file(tmp_path / "w.h5")
     project = LimelightProject(title="wide", authors=["Test"])
     project.add_dataset(_dataset(h5, [hdf_column("a", "/values", column=0), hdf_column("c", "/values", column=2)]))
-    project.add_figure(Figure.line(id="f", title="f", data="rec", x="", artists=[TimeSeriesArtist(data="rec", array="c")]))
+    project.add_figure(Figure.line(id='f', title='f', data='rec', x='', artists=[pfig.TimeSeries(data='rec', y='c')]))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
         datasets = package.datasets()

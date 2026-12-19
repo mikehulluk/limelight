@@ -10,7 +10,7 @@ from pathlib import Path
 import pfig
 import pytest
 
-from limelight import FrontMatter, ImageWidth, LimelightProject
+from limelight import FrontMatter, LimelightProject
 from limelight import manifest as project_manifest
 from limelight.manifest import ManifestError, dumps, loads
 from limelight.errors import LimelightError
@@ -24,7 +24,7 @@ def _project(tmp_path: Path) -> LimelightProject:
                                front_matter=FrontMatter(cover_page=True, cover_label="Draft"))
     project.add_metadata("run", 12)
     (tmp_path / "rig.png").write_bytes(_png())
-    project.add_image(id="rig", source_path=tmp_path / "rig.png", display_width=ImageWidth.percent(60))
+    project.add_image(id='rig', source_path=tmp_path / 'rig.png', display_width=pfig.Percent(value=60))
     project.set_story_markdown("# Story\n\n![The rig](rig.png)\n", base_dir=tmp_path)
     return project
 

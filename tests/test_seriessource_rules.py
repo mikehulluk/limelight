@@ -4,6 +4,7 @@ not join the one before, and a figure that cannot be drawn says so in its
 place, naming its dataset."""
 
 from __future__ import annotations
+import pfig
 
 import os
 from pathlib import Path
@@ -16,7 +17,7 @@ from limelight import Figure, read_dataset, write_dataset
 from limelight.app import LimelightRuntime
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.writer import LimelightProject, TimeSeriesArtist, csv_dataset
+from limelight.writer import csv_dataset, LimelightProject
 
 
 def _two_part_recording(folder: Path, *, second_start: str) -> Path:
@@ -66,7 +67,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
 
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", columns={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
-    project.add_figure(Figure.line(id="f", title="f", data="d", x="unused", artists=[TimeSeriesArtist(data="d", array="y")]))
+    project.add_figure(Figure.line(id='f', title='f', data='d', x='unused', artists=[pfig.TimeSeries(data='d', y='y')]))
     folder = project.write(tmp_path / "pkg.llf")
     csv = tmp_path / "d.csv"
     csv.write_text(csv.read_text().replace("2.0", "7.0"))

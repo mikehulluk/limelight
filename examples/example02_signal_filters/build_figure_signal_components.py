@@ -9,7 +9,9 @@ from __future__ import annotations
 from common import dataset_path, figure_package
 from signals import REFERENCE_LINE_ALPHA
 
-from limelight import FormSpec, mpl_subplots, read_dataset
+import pfig
+
+from limelight import mpl_subplots, read_dataset
 from limelight.build import run_here
 
 
@@ -29,12 +31,12 @@ def main() -> None:
         title="Three sinusoidal components",
         caption="The input is the sum of low-, mid-, and high-frequency sinusoids.",
         forms=[
-            FormSpec(
+            pfig.Form(
                 controls=[REFERENCE_LINE_ALPHA.slider(label="Reference line opacity")]
             )
         ],
     )
-    print(fig.write_pfig(figure_package("signal-components"), overwrite=True))
+    print(fig.write_pfig(figure_package("signal-components")))
 
 
 if __name__ == "__main__":

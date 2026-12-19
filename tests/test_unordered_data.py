@@ -5,6 +5,7 @@ order (a phase plot), a scatter places each row, whatever the table's x,
 built with `Figure`, captured from matplotlib, or carried in a `.pfig`."""
 
 from __future__ import annotations
+import pfig
 
 import math
 from pathlib import Path
@@ -17,11 +18,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from limelight import Figure, LimelightProject, csv_dataset, mpl_subplots, read_dataset, write_dataset
+from limelight import csv_dataset, Figure, LimelightProject, mpl_subplots, read_dataset, write_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import ScatterArtist
+
 
 ANGLES = np.linspace(0.0, 4.0 * math.pi, 50)
 A = np.cos(ANGLES)
@@ -65,7 +66,7 @@ def test_a_phase_plot_follows_the_rows_of_a_table_without_x(tmp_path: Path) -> N
 
 def test_a_scatter_puts_any_column_on_either_axis(tmp_path: Path) -> None:
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id="f", title="f", data=_orbit(), x="a", artists=[ScatterArtist(array="a", x="b")]))
+    project.add_figure(Figure.line(id='f', title='f', data=_orbit(), x='a', artists=[pfig.Scatter(data=None, y='a', x='b')]))
     [scatter] = _points(project, tmp_path / "pkg.llf", "f")
     assert scatter == _zipped(B, A)
 
@@ -73,7 +74,7 @@ def test_a_scatter_puts_any_column_on_either_axis(tmp_path: Path) -> None:
 def test_a_table_with_x_may_be_drawn_along_another_column(tmp_path: Path) -> None:
     # The x column is a line's default x, never its only one.
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id="f", title="f", data=_orbit(x="t"), x="a", artists=["b", ScatterArtist(array="t", x="b")]))
+    project.add_figure(Figure.line(id='f', title='f', data=_orbit(x='t'), x='a', artists=['b', pfig.Scatter(data=None, y='t', x='b')]))
     line, scatter = _points(project, tmp_path / "pkg.llf", "f")
     assert line == _zipped(A, B)
     assert scatter == _zipped(B, ANGLES)

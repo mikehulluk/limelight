@@ -18,19 +18,7 @@ from limelight import Figure
 from limelight.figure_package import read_figure_package
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import (
-    LimelightProject,
-    read_dataset,
-    write_dataset,
-    LineArtist,
-    MapSpec,
-    Panel,
-    ScatterArtist,
-    column,
-    csv_dataset,
-    FigureViewBuilder,
-    map_action_add_dataset_scatter,
-)
+from limelight.writer import column, csv_dataset, LimelightProject, Panel, read_dataset, ViewBuilder, write_dataset
 
 N = 30
 
@@ -59,18 +47,7 @@ MARKS = csv_dataset(
 
 
 def _figure(waves: Path, *extra: object) -> Figure:
-    return Figure(
-        id="waves-figure",
-        title="Waves",
-        panels=[
-            Panel(
-                artists=[LineArtist("y", label="Wave"), ScatterArtist("y", data="marks", x="time", label="Marks")],
-                data="waves",
-                x="time",
-            )
-        ],
-        datasets=[waves, MARKS, *extra],
-    )
+    return Figure(id='waves-figure', title='Waves', panels=[Panel(artists=[pfig.Line(data=None, y='y', label='Wave'), pfig.Scatter(data='marks', y='y', x='time', label='Marks')], data='waves', x='time')], datasets=[waves, MARKS, *extra])
 
 
 def _report(tmp_path: Path, waves: Path, figure: Path) -> LimelightProject:
@@ -84,7 +61,8 @@ def _report(tmp_path: Path, waves: Path, figure: Path) -> LimelightProject:
 def test_a_builder_figure_refers_to_the_dataset_it_read_and_carries_its_own_data(tmp_path: Path) -> None:
     waves = _waves(tmp_path)
     fig = _figure(waves)
-    figure = fig.write_pfig(tmp_path / "waves.pfigf", views=[fig.view(id="waves-zoom").xlim(2.0, 4.0)])
+    fig.view("waves-zoom").xlim(2.0, 4.0)
+    figure = fig.write_pfig(tmp_path / 'waves.pfigf')
     document = json.loads((figure / "spec.json").read_text())
     assert [(item["kind"], item["id"]) for item in document["datasets"]] == [("referenced", "waves"), ("held", "marks")]
     assert (figure / "preview.png").read_bytes().startswith(b"\x89PNG")
@@ -129,12 +107,16 @@ def test_a_report_without_the_dataset_package_or_with_other_data_is_refused(tmp_
         stale.add_figure_package(figure)
 
 
-def test_only_the_figures_own_views(tmp_path: Path) -> None:
+def test_a_figures_views_are_its_own_and_named(tmp_path: Path) -> None:
     fig = _figure(_waves(tmp_path))
-    with pytest.raises(ValueError, match="is of figure 'other'"):
-        fig.write_pfig(tmp_path / "waves.pfigf", views=[FigureViewBuilder("other", id="other-view")])
-    with pytest.raises(ValueError, match="needs an id"):
-        fig.write_pfig(tmp_path / "waves.pfigf", views=[fig.view()])
+    with pytest.raises(TypeError, match="has an id"):
+        fig.view("")
+    fig.view("zoom")
+    with pytest.raises(ValueError, match="two views called 'zoom'"):
+        fig.view("zoom")
+    report = LimelightProject(title="report", authors=["tests"])
+    with pytest.raises(ValueError, match="is of figure 'other', which this project has not"):
+        report.add_view(ViewBuilder("other", "other-view"))
 
 
 def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> None:
@@ -152,17 +134,9 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
     ))
     # Its name ends another's, which the map does not use.
     project.add_dataset(csv_dataset(id="aces", columns={"v": column([1.0], dtype="double")}))
-    figure = Figure(
-        id="places-map",
-        title="Places",
-        map_specs=[
-            MapSpec(
-                actions=[map_action_add_dataset_scatter(data="places", longitude="lon", latitude="lat")],
-            )
-        ],
-    )
+    figure = Figure(id='places-map', title='Places', map=pfig.Map(points=[pfig.MapPoints(data='places', longitude='lon', latitude='lat')]))
     project.add_figure(figure)
-    document = project.figure_document("places-map")
+    document = project.figure_documents()["places-map"]
     assert [dataset.id for dataset in document.datasets] == ["places"]
 
 

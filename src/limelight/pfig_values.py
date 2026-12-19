@@ -16,11 +16,6 @@ import numpy as np
 
 import pfig
 
-# A time axis's calendar, by the name the writer's builders take it
-# (`AxisDataType.time_series(calendar=...)`), as the format's.
-CALENDARS = {None: None, "": None, "CalendarDay": "day", "monthOrdinal1970": "month"}
-
-
 def plain(value: Any) -> Any:
     """`value`, a numpy scalar (`np.float64(2.5)`) as Python's (`2.5`)."""
     return value.item() if isinstance(value, np.generic) else value
@@ -66,4 +61,4 @@ def panel_axes_id(figure_id: str, panel: int = 1) -> str:
     return f"{figure_id}-plot{'' if panel == 1 else panel}"
 
 
-__all__ = ["CALENDARS", "axis_range", "moment_text", "ordered", "plain", "panel_axes_id"]
+__all__ = ["axis_range", "moment_text", "ordered", "plain", "panel_axes_id"]

@@ -54,7 +54,7 @@ The dropdown control selects a low-pass filter design and cutoff frequency. The 
 
 ## Input Signal
 
-The composite input contains one low-frequency component, one mid-band component, and one high-frequency component. The slider control adjusts the opacity of the composite reference line (a `SliderCtrlSpec` bound to a float control parameter).
+The composite input contains one low-frequency component, one mid-band component, and one high-frequency component. The slider control adjusts the opacity of the composite reference line (a slider made by `REFERENCE_LINE_ALPHA.slider()`, bound to a float control parameter).
 
 @figure(signal-components)
 

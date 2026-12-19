@@ -26,7 +26,7 @@ def main() -> None:
         caption="Use the dropdown to compare the selected filter output against the unfiltered signal.",
         forms=[FILTER_FORM],
     )
-    print(fig.write_pfig(figure_package("filtered-output"), overwrite=True))
+    print(fig.write_pfig(figure_package("filtered-output")))
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ from limelight import csv_dataset, Figure, hdf_dataset, semantic
 from limelight.datasets import MAX_ARTIST_ROWS
 from limelight.errors import LimelightError
 from limelight.reader import LimelightPackage
-from limelight.writer import AxisDataType, LimelightProject, TimeSeriesArtist, hdf_column
+from limelight.writer import hdf_column, LimelightProject
 
 
 def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> Path:
@@ -34,13 +34,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
         columns=[hdf_column("value", "/y")],
         step="1 ms", start="0 ms",
     ))
-    project.add_figure(Figure.line(
-        id="fig1",
-        title="Big Series",
-        data="bigseries",
-        x="unused",
-        artists=[TimeSeriesArtist(data="bigseries", array="value", **artist_fields)],
-    ))
+    project.add_figure(Figure.line(id='fig1', title='Big Series', data='bigseries', x='unused', artists=[pfig.TimeSeries(data='bigseries', y='value', **artist_fields)]))
 
     out_dir = tmp_path / "pkg.llf"
     project.write(out_dir)
@@ -88,7 +82,7 @@ def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> No
     ],
 )
 def test_timeseries_artist_bad_fill_is_refused_by_the_writer(tmp_path: Path, artist_fields: dict, message: str) -> None:
-    with pytest.raises(LimelightError, match=message):
+    with pytest.raises(ValueError, match=message):
         _hdf_package(tmp_path, **artist_fields)
 
 
@@ -134,10 +128,7 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
 def _csv_timeseries_package(tmp_path: Path, step, start) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
     project.add_dataset(csv_dataset(id="csvsrc", columns={"y": [2.0, 4.0, 3.0]}, step=step, start=start))
-    project.add_figure(Figure.line(
-        id="fig2", title="CSV Fig", data="csvsrc", x="unused", artists=[TimeSeriesArtist(data="csvsrc", array="y")],
-        x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
-    ))
+    project.add_figure(Figure.line(id='fig2', title='CSV Fig', data='csvsrc', x='unused', artists=[pfig.TimeSeries(data='csvsrc', y='y')], x_axis=pfig.TimeAxis(label='Day', calendar='day')))
     project.write(tmp_path / "pkg.llf")
     return tmp_path / "pkg.llf"
 

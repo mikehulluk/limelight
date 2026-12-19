@@ -21,7 +21,8 @@ def main() -> None:
     ax.set_xlabel("Temperature (°C)")
     ax.set_ylabel("Pressure (kPa)")
     fig.configure(id="scatter", title="Pressure against temperature")
-    print(fig.write_pfig(SCATTER_PACKAGE, views=[fig.view(id="scatter-all")], overwrite=True))
+    fig.view("scatter-all")
+    print(fig.write_pfig(SCATTER_PACKAGE))
 
 
 if __name__ == "__main__":

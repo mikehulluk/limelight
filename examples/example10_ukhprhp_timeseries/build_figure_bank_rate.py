@@ -27,7 +27,7 @@ def main() -> None:
             "into steps and dots mark the recorded change dates."
         ),
     )
-    print(fig.write_pfig(figure_package("bank-rate-history"), overwrite=True))
+    print(fig.write_pfig(figure_package("bank-rate-history")))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from common import dataset_path, figure_package
 
-from limelight import ColumnFormat, Figure, TableViewSpec
+import pfig
+
+from limelight import Figure
 from limelight.build import run_here
 
 
@@ -15,22 +17,20 @@ def main() -> None:
         id="summary",
         title="Five-year summary",
         caption="Ordered by the change over the five years.",
-        table_views=[
-            TableViewSpec(
-                data="summary",
-                columns=["company", "ticker", "first", "last", "change", "high", "high-date"],
-                header_style=["Bold"],
-                column_formats=[
-                    ColumnFormat(column="first", format=money),
-                    ColumnFormat(column="last", format=money),
-                    ColumnFormat(column="change", format="+,.0f"),
-                    ColumnFormat(column="high", format=money),
-                ],
-            )
-        ],
+        table=pfig.Table(
+            data="summary",
+            columns=["company", "ticker", "first", "last", "change", "high", "high-date"],
+            header_style=["bold"],
+            column_formats=[
+                pfig.ColumnFormat(column="first", format=money),
+                pfig.ColumnFormat(column="last", format=money),
+                pfig.ColumnFormat(column="change", format="+,.0f"),
+                pfig.ColumnFormat(column="high", format=money),
+            ],
+        ),
         datasets=[dataset_path("summary")],
     )
-    print(fig.write_pfig(figure_package("summary"), overwrite=True))
+    print(fig.write_pfig(figure_package("summary")))
 
 
 if __name__ == "__main__":

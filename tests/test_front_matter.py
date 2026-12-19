@@ -1,6 +1,7 @@
 """The cover, contents and table of figures, from the writer to the PDF and the viewer."""
 
 from __future__ import annotations
+import pfig
 
 import re
 import shutil
@@ -10,7 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from limelight import Figure, FrontMatter, LimelightProject, PageGeometry, column, csv_dataset
+from limelight import column, csv_dataset, Figure, FrontMatter, LimelightProject, PageGeometry
 from limelight.app import LimelightRuntime
 from limelight.pdf_export import PrintedPage, _front_matter_typst, printed_page
 from limelight.reader import open_limelight
@@ -28,8 +29,8 @@ def _package(tmp_path: Path, front_matter: FrontMatter | None, **options) -> Pat
     project.add_dataset(csv_dataset(id="d", columns={"x": values, "y": values}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"], caption="Short"))
     project.add_figure(Figure.line(id="g", title="G", data="d", x="x", artists=["y"]))
-    project.add_figure_view(view_of(project, "f", id="f-view"))
-    project.add_figure_view(view_of(project, "g", id="g-view"))
+    project.add_view(view_of(project, 'f', id='f-view'))
+    project.add_view(view_of(project, 'g', id='g-view'))
     project.set_story_markdown(STORY, base_dir=tmp_path)
     return project.write(tmp_path / "r.llf")
 
@@ -136,7 +137,7 @@ def _written_pdf(package: Path) -> list[str]:
 
 
 def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None:
-    from limelight.writer import TableViewSpec
+
 
     project = LimelightProject(
         title="Title", authors=["A. Author"], front_matter=EVERYTHING, page=PageGeometry(width_mm=148.0, height_mm=210.0)
@@ -144,9 +145,9 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     rows = column([float(row) for row in range(120)], dtype="double")
     project.add_dataset(csv_dataset(id="d", columns={"x": rows, "y": rows}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"], caption="Short"))
-    project.add_figure(Figure(id="t", title="Long table", caption="Rows", table_views=[TableViewSpec(data="d")]))
-    project.add_figure_view(view_of(project, "f", id="f-view"))
-    project.add_figure_view(view_of(project, "t", id="t-view"))
+    project.add_figure(Figure(id='t', title='Long table', caption='Rows', table=pfig.Table(data='d')))
+    project.add_view(view_of(project, 'f', id='f-view'))
+    project.add_view(view_of(project, 't', id='t-view'))
     Image.new("RGB", (300, 150), (200, 50, 50)).save(tmp_path / "rig.png")
     prose = "Some prose to push the table down the page. " * 30
     project.set_story_markdown(

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import math
 
-from limelight import CapturingFigure, ControlParameter, Dataset, FormSpec, column, csv_dataset, mpl_subplots
+import pfig
+
+from limelight import CapturingFigure, ControlParameter, Dataset, column, csv_dataset, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -25,7 +27,7 @@ SCENARIO = ControlParameter.discrete(
     options=SCENARIOS,
     default=SCENARIOS[0][0],
 )
-SCENARIO_FORM = FormSpec(controls=[SCENARIO.dropdown(label="Scenario")])
+SCENARIO_FORM = pfig.Form(controls=[SCENARIO.dropdown(label="Scenario")])
 
 
 def deterministic_jitter(point_index: int, figure_index: int, scenario_index: int) -> float:

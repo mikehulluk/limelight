@@ -14,11 +14,11 @@ import pytest
 from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
-from limelight import csv_dataset, Figure as BuiltFigure, hdf_dataset
+from limelight import csv_dataset, Figure as BuiltFigure, hdf_dataset, shade, ViewBuilder
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import FigureViewAction, LimelightProject
+from limelight.writer import LimelightProject, shade, ViewBuilder
 from conftest import edit_figure_document, package_figure, package_figures
 
 
@@ -99,22 +99,14 @@ def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
 
 
 def _three_panel_package(tmp_path: Path) -> Path:
-    from limelight.writer import AxisDataType, Panel
+    from limelight.writer import Panel
 
     project = LimelightProject(title="Three", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="src",
         columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     ))
-    project.add_figure(BuiltFigure(
-        id="stack",
-        title="Stack",
-        panels=[
-            Panel(artists=["a"], data="src", x="t"),
-            Panel(artists=[("b", "B")], data="src", x="t", y_axis=AxisDataType.continuous(label="B value")),
-            Panel(artists=[("c", "C")], data="src", x="t", id="custom-third"),
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=[('b', 'B')], data='src', x='t', y_axis=pfig.ContinuousAxis(label='B value')), Panel(artists=[('c', 'C')], data='src', x='t', id='custom-third')]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -252,9 +244,9 @@ def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
 
 def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     from limelight.app import figure_aspect, figure_width_px
-    from limelight.writer import FigureSize, ImageWidth
 
-    folder = _sized_package(tmp_path, size=FigureSize(width=ImageWidth.percent(50), aspect=1.25))
+
+    folder = _sized_package(tmp_path, size=pfig.Size(width=pfig.Percent(value=50), aspect=1.25))
     with open_limelight(folder) as package:
         check_figures(package.figures(), package.datasets())
     figure_spec = package_figure(folder)
@@ -262,7 +254,7 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     assert figure_aspect(figure_spec) == 1.25
     assert figure_width_px(figure_spec, 800, 96.0) == 400
 
-    folder = _sized_package(tmp_path / "mm", size=FigureSize(width=ImageWidth.millimetres(50.8)))
+    folder = _sized_package(tmp_path / 'mm', size=pfig.Size(width=pfig.Millimetres(value=50.8)))
     figure_spec = package_figure(folder)
     assert figure_width_px(figure_spec, 800, 96.0) == 192  # 2 inches at 96 dpi
     assert figure_width_px(figure_spec, 800, 192.0) == 384  # and at a zoomed resolution
@@ -273,8 +265,8 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("figure_kwargs", "message"),
     [
-        ({"size": "FigureSize(width=ImageWidth.percent(120))"}, r"size\.width\.value: 120 must be at most 100"),
-        ({"size": "FigureSize(aspect=0)"}, r"size\.aspect: 0 must be greater than 0"),
+        ({"size": "pfig.Size(width=pfig.Percent(value=120))"}, r"size\.width\.value: 120 must be at most 100"),
+        ({"size": "pfig.Size(aspect=0)"}, r"size\.aspect: 0 must be greater than 0"),
         ({"panels": '[Panel(artists=["a"], data="src", x="t", height=-1.0)]'}, r"panels\[0\]\.height: -1\.0 must be greater than 0"),
         (
             {"panels": '[Panel(artists=["a"], data="src", x="t", frame=(0.5, 0.5, 0.6, 0.4))]'},
@@ -287,11 +279,11 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     ],
 )
 def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: str) -> None:
-    from limelight.writer import FigureSize, ImageWidth, Panel
+    from limelight.writer import Panel
 
-    names = {"FigureSize": FigureSize, "ImageWidth": ImageWidth, "Panel": Panel}
+    names = {"pfig": pfig, "Panel": Panel}
     kwargs = {key: (eval(value, names) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
-    with pytest.raises(LimelightError, match=message):
+    with pytest.raises(ValueError, match=message):
         _sized_package(tmp_path, **kwargs)
 
 
@@ -299,22 +291,14 @@ def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: st
 
 
 def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> None:
-    from limelight.writer import Panel, ScatterArtist, StemArtist
+    from limelight.writer import Panel
 
     project = LimelightProject(title="Kinds", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="src",
         columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     ))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[
-            Panel(artists=["a"], data="src", x="t"),
-            Panel(artists=[ScatterArtist(array="b", label="B")], data="src", x="t"),
-            Panel(artists=[StemArtist(array="c", label="C")], data="src", x="t"),
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=[pfig.Scatter(data=None, y='b', label='B')], data='src', x='t'), Panel(artists=[pfig.Stem(data=None, y='c', label='C')], data='src', x='t')]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -376,28 +360,11 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
 
 
 def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
-    from limelight.writer import Panel, axes_action_add_rect_decorator, axes_action_set_y_limits
+    from limelight.writer import Panel
 
     project = LimelightProject(title="Marked", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[
-            Panel(artists=["a"], data="src", x="t"),
-            Panel(
-                artists=["b"],
-                data="src",
-                x="t",
-                actions=[
-                    axes_action_set_y_limits(0.0, 10.0),
-                    axes_action_add_rect_decorator(
-                        x_lower=0.1, x_upper=0.4, y_lower=1.0, y_upper=2.0, label="Window"
-                    ),
-                ],
-            )
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=['b'], data='src', x='t', ylim=(0.0, 10.0), decorations=[shade(x=(0.1, 0.4), y=(1.0, 2.0), label='Window')])]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -413,23 +380,11 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
 
 
 def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path) -> None:
-    from limelight.writer import AxisDataType, Panel
+    from limelight.writer import Panel
 
     project = LimelightProject(title="Own x", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "u": [5.0, 6.0], "b": [2.0, 1.0]}))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[
-            Panel(artists=["a"], data="src", x="t", x_axis=AxisDataType.continuous(label="t", share_group="together")),
-            Panel(
-                artists=["b"],
-                data="src",
-                x="u",
-                x_axis=AxisDataType.continuous(label="Its own x", share_group="apart"),
-            ),
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t', x_axis=pfig.ContinuousAxis(label='t', share_group='together')), Panel(artists=['b'], data='src', x='u', x_axis=pfig.ContinuousAxis(label='Its own x', share_group='apart'))]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -464,11 +419,7 @@ def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
 
 
 def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
-    from limelight.writer import (
-        Panel,
-        axes_action_set_y_limits,
-        panel_axes_id,
-    )
+    from limelight.writer import Panel, panel_axes_id
 
     project = LimelightProject(title="Aim", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
@@ -481,14 +432,11 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
             Panel(artists=["c"], data="src", x="t", id="named"),
         ],
     )
-    assert built.spec.panel_ids() == ["fig-plot", "fig-plot2", "named"]
+    assert built.panel_ids() == ["fig-plot", "fig-plot2", "named"]
+    assert panel_axes_id("fig") == "fig-plot" and panel_axes_id("fig", 3) == "fig-plot3"
+    built.view("view").ylim(0.0, 10.0, panel=2).ylim(-1.0, 1.0, panel="named")
     figure = project.add_figure(built)
     assert [panel.id for panel in figure.panels] == ["fig-plot", "fig-plot2", "named"]
-    assert panel_axes_id("fig") == "fig-plot" and panel_axes_id("fig", 3) == "fig-plot3"
-
-    view = built.view(id="view").ylim(0.0, 10.0, panel=2)
-    view.actions.append(FigureViewAction(ref="named", action=axes_action_set_y_limits(-1.0, 1.0)))
-    project.add_figure_view(view)
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -513,23 +461,11 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
 
 
 def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
-    from limelight.writer import AxisDataType, Panel
+    from limelight.writer import Panel
 
     project = LimelightProject(title="Named axes", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[
-            Panel(
-                artists=["a"],
-                data="src",
-                x="t",
-                x_axis=AxisDataType.continuous(label="t"),
-                y_axis=AxisDataType.continuous(label="A"),
-            )
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t', x_axis=pfig.ContinuousAxis(label='t'), y_axis=pfig.ContinuousAxis(label='A'))]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -546,10 +482,10 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     limiting x on any of them - the top one, as fig.view().xlim() does by
     default - is the window of all of them."""
     from limelight.figure_render import render_figure_view
-    from limelight.writer import FigureViewBuilder
+
 
     package_dir = _two_panel_package(tmp_path)
-    view_actions = FigureViewBuilder("bode", id="zoom").xlim(2.0, 50.0, panel=panel).build().actions
+    view_actions = ViewBuilder('bode', 'zoom').xlim(2.0, 50.0, panel=panel).build(["bode-plot", "bode-plot2"]).actions
     assert view_actions == (pfig.SetLimits(panel=f"bode-plot{'' if panel == 1 else panel}", axis="x",
                                            range=pfig.NumberRange(lower=2.0, upper=50.0)),)
     with open_limelight(package_dir) as package:
@@ -570,7 +506,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import numpy as np
 
     from limelight.figure_render import render_figure_view
-    from limelight.writer import Panel, TimeSeriesArtist, hdf_column
+    from limelight.writer import Panel, hdf_column
 
     h5 = tmp_path / "series.h5"
     with h5py.File(h5, "w") as handle:
@@ -580,14 +516,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     project.add_dataset(hdf_dataset(
         id="big", hdf5_path=h5, columns=[hdf_column("a", "/a"), hdf_column("b", "/b")]
     ))
-    project.add_figure(BuiltFigure(
-        id="stack",
-        title="Stack",
-        panels=[
-            Panel(artists=[TimeSeriesArtist(data="big", array="a")], data="big", x="unused"),
-            Panel(artists=[TimeSeriesArtist(data="big", array="b")], data="big", x="unused"),
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=[pfig.TimeSeries(data='big', y='a')], data='big', x='unused'), Panel(artists=[pfig.TimeSeries(data='big', y='b')], data='big', x='unused')]))
     package_dir = project.write(tmp_path / "pkg.llf")
 
     with open_limelight(package_dir) as package:
@@ -610,18 +539,17 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
 # --- a figure is one thing ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("content", ["panels and a table", "two tables", "nothing"])
+@pytest.mark.parametrize("content", ["panels and a table", "a table and a map", "nothing"])
 def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
-    from limelight.writer import Panel, TableViewSpec
+    from limelight.writer import Panel
 
-    table = TableViewSpec(data="src")
+    table = pfig.Table(data='src')
     figure = {
-        "panels and a table": BuiltFigure(id="f", title="F", panels=[Panel(artists=["a"], data="src", x="t")],
-                                          table_views=[table]),
-        "two tables": BuiltFigure(id="f", title="F", table_views=[table, TableViewSpec(data="src")]),
-        "nothing": BuiltFigure(id="f", title="F"),
+        "panels and a table": lambda: BuiltFigure(id="f", title="F", panels=[Panel(artists=["a"], data="src", x="t")],
+                                                  table=table),
+        "a table and a map": lambda: BuiltFigure(id='f', title='F', table=table,
+                                                 map=pfig.Map(points=[pfig.MapPoints(data='src', longitude='t', latitude='a')])),
+        "nothing": lambda: BuiltFigure(id="f", title="F"),
     }[content]
-    project = LimelightProject(title="T", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     with pytest.raises(ValueError, match="a figure is one thing"):
-        project.add_figure(figure)
+        figure()

@@ -28,7 +28,7 @@ def main() -> None:
             "and its size encodes sample volume (with a size legend)."
         ),
     )
-    print(fig.write_pfig(figure_package("continuous-color-by"), overwrite=True))
+    print(fig.write_pfig(figure_package("continuous-color-by")))
 
 
 if __name__ == "__main__":

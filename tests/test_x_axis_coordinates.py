@@ -19,11 +19,11 @@ import pytest
 from limelight.errors import LimelightError
 import seriessource as ss
 
-from limelight import Figure, csv_dataset
+from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import AxisDataType, LimelightProject, column
+from limelight.writer import column, LimelightProject
 
 # 2026-09-19T00:00:00Z = 1_789_776_000 s since the epoch = 20715 days.
 _T0 = "2026-09-19T00:00:00Z"
@@ -68,8 +68,7 @@ def test_a_stored_datetime_x_is_in_days(tmp_path: Path) -> None:
 
 
 def test_a_range_of_days_is_in_days_at_the_period_start(tmp_path: Path) -> None:
-    points, _ = _points(tmp_path, step="1 day", start="2026-09-19",
-                        x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"))
+    points, _ = _points(tmp_path, step='1 day', start='2026-09-19', x_axis=pfig.TimeAxis(label='Day', calendar='day'))
 
     assert [x for x, _ in points] == pytest.approx([_T0_DAYS, _T0_DAYS + 1.0, _T0_DAYS + 2.0])
 
@@ -77,15 +76,13 @@ def test_a_range_of_days_is_in_days_at_the_period_start(tmp_path: Path) -> None:
 def test_a_date_column_a_line_names_is_in_days_too(tmp_path: Path) -> None:
     # Not the table's x: placed as lightspeed places dates, never as day ordinals.
     days = [date(2026, 9, 19), date(2026, 9, 21), date(2026, 9, 20)]
-    points, _ = _points(tmp_path, {"day": column(days, dtype="date"), "y": [1.0, 2.0, 3.0]}, line_x="day",
-                        x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"))
+    points, _ = _points(tmp_path, {'day': column(days, dtype='date'), 'y': [1.0, 2.0, 3.0]}, line_x='day', x_axis=pfig.TimeAxis(label='Day', calendar='day'))
 
     assert [x for x, _ in points] == [_T0_DAYS, _T0_DAYS + 2.0, _T0_DAYS + 1.0]
 
 
 def test_a_range_of_months_is_at_each_month_start(tmp_path: Path) -> None:
-    points, _ = _points(tmp_path, step="1 month", start="2024-01",
-                        x_axis=AxisDataType.time_series(label="Month", calendar="CalendarDay"))
+    points, _ = _points(tmp_path, step='1 month', start='2024-01', x_axis=pfig.TimeAxis(label='Month', calendar='day'))
 
     days = (np.array(["2024-01-01", "2024-02-01", "2024-03-01"], dtype="datetime64[D]") - np.datetime64("1970-01-01"))
     assert [x for x, _ in points] == days.astype(float).tolist()
@@ -93,5 +90,4 @@ def test_a_range_of_months_is_at_each_month_start(tmp_path: Path) -> None:
 
 def test_elapsed_time_on_a_time_axis_is_refused(tmp_path: Path) -> None:
     with pytest.raises(LimelightError, match="elapsed"):
-        _points(tmp_path, x=ss.Column("time", "double", unit="ms"), step=1, start=0,
-                x_axis=AxisDataType.time_series(label="Time"))
+        _points(tmp_path, x=ss.Column('time', 'double', unit='ms'), step=1, start=0, x_axis=pfig.TimeAxis(label='Time'))

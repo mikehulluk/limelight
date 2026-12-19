@@ -25,7 +25,7 @@ def main() -> None:
             "Annual values compare with the prior year; monthly values compare with the same month one year earlier."
         ),
     )
-    print(fig.write_pfig(figure_package("uk-rpi-yoy-change"), overwrite=True))
+    print(fig.write_pfig(figure_package("uk-rpi-yoy-change")))
 
 
 if __name__ == "__main__":

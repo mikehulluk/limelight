@@ -9,6 +9,74 @@ versions may break things.
 
 ### Changed: one interface (old → new)
 
+- **Figures are pfig's model.** `Figure` and `Panel` take pfig's classes
+  where limelight had its own copy of each:
+  - artists: `LineArtist(array="y", linestyle=, linewidth=, fill_color=,
+    fill_alpha=, fill_baseline=)` → `pfig.Line(data=..., y="y",
+    line_style=, line_width=, fill=pfig.Fill(color=, alpha=, baseline=))`;
+    `ScatterArtist`, `StemArtist`, `TimeSeriesArtist`, `ImageArtist` →
+    `pfig.Scatter`, `pfig.Stem`, `pfig.TimeSeries`, `pfig.Image` (`array=`
+    → `y=`). An artist given `data=None` or no `x` takes its panel's.
+  - axes: `AxisDataType.continuous(...)`, `.time_series(calendar=
+    "CalendarDay")`, `.discrete(...)` → `pfig.ContinuousAxis(...)`,
+    `pfig.TimeAxis(calendar="day")`, `pfig.DiscreteAxis(...)`; scales are
+    `"linear"`/`"log"` (were `"Linear"`/`"Log"`, also in
+    `CapturingAxes.x_scale`/`y_scale`).
+  - `Figure(table_views=[TableViewSpec(...)])` → `Figure(table=pfig.Table(
+    ...))`, with `ColumnFormat`, `ColumnWidth.mm/share/auto()`,
+    `CellStyleRule` → `pfig.ColumnFormat`, `pfig.Millimetres/Share/Auto`,
+    `pfig.CellStyle`; styles and alignments are lower case (`"bold"`,
+    `"left"`).
+  - `Figure(map_specs=[MapSpec(actions=[map_action_add_geojson_layer(...),
+    map_action_set_limits(...), map_action_add_dataset_scatter(...)])])` →
+    `Figure(map=pfig.Map(layers=[pfig.GeoJsonLayer(file=<path>)],
+    limits=pfig.MapLimits(...), points=[pfig.MapPoints(...)]))`. The
+    layer's `.geojson` is read when the figure is added or written (was
+    when the action was made).
+  - `FigureSize(width=ImageWidth.percent(60))` → `pfig.Size(width=
+    pfig.Percent(value=60))`; `FormSpec` → `pfig.Form`;
+    `add_image(display_width=ImageWidth.millimetres(90))` →
+    `display_width=pfig.Millimetres(value=90)`.
+  - `ControlParameter` stays: `parameter.dropdown()`, `.slider()` and
+    `.when(value)` make what `pfig.Form(controls=[...])` and an artist's
+    `visible_when=` take, and bring the parameter with the figure.
+    `DropdownCtrlSpec`/`SliderCtrlSpec`/`TextControlParameterMatch` are
+    gone: by id, `pfig.Dropdown(parameter="id")` and the like.
+  - `Panel(actions=[axes_action_set_x_limits(a, b), axes_action_add_*(...)])`
+    → `Panel(xlim=(a, b), ylim=..., decorations=[vline(...), shade(...)])`.
+    `Figure.line(actions=)` likewise. `Panel` is keyword-only.
+  - A figure is checked as it is made: what pfig refuses is a
+    `ValueError` from `Figure(...)` (was a `LimelightError` from `write`).
+- **One way to decorate.** `vline`, `hline`, `vspan`, `hspan`, `shade` and
+  `arrow` make pfig's decorations for a panel (`Panel(decorations=)`) and,
+  as methods, for a view; `axes_action_*`, `AxesAction`, `PlotArrow`,
+  `FigureViewAction` and `view.annotate(start=...)` → `view.arrow(start,
+  end)`. `linewidth=` → `line_width=`. A view's `panel=` is a panel's
+  number, from 1, or its id (`CapturingFigure.view_action` is gone).
+- **Views register on their figure.** `fig.view("id")` (was
+  `fig.view(id=...)`, returned and passed back) adds the view to `fig`,
+  which carries it into its package or report: `fig.write_pfig(path,
+  views=[...])` → `fig.write_pfig(path)`. `FigureViewBuilder(figure_id,
+  id=...)` → `ViewBuilder(figure_id, "id")`, added with
+  `project.add_view(view)` (was `add_figure_view`); `project.figure_views`
+  → `project.views`.
+- **One `add_figure`**, for a `Figure` or a `CapturingFigure`
+  (`TypeError` for anything else). A captured figure needs
+  `fig.configure(id=..., title=...)` first. Adding a figure adds the
+  datasets it was drawn from (read with `read_dataset`), as a built one
+  always did: a captured one no longer needs them added first. Data that
+  differs from the project's is still refused ("stale").
+- **Capture names its share groups after the figure** (`<figure>-share-1`,
+  ...) in a report too, not only in a figure package.
+- **`fig.write_pfig` replaces** what is at its path (`overwrite=` is gone).
+- **A figure package's preview** is drawn from the figure's document, with
+  no project written: `LimelightRuntime.from_parts(...)`;
+  `LimelightProject.add_document(document, held, files)` adds a figure's
+  document, which `add_figure_package` uses.
+- Gone: `FigureSpec`, `carried_control_parameters`,
+  `LimelightProject.figure_document` (`limelight.writer.figure_document`),
+  `pfig_values.CALENDARS`.
+
 - **Column, not array**, for a dataset's columns:
   `csv_dataset(arrays={...})` → `csv_dataset(columns={...})`;
   `array(values, ...)` → `column(values, ...)`; `hdf_array(...)` →

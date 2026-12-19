@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pfig
+
 from limelight.build import output_path
-from limelight.writer import ImageWidth, LimelightProject, PageGeometry
+from limelight.writer import LimelightProject, PageGeometry
 
 HERE = Path(__file__).resolve().parent
 STORY = HERE / "story" / "index.md"
@@ -36,7 +38,7 @@ def build_project() -> LimelightProject:
         source_path=STORY.parent / "images" / "bench-rig.jpg",
         # Drawn at 90mm wherever it appears, without every reference repeating
         # the number. Unrelated to max_width, which is about stored quality.
-        display_width=ImageWidth.millimetres(90),
+        display_width=pfig.Millimetres(value=90),
     )
 
     project.set_story_markdown_file(STORY)

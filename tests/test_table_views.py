@@ -6,6 +6,7 @@ and units; and a table view can say how many rows it shows.
 """
 
 from __future__ import annotations
+import pfig
 
 from datetime import date, timedelta
 from pathlib import Path
@@ -18,7 +19,7 @@ from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import ColumnFormat, LimelightProject, TableViewSpec, column
+from limelight.writer import column, LimelightProject
 
 
 def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
@@ -33,7 +34,7 @@ def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     ))
     spec = {"data": "income"}
     spec.update(table_view)
-    project.add_figure(Figure(id="table", title="Income", table_views=[TableViewSpec(**spec)]))
+    project.add_figure(Figure(id='table', title='Income', table=pfig.Table(**spec)))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -60,7 +61,7 @@ def test_a_table_only_figure_needs_no_panels_and_validates(tmp_path: Path) -> No
 
 
 def test_a_format_spec_applies_to_a_numeric_csv_column(tmp_path: Path) -> None:
-    _, _, preview = _preview(_package(tmp_path, columns=["date", "amount"], column_formats=[ColumnFormat(column="amount", format=",.2f")]))
+    _, _, preview = _preview(_package(tmp_path, columns=['date', 'amount'], column_formats=[pfig.ColumnFormat(column='amount', format=',.2f')]))
 
     assert [row[1] for row in preview.rows[:3]] == ["0.00", "1,234.50", "2,469.00"]
 
@@ -93,7 +94,7 @@ def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
     project = LimelightProject(title="Tables", authors=["Test"])
     project.add_dataset(csv_dataset(id="monthly", columns={"v": [1.0, 2.0, 3.0]},
                                     step="1 month", start="2024-11"))
-    project.add_figure(Figure(id="table", title="Monthly", table_views=[TableViewSpec(data="monthly")]))
+    project.add_figure(Figure(id='table', title='Monthly', table=pfig.Table(data='monthly')))
     project.write(tmp_path / "pkg.llf")
     _, _, preview = _preview(tmp_path / "pkg.llf")
 
@@ -124,7 +125,7 @@ def test_a_row_limit_above_the_default_shows_every_row(tmp_path: Path) -> None:
 
 
 def test_a_zero_row_limit_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(LimelightError, match="rowLimit"):
+    with pytest.raises(ValueError, match="rowLimit"):
         _package(tmp_path, row_limit=0)
 
 

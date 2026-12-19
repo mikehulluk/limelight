@@ -22,7 +22,7 @@ from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from conftest import package_figure
-from limelight.writer import AxisDataType, LimelightProject, LineArtist, Panel, ScatterArtist, StemArtist
+from limelight.writer import LimelightProject, Panel
 
 EVENTS = ["pay", "interest"]
 
@@ -33,15 +33,7 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
     project = LimelightProject(title="Events", authors=["Test"])
     for dataset_id, value in values.items():
         project.add_dataset(csv_dataset(id=dataset_id, columns={"t": [0.0, 1.0, 2.0], "event": [value] * 3}))
-    project.add_figure(BuiltFigure.line(
-        id="fig",
-        title="Fig",
-        data="a",
-        x="t",
-        artists=[LineArtist("event", data=dataset_id, label=dataset_id) for dataset_id in values],
-        x_axis=AxisDataType.continuous(label="t"),
-        y_axis=AxisDataType.discrete(label="Event", categories=categories),
-    ))
+    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='a', x='t', artists=[pfig.Line(data=dataset_id, y='event', label=dataset_id) for dataset_id in values], x_axis=pfig.ContinuousAxis(label='t'), y_axis=pfig.DiscreteAxis(label='Event', categories=categories)))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -63,17 +55,11 @@ def _y_ticks(axes) -> list[tuple[float, str]]:
     return [(tick, label.get_text()) for tick, label in zip(axes.get_yticks(), axes.get_yticklabels())]
 
 
-def test_the_writer_builds_the_categories_and_none_without_them() -> None:
-    axis = AxisDataType.discrete(categories=EVENTS).build()
-
-    assert isinstance(axis, pfig.DiscreteAxis) and axis.categories == tuple(EVENTS)
-    assert AxisDataType.discrete().build().categories is None
-
-
 @pytest.mark.parametrize("categories", [[], ["pay", "pay"]])
-def test_the_writer_refuses_empty_or_repeated_categories(categories: list[str]) -> None:
-    with pytest.raises(ValueError):
-        AxisDataType.discrete(categories=categories)
+def test_a_figure_refuses_empty_or_repeated_categories(categories: list[str]) -> None:
+    with pytest.raises(ValueError, match="categories"):
+        BuiltFigure.line(id="fig", title="Fig", data="src", x="t", artists=["event"],
+                         y_axis=pfig.DiscreteAxis(categories=categories))
 
 
 def test_categories_round_trip_and_validate(tmp_path: Path) -> None:
@@ -128,14 +114,7 @@ def test_a_value_outside_the_declared_categories_leaves_the_panel_saying_so(tmp_
 def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[Panel(
-            artists=[StemArtist("event")], data="src", x="t",
-            x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
-        )],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=[pfig.Stem(data=None, y='event')], data='src', x='t', x_axis=pfig.ContinuousAxis(), y_axis=pfig.DiscreteAxis(categories=['pay']))]))
     with pytest.raises(LimelightError, match="a stem artist cannot use a discrete y axis"):
         project.write(tmp_path / "pkg.llf")
 
@@ -152,11 +131,7 @@ def test_text_on_a_continuous_axis_is_refused_when_written(tmp_path: Path) -> No
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
-    project.add_figure(BuiltFigure.line(
-        id="fig", title="Fig", data="src", x="t",
-        artists=[LineArtist("event", linestyle="none", marker="x")],
-        x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
-    ))
+    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='t', artists=[pfig.Line(data=None, y='event', line_style='none', marker='x')], x_axis=pfig.ContinuousAxis(), y_axis=pfig.DiscreteAxis(categories=['pay'])))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     check_figures(open_limelight(folder).figures(), open_limelight(folder).datasets())
@@ -166,19 +141,12 @@ def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> Non
     assert line.get_marker() == "x"
 
 
-def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDataType) -> Path:
+def _stacked_package(tmp_path: Path, top_axis: pfig.Axis, bottom_axis: pfig.Axis) -> Path:
     """Two stacked panels, each a line over its own categories on the x-axis."""
     project = LimelightProject(title="Stack", authors=["Test"])
     project.add_dataset(csv_dataset(id="top", columns={"k": ["a", "b"], "v": [1.0, 2.0]}))
     project.add_dataset(csv_dataset(id="bottom", columns={"k": ["b", "c"], "v": [3.0, 4.0]}))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[
-            Panel(artists=[LineArtist("v", x="k", data=data)], data=data, x="k", x_axis=x_axis, y_axis=AxisDataType.continuous())
-            for data, x_axis in (("top", top_axis), ("bottom", bottom_axis))
-        ],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=[pfig.Line(data=data, y='v', x='k')], data=data, x='k', x_axis=x_axis, y_axis=pfig.ContinuousAxis()) for data, x_axis in (('top', top_axis), ('bottom', bottom_axis))]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -187,7 +155,7 @@ def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDa
 def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> None:
     from limelight.figure_render import render_figure_view
 
-    folder = _stacked_package(tmp_path, AxisDataType.discrete(), AxisDataType.discrete())
+    folder = _stacked_package(tmp_path, pfig.DiscreteAxis(), pfig.DiscreteAxis())
     with open_limelight(folder) as package:
         manifest = package.manifest()
         check_figures(package.figures(), package.datasets())
@@ -203,18 +171,13 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
 def test_stacked_panels_with_different_categories_and_no_share_group_are_refused(tmp_path: Path) -> None:
     # x axes without a shareGroup are one group (pfig-format.md, 7), so they are alike.
     with pytest.raises(LimelightError, match="is not the same kind of axis"):
-        _stacked_package(
-            tmp_path, AxisDataType.discrete(categories=["a", "b"]), AxisDataType.discrete(categories=["b", "c"])
-        )
+        _stacked_package(tmp_path, pfig.DiscreteAxis(categories=['a', 'b']), pfig.DiscreteAxis(categories=['b', 'c']))
 
 
 def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path) -> None:
     from limelight.figure_render import render_figure_view
 
-    folder = _stacked_package(
-        tmp_path, AxisDataType.discrete(categories=["a", "b"], share_group="top"),
-        AxisDataType.discrete(categories=["b", "c"], share_group="bottom"),
-    )
+    folder = _stacked_package(tmp_path, pfig.DiscreteAxis(categories=['a', 'b'], share_group='top'), pfig.DiscreteAxis(categories=['b', 'c'], share_group='bottom'))
     with open_limelight(folder) as package:
         manifest = package.manifest()
         check_figures(package.figures(), package.datasets())
@@ -230,7 +193,7 @@ def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path)
 def test_a_category_axis_keeps_an_x_window_set_on_a_linked_panel(tmp_path: Path) -> None:
     from limelight.figure_render import _draw_plot_contents
 
-    folder = _stacked_package(tmp_path, AxisDataType.discrete(), AxisDataType.discrete())
+    folder = _stacked_package(tmp_path, pfig.DiscreteAxis(), pfig.DiscreteAxis())
     with open_limelight(folder) as package:
         manifest = package.manifest()
         runtime = LimelightRuntime(package, manifest)
@@ -248,14 +211,7 @@ def test_a_category_axis_keeps_an_x_window_set_on_a_linked_panel(tmp_path: Path)
 def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, None, 2.0], "event": ["pay", "audit", "pay"]}))
-    project.add_figure(BuiltFigure(
-        id="fig",
-        title="Fig",
-        panels=[Panel(
-            artists=[ScatterArtist("event", x="t")], data="src", x="t",
-            x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
-        )],
-    ))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=[pfig.Scatter(data=None, y='event', x='t')], data='src', x='t', x_axis=pfig.ContinuousAxis(), y_axis=pfig.DiscreteAxis())]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -263,23 +219,12 @@ def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
 
 
 def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
-    project = LimelightProject(title="Events", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
-    project.add_figure(BuiltFigure.line(
-        id="fig", title="Fig", data="src", x="t",
-        artists=[LineArtist("event", linestyle="none")],
-        x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
-    ))
-    with pytest.raises(LimelightError, match="no marker"):
-        project.write(tmp_path / "pkg.llf")
+    with pytest.raises(ValueError, match="no marker"):
+        BuiltFigure.line(id='fig', title='Fig', data='src', x='t', artists=[pfig.Line(data=None, y='event', line_style='none')], x_axis=pfig.ContinuousAxis(), y_axis=pfig.DiscreteAxis())
 
 
 def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path: Path) -> None:
-    folder = _stacked_package(
-        tmp_path,
-        AxisDataType.discrete(categories=["a", "b"], share_group="top"),
-        AxisDataType.discrete(categories=["b", "c"], share_group="bottom"),
-    )
+    folder = _stacked_package(tmp_path, pfig.DiscreteAxis(categories=['a', 'b'], share_group='top'), pfig.DiscreteAxis(categories=['b', 'c'], share_group='bottom'))
 
     check_figures(open_limelight(folder).figures(), open_limelight(folder).datasets())
 
@@ -287,4 +232,4 @@ def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path:
 def test_a_discrete_axis_takes_no_unit() -> None:
     # pfig's discrete axis has none: one given would be dropped, unseen.
     with pytest.raises(TypeError, match="unit"):
-        AxisDataType.discrete(label="c", unit="kg")
+        pfig.DiscreteAxis(label='c', unit='kg')

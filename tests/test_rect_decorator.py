@@ -1,4 +1,4 @@
-"""The rect decorator: a shaded box bounded on both axes, pfig's `Rect`,
+"""The rect decoration: a shaded box bounded on both axes, pfig's `Rect`,
 through the writer and as the reader hands it on."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import FigureViewAction, FigureViewBuilder, LimelightProject, axes_action_add_rect_decorator
+from limelight.writer import LimelightProject, shade, ViewBuilder
 
 
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
@@ -25,9 +25,9 @@ def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)
-    view = FigureViewBuilder("fig", id="view")
-    view.actions.append(FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds)))
-    project.add_figure_view(view)
+    extra = {key: value for key, value in bounds.items() if key not in ("x_lower", "x_upper", "y_lower", "y_upper")}
+    project.add_view(ViewBuilder("fig", "view").shade(x=(bounds["x_lower"], bounds["x_upper"]),
+                                                      y=(bounds["y_lower"], bounds["y_upper"]), **extra))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -41,23 +41,23 @@ def _rect(folder: Path) -> pfig.Rect:
 
 
 def test_the_writer_makes_a_rect_with_both_ranges() -> None:
-    action = axes_action_add_rect_decorator(x_lower=1.0, x_upper=2.0, y_lower=3.0, y_upper=4.0, label="box", color="red", alpha=0.5)
+    rect = shade(x=(1.0, 2.0), y=(3.0, 4.0), label='box', color='red', alpha=0.5)
 
-    assert action.decoration == pfig.Rect(x_range=pfig.NumberRange(lower=1.0, upper=2.0),
+    assert rect == pfig.Rect(x_range=pfig.NumberRange(lower=1.0, upper=2.0),
                                           y_range=pfig.NumberRange(lower=3.0, upper=4.0), label="box", color="red",
                                           alpha=0.5)
 
 
 def test_date_bounds_become_a_time_range() -> None:
-    action = axes_action_add_rect_decorator(x_lower="2024-01-01", x_upper="2024-02-01", y_lower=0.0, y_upper=1.0)
+    rect = shade(x=('2024-01-01', '2024-02-01'), y=(0.0, 1.0))
 
     # A day is its start in UTC, as the format writes a time.
-    assert action.decoration.x_range == pfig.TimeRange(start="2024-01-01T00:00:00Z", end="2024-02-01T00:00:00Z")
+    assert rect.x_range == pfig.TimeRange(start="2024-01-01T00:00:00Z", end="2024-02-01T00:00:00Z")
 
 
 def test_mixed_date_and_number_bounds_on_one_axis_are_refused() -> None:
     with pytest.raises(TypeError):
-        axes_action_add_rect_decorator(x_lower="2024-01-01", x_upper=5.0, y_lower=0.0, y_upper=1.0)
+        shade(x=('2024-01-01', 5.0), y=(0.0, 1.0))
 
 
 def test_a_rect_round_trips_and_validates(tmp_path: Path) -> None:
@@ -108,13 +108,11 @@ def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
 
 
 def test_a_views_limits_and_bands_take_dates_or_numbers() -> None:
-    from limelight.writer import FigureViewBuilder
-
-    dated = FigureViewBuilder("fig", id="v").xlim("2024-01-01", "2024-12-31").vspan("2024-04-01", "2024-06-30")
-    numbered = FigureViewBuilder("fig", id="v").xlim(1.0, 2.0).vspan(1.2, 1.4)
+    dated = ViewBuilder('fig', 'v').xlim('2024-01-01', '2024-12-31').vspan('2024-04-01', '2024-06-30')
+    numbered = ViewBuilder('fig', 'v').xlim(1.0, 2.0).vspan(1.2, 1.4)
     dated_ranges = [action.range if isinstance(action, pfig.SetLimits) else action.decoration.range
-                    for action in dated.build().actions]
+                    for action in dated.build(["fig-plot"]).actions]
     numbered_ranges = [action.range if isinstance(action, pfig.SetLimits) else action.decoration.range
-                       for action in numbered.build().actions]
+                       for action in numbered.build(["fig-plot"]).actions]
     assert all(isinstance(range_, pfig.TimeRange) for range_ in dated_ranges) and len(dated_ranges) == 2
     assert all(isinstance(range_, pfig.NumberRange) for range_ in numbered_ranges) and len(numbered_ranges) == 2

@@ -9,15 +9,9 @@ from __future__ import annotations
 
 from common import COUNTRIES, REPORT, dataset_path
 
-from limelight import (
-    Figure,
-    LimelightProject,
-    MapSpec,
-    PageGeometry,
-    map_action_add_dataset_scatter,
-    map_action_add_geojson_layer,
-    map_action_set_limits,
-)
+import pfig
+
+from limelight import Figure, LimelightProject, PageGeometry
 from limelight.build import output_path, run_here
 
 
@@ -35,35 +29,23 @@ def main() -> None:
         id="wiki-place-points",
         title="Wiki place coordinates",
         caption="Map of wiki place coordinates, colored by country.",
-        map_specs=[
-            MapSpec(
-                title="Wiki places",
-                caption="Geographic point layer for the wiki places dataset.",
-                actions=[
-                    map_action_add_geojson_layer(
-                        file=COUNTRIES,
-                        label="Countries",
-                        fill="#eeeeee",
-                        stroke="#8a8a8a",
-                        alpha=0.85,
-                    ),
-                    map_action_set_limits(
-                        longitude_lower=-6.0,
-                        longitude_upper=2.0,
-                        latitude_lower=49.0,
-                        latitude_upper=57.5,
-                    ),
-                    map_action_add_dataset_scatter(
-                        data="wiki-places",
-                        longitude="longitude",
-                        latitude="latitude",
-                        label="Wiki places",
-                        size_by="article-count",
-                        color_by="country",
-                    ),
-                ],
-            )
-        ],
+        map=pfig.Map(
+            title="Wiki places",
+            caption="Geographic point layer for the wiki places dataset.",
+            # The layer's file is the GeoJSON on disk; the report holds it as maps/<its name>.
+            layers=[pfig.GeoJsonLayer(file=COUNTRIES, label="Countries", fill="#eeeeee", stroke="#8a8a8a", alpha=0.85)],
+            limits=pfig.MapLimits(longitude_lower=-6.0, longitude_upper=2.0, latitude_lower=49.0, latitude_upper=57.5),
+            points=[
+                pfig.MapPoints(
+                    data="wiki-places",
+                    longitude="longitude",
+                    latitude="latitude",
+                    label="Wiki places",
+                    size_by="article-count",
+                    color_by="country",
+                )
+            ],
+        ),
         datasets=[dataset_path("wiki-places")],
     )
     project.add_figure(wiki_map)

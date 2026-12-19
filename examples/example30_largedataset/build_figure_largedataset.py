@@ -32,7 +32,8 @@ def main() -> None:
             "Rendered as a min/max envelope; pan and zoom to see it re-level."
         ),
     )
-    print(fig.write_pfig(FIGURE_PACKAGE, views=[fig.view(id="largedataset-figure-view0")], overwrite=True))
+    fig.view("largedataset-figure-view0")
+    print(fig.write_pfig(FIGURE_PACKAGE))
 
 
 if __name__ == "__main__":

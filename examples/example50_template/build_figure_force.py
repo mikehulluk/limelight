@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from common import FIGURE_PACKAGE, LOGS_PACKAGE
 
-from limelight import AxisDataType, Figure
+import pfig
+
+from limelight import Figure
 from limelight.build import run_here
 
 
@@ -21,9 +23,9 @@ def main() -> None:
         x="",
         artists=[("force", "Force")],
         caption="Each run loads the spring and releases it; a run logged since the last build is drawn after the others.",
-        y_axis=AxisDataType.continuous(label="Force", unit="N"),
+        y_axis=pfig.ContinuousAxis(label="Force", unit="N"),
     )
-    print(fig.write_pfig(FIGURE_PACKAGE, overwrite=True))
+    print(fig.write_pfig(FIGURE_PACKAGE))
 
 
 if __name__ == "__main__":

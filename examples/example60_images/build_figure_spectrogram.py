@@ -58,11 +58,9 @@ def main() -> None:
             "The tone sweeps up and back, and the burst at 120 Hz shows between 18 s and 21 s."
         ),
     )
-    views = [
-        fig.view(id="spectrogram"),
-        fig.view(id="spectrogram-burst").xlim("2026-03-01T09:00:16Z", "2026-03-01T09:00:23Z"),
-    ]
-    print(fig.write_pfig(SPECTROGRAM_PACKAGE, views=views, overwrite=True))
+    fig.view("spectrogram")
+    fig.view("spectrogram-burst").xlim("2026-03-01T09:00:16Z", "2026-03-01T09:00:23Z")
+    print(fig.write_pfig(SPECTROGRAM_PACKAGE))
 
 
 if __name__ == "__main__":

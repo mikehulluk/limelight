@@ -44,11 +44,11 @@ def main() -> None:
         ),
         forms=[FILTER_FORM],
     )
-    view = fig.view(id="bode-response")
+    view = fig.view("bode-response")
     for frequency_hz in COMPONENT_FREQUENCIES_HZ:
         for panel in (1, 2):
             view.vline(frequency_hz, label=f"{frequency_hz:g} Hz", panel=panel)
-    print(fig.write_pfig(figure_package("bode-response"), views=[view], overwrite=True))
+    print(fig.write_pfig(figure_package("bode-response")))
 
 
 if __name__ == "__main__":

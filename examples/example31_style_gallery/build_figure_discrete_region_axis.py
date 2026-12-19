@@ -24,7 +24,7 @@ def main() -> None:
             "instead of a numeric coordinate."
         ),
     )
-    print(fig.write_pfig(figure_package("discrete-region-axis"), overwrite=True))
+    print(fig.write_pfig(figure_package("discrete-region-axis")))
 
 
 if __name__ == "__main__":

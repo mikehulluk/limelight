@@ -19,7 +19,8 @@ def main() -> None:
             "the coexistence state."
         ),
     )
-    print(fig.write_pfig(figure_package("pulse-phase-plot"), views=[fig.view(id="pulse-phase-plot-all")], overwrite=True))
+    fig.view("pulse-phase-plot-all")
+    print(fig.write_pfig(figure_package("pulse-phase-plot")))
 
 
 if __name__ == "__main__":

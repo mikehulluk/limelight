@@ -7,12 +7,12 @@ flattened manifest, the semantic checks and the matplotlib renderer.
 """
 
 from __future__ import annotations
+import pfig
 
 from pathlib import Path
 
 import pytest
 
-from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
 from conftest import package_figure
@@ -20,13 +20,13 @@ from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import LimelightProject, LineArtist
+from limelight.writer import LimelightProject
 
 
 def _package_with_line(tmp_path: Path, **line: object) -> Path:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", **line)]))
+    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[pfig.Line(data=None, y='y', **line)]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -54,7 +54,7 @@ def _drawn_line(folder: Path):
 def test_the_writer_builds_both_fields() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
-    [line] = project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", linewidth=4.0, draw_style="stepsPre")])).panels[0].artists
+    [line] = project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[pfig.Line(data=None, y='y', line_width=4.0, draw_style='stepsPre')])).panels[0].artists
 
     assert (line.line_width, line.draw_style) == (4, "stepsPre")
 
@@ -71,12 +71,12 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
 
-    with pytest.raises(ValueError, match="Unsupported DrawStyle"):
-        project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=[LineArtist("y", draw_style="steps-pre")]))
+    with pytest.raises(ValueError, match="drawStyle: .steps-pre. is not one of"):
+        project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[pfig.Line(data=None, y='y', draw_style='steps-pre')]))
 
 
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
-    folder = _package_with_line(tmp_path, linewidth=4.0, draw_style="stepsPost")
+    folder = _package_with_line(tmp_path, line_width=4.0, draw_style="stepsPost")
     with open_limelight(folder) as package:
         check_figures(package.figures(), package.datasets())
     artist = _line_artist(tmp_path / "pkg.llf")
@@ -85,8 +85,8 @@ def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
 
 
 def test_a_non_positive_linewidth_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(LimelightError, match="lineWidth: 0(\.0)? must be greater than 0"):
-        _package_with_line(tmp_path, linewidth=0.0)
+    with pytest.raises(ValueError, match="lineWidth: 0(\.0)? must be greater than 0"):
+        _package_with_line(tmp_path, line_width=0.0)
 
 
 @pytest.mark.parametrize(
@@ -100,19 +100,17 @@ def test_the_draw_style_reaches_matplotlib(tmp_path: Path, draw_style: str | Non
 
 
 def test_the_linewidth_reaches_matplotlib_and_defaults_to_pfigs_one_and_a_half(tmp_path: Path) -> None:
-    assert _drawn_line(_package_with_line(tmp_path / "set", linewidth=5.0)).get_linewidth() == 5.0
+    assert _drawn_line(_package_with_line(tmp_path / "set", line_width=5.0)).get_linewidth() == 5.0
     assert _drawn_line(_package_with_line(tmp_path / "unset")).get_linewidth() == 1.5
 
 
 def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
     from limelight.figure_render import _draw_plot_contents
-    from limelight.writer import AxisDataType
+
 
     project = LimelightProject(title="Log", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 10.0, 100.0]}))
-    project.add_figure(BuiltFigure.line(
-        id="fig", title="Fig", data="src", x="x", artists=["y"], y_axis=AxisDataType.continuous(label="y", scale="Log")
-    ))
+    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=['y'], y_axis=pfig.ContinuousAxis(label='y', scale='log')))
     project.write(tmp_path / "pkg.llf")
 
     with open_limelight(tmp_path / "pkg.llf") as package:

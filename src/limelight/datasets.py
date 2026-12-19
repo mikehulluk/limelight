@@ -375,13 +375,19 @@ class Dataset:
     """
 
     def __init__(self, spec: ss.RecordingSpec, *, path: Path | None = None,
-                 csv_columns: Mapping[str, CsvColumn] | None = None) -> None:
+                 csv_columns: Mapping[str, CsvColumn] | None = None, keep_alive: Any = None) -> None:
         if not isinstance(spec, ss.RecordingSpec):
             raise TypeError(f"a dataset is a seriessource RecordingSpec, not {type(spec).__name__}")
         self.spec = spec
         self.path = path
         # The values a csv_dataset was made from, so a captured figure can add columns to it.
         self.csv_columns = dict(csv_columns) if csv_columns is not None else None
+        # What made it, when a captured figure did (its CapturingDataset): a
+        # later copy, with more columns, replaces it in a report.
+        self.origin: Any = None
+        # What must live as long as it: the figure package whose scratch
+        # folder holds its files, for one a package held.
+        self.keep_alive = keep_alive
         self._values: dict[str, np.ndarray] = {}
         self._data_sha256: str | None = None
 
@@ -699,7 +705,7 @@ def column_cells(values: np.ndarray, column: ss.Column) -> list[Any]:
 
 __all__ = [
     "CsvColumn", "Dataset", "HdfColumn", "MAX_ARTIST_ROWS", "TableData", "as_dataset",
-    "column", "column_cells", "column_of", "csv_dataset", "hdf_column", "hdf_dataset", "load_spec", "place", "python_values",
+    "column", "column_cells", "column_of", "csv_dataset", "hdf_column", "hdf_dataset", "load_spec", "python_values",
     "read_dataset", "read_table", "write_dataset",
 ]
 

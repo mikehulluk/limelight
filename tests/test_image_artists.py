@@ -1,5 +1,5 @@
 """Image artists (pfig-format.md, 8.3): captured from `imshow` and
-`pcolormesh`, built with `ImageArtist` or `ax.image`, carried through a
+`pcolormesh`, built with `pfig.Image` or `ax.image`, carried through a
 figure package, and drawn by the one renderer the viewer and the PDF share."""
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from limelight.app import LimelightRuntime
 from limelight.mpl_capture import MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import AxisDataType, ImageArtist, Panel
+from limelight.writer import Panel
 from conftest import view_of
 
 
@@ -45,7 +45,7 @@ def _captured(fig):
     return spec, project
 
 
-def _image_reader_of(project: LimelightProject, artist: ImageArtist):
+def _image_reader_of(project: LimelightProject, artist: pfig.Image):
     recording = next(dataset for dataset in project.datasets if dataset.id == artist.data).spec
     opened = recording.open()
     return opened, opened.images[artist.image]
@@ -181,10 +181,7 @@ def test_a_built_image_is_drawn_upright_with_its_colour_bar(tmp_path: Path):
     path = _recording(tmp_path, np.arange(12.0).reshape(3, 4), row_axis=ss.ImageAxis(centres=ss.Range(0.0, 1.0)))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
-    project.add_figure(Figure(id="cam", title="Camera", panels=[Panel(
-        artists=[ImageArtist(data="camera", image="frame", colormap="gray", missing_color="red")],
-        x_axis=AxisDataType.continuous(), y_axis=AxisDataType.continuous(inverted=True),
-    )]))
+    project.add_figure(Figure(id='cam', title='Camera', panels=[Panel(artists=[pfig.Image(data='camera', image='frame', colormap='gray', missing_color='red')], x_axis=pfig.ContinuousAxis(), y_axis=pfig.ContinuousAxis(inverted=True))]))
     figure = _render(project, tmp_path, "cam")
     axes, colorbar = figure.axes
     [image] = [child for child in axes.get_children() if isinstance(child, AxesImage)]
@@ -198,9 +195,7 @@ def test_uneven_cells_are_drawn_cell_by_cell(tmp_path: Path):
     path = _recording(tmp_path, np.ones((2, 3)), column_axis=ss.ImageAxis(edges=np.array([0.0, 1.0, 3.0, 7.0])))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
-    project.add_figure(Figure(id="cam", title="Camera", panels=[Panel(
-        artists=[ImageArtist(data="camera", image="frame", colorbar=False)],
-    )]))
+    project.add_figure(Figure(id='cam', title='Camera', panels=[Panel(artists=[pfig.Image(data='camera', image='frame', colorbar=False)])]))
     figure = _render(project, tmp_path, "cam")
     [axes] = figure.axes
     assert any(isinstance(child, QuadMesh) for child in axes.get_children())
@@ -215,8 +210,7 @@ def _land(tmp_path: Path, colormap: str) -> LimelightProject:
     out.spec.save(path)
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
-    project.add_figure(Figure(id="land", title="Land", panels=[Panel(
-        artists=[ImageArtist(data="land", image="cover", colormap=colormap)])]))
+    project.add_figure(Figure(id='land', title='Land', panels=[Panel(artists=[pfig.Image(data='land', image='cover', colormap=colormap)])]))
     return project
 
 
@@ -282,7 +276,7 @@ def test_an_image_prints_in_the_pdf(tmp_path: Path):
     ax.pcolormesh(np.arange(5.0), np.arange(4.0), np.arange(12.0).reshape(3, 4), cmap="RdBu")
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="mesh", title="Mesh"))
-    project.add_figure_view(view_of(project, "mesh", id="mesh-view"))
+    project.add_view(view_of(project, 'mesh', id='mesh-view'))
     project.set_story_markdown("# Report\n\n@figure(mesh-view)\n", base_dir=tmp_path)
     folder = project.write(tmp_path / "report.llf")
     assert cli.main(["pdf", str(folder)]) == 0

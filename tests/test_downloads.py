@@ -6,6 +6,7 @@ hosts.json. The protocol (sign-in, redirects, retries, tokens) is
 seriessource's, tested there."""
 
 from __future__ import annotations
+import pfig
 
 import hashlib
 import os
@@ -19,12 +20,12 @@ import seriessource as ss
 from conftest import Reply
 from seriessource import signin
 
-from limelight import Figure, cli, hdf_dataset
+from limelight import cli, Figure, hdf_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures, verify_datasets
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
-from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_column
+from limelight.writer import hdf_column, LimelightProject
 
 URL = "https://data.example.org/recordings/rec.h5"
 
@@ -52,7 +53,7 @@ def _package(tmp_path: Path, *, signers=(), name: str = "pkg.llf") -> tuple[Path
     h5 = _h5(tmp_path / "rec.h5")
     project = LimelightProject(title="remote", authors=["Test"])
     project.add_dataset(_dataset(h5, signers=signers))
-    project.add_figure(Figure.line(id="f", title="f", data="rec", x="", artists=[TimeSeriesArtist(data="rec", array="v")]))
+    project.add_figure(Figure.line(id='f', title='f', data='rec', x='', artists=[pfig.TimeSeries(data='rec', y='v')]))
     project.write(tmp_path / name)
     return tmp_path / name, h5
 

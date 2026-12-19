@@ -14,8 +14,7 @@ from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.story_markdown import CrossReferenceError
-from limelight.writer import LimelightProject
-from limelight.writer import FigureViewBuilder
+from limelight.writer import Figure, LimelightProject, csv_dataset
 
 from conftest import edit_manifest
 
@@ -217,8 +216,9 @@ def test_figures_and_images_are_numbered_as_a_reader_meets_them(tmp_path: Path) 
         "Both in [Figure](#fig-a) and [Figure](#rig).\n",
     )
     project = LimelightProject(title="Test", authors=["Test"])
-    # A view of a figure the project has not: the story only numbers it.
-    project.add_figure_view(FigureViewBuilder("unused", id="fig-a"))
+    # A figure with no view of its own has one named after it, which the story places.
+    project.add_dataset(csv_dataset(id="d", columns={"t": [0.0, 1.0], "v": [1.0, 2.0]}))
+    project.add_figure(Figure.line(id="fig-a", title="A", data="d", x="t", artists=["v"]))
     project.set_story_markdown_file(story)
 
     resolved = project.resolve_story()

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from common import dataset_path, figure_package
 
-from limelight import CellStyleRule, ColumnFormat, Figure, TableViewSpec
+import pfig
+
+from limelight import Figure
 from limelight.build import run_here
 
 
@@ -14,18 +16,16 @@ def main() -> None:
         id="prey-summary-table",
         title="Prey population summary statistics",
         caption="Min/max/mean/sd of the prey population, computed at example-build time.",
-        table_views=[
-            TableViewSpec(
-                data="prey-summary-stats",
-                column_formats=[ColumnFormat(column="prey", format=".2f")],
-                header_style=["Bold"],
-                cell_styles=[CellStyleRule(styles=["Italic"], column=0)],
-            )
-        ],
+        table=pfig.Table(
+            data="prey-summary-stats",
+            column_formats=[pfig.ColumnFormat(column="prey", format=".2f")],
+            header_style=["bold"],
+            cell_styles=[pfig.CellStyle(styles=["italic"], column=0)],
+        ),
         datasets=[dataset_path("prey-summary-stats")],
     )
-    views = [fig.view(id="prey-summary-table")]
-    print(fig.write_pfig(figure_package("prey-summary-table"), views=views, overwrite=True))
+    fig.view("prey-summary-table")
+    print(fig.write_pfig(figure_package("prey-summary-table")))
 
 
 if __name__ == "__main__":

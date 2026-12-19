@@ -27,7 +27,7 @@ def main() -> None:
             "observation is blank in the source and is stored as null."
         ),
     )
-    print(fig.write_pfig(figure_package("inflation-timeseries"), overwrite=True))
+    print(fig.write_pfig(figure_package("inflation-timeseries")))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,9 @@
 The rest is in its module: reading a package (`limelight.reader`), signing
 (`limelight.signing`), and the manifest's own types, which the builders here
 make (`limelight.writer`). Figure packages are the `.pfig` format, the
-`pfig` package's (`limelight.figure_package` writes and adds them).
+`pfig` package's (`limelight.figure_package` writes and adds them); a
+figure's artists, axes, tables, maps, sizes and forms are pfig's own
+classes (`pfig.Line`, `pfig.ContinuousAxis`, `pfig.Table`, ...).
 
 Each name is imported when first used, so importing a part of limelight
 that needs no matplotlib (the format, reading a package) does not load it.
@@ -23,7 +25,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "PageGeometry": (".geometry", "PageGeometry"),
     "StorySpacing": (".geometry", "StorySpacing"),
     "FrontMatter": (".manifest", "FrontMatter"),
-    "ImageWidth": (".writer", "ImageWidth"),
     "Typography": (".typography", "Typography"),
     "TextStyle": (".typography", "TextStyle"),
     "SyntaxStyle": (".typography", "SyntaxStyle"),
@@ -34,7 +35,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "hdf_dataset": (".datasets", "hdf_dataset"),
     "column": (".datasets", "column"),
     "hdf_column": (".datasets", "hdf_column"),
-    "AxisDataType": (".writer", "AxisDataType"),
     "SourceProvenance": (".writer", "SourceProvenance"),
     "StatusCode": ("seriessource", "StatusCode"),
     "summary_statistics": (".writer", "summary_statistics"),
@@ -48,35 +48,21 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "CapturingAxes": (".mpl_capture", "CapturingAxes"),
     "CapturingDataset": (".mpl_capture", "CapturingDataset"),
     "MplCaptureWarning": (".mpl_capture", "MplCaptureWarning"),
-    # Figures written with the builders
+    # Figures written with the builders: pfig's model, in limelight's panels and figures
     "Figure": (".writer", "Figure"),
-    "FigureSize": (".writer", "FigureSize"),
     "FigureContext": (".writer", "FigureContext"),
     "Panel": (".writer", "Panel"),
-    "LineArtist": (".writer", "LineArtist"),
-    "ScatterArtist": (".writer", "ScatterArtist"),
-    "StemArtist": (".writer", "StemArtist"),
-    "TimeSeriesArtist": (".writer", "TimeSeriesArtist"),
-    "ImageArtist": (".writer", "ImageArtist"),
-    "COLORMAPS": ("pfig", "COLORMAPS"),
-    "PlotArrow": (".writer", "PlotArrow"),
-    "FigureViewBuilder": (".writer", "FigureViewBuilder"),
-    "TableViewSpec": (".writer", "TableViewSpec"),
-    "ColumnFormat": (".writer", "ColumnFormat"),
-    "ColumnWidth": (".writer", "ColumnWidth"),
-    "CellStyleRule": (".writer", "CellStyleRule"),
-    "MapSpec": (".writer", "MapSpec"),
-    "map_action_add_dataset_scatter": (".writer", "map_action_add_dataset_scatter"),
-    "map_action_add_geojson_layer": (".writer", "map_action_add_geojson_layer"),
-    "map_action_set_limits": (".writer", "map_action_set_limits"),
+    "ViewBuilder": (".writer", "ViewBuilder"),
+    "vline": (".writer", "vline"),
+    "hline": (".writer", "hline"),
+    "vspan": (".writer", "vspan"),
+    "hspan": (".writer", "hspan"),
+    "shade": (".writer", "shade"),
+    "arrow": (".writer", "arrow"),
     "read_figure_package": (".figure_package", "read_figure_package"),
     "FigurePackageError": (".figure_package", "FigurePackageError"),
     # Controls
     "ControlParameter": (".writer", "ControlParameter"),
-    "TextControlParameterMatch": (".writer", "TextControlParameterMatch"),
-    "FormSpec": (".writer", "FormSpec"),
-    "DropdownCtrlSpec": (".writer", "DropdownCtrlSpec"),
-    "SliderCtrlSpec": (".writer", "SliderCtrlSpec"),
     "TextOption": (".writer", "TextOption"),
 }
 

@@ -26,7 +26,7 @@ def main() -> None:
         title="Daily closing share prices",
         caption="Daily closes in US dollars, adjusted for stock splits. TSMC is its New York-listed ADR.",
     )
-    print(fig.write_pfig(figure_package("share-prices"), overwrite=True))
+    print(fig.write_pfig(figure_package("share-prices")))
 
 
 if __name__ == "__main__":

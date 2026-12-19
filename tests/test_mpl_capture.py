@@ -20,10 +20,10 @@ import pytest
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 
-from limelight import LimelightProject, MplCaptureWarning, mpl_capture, mpl_subplots
+from limelight import LimelightProject, mpl_capture, mpl_subplots, MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
-from limelight.mpl_capture import CapturingAxes, CapturingDataset
+from limelight.mpl_capture import CapturingAxes, CapturingDataset, CapturingFigure
 from limelight.semantic import check_figures
 
 
@@ -150,17 +150,17 @@ def test_view_builder_clips_regions_to_its_window(tmp_path: Path) -> None:
     project.add_figure(fig.configure(id="fig", title="Fig"))
 
     view = (
-        fig.view(id="zoom")
+        fig.view("zoom")
         .xlim(0.1, 0.6)
         .shade_regions([(0.0, 0.2, "a"), (0.5, 0.9, "b"), (0.3, 0.4, "unlisted")], colors={"a": "#ff0000", "b": "#00ff00"}, y=(0.0, 1.0))
         .hline(0.5, label="half", panel=2)
     )
-    assert project.add_figure_view(view).id == "zoom"
-    refs = [action.ref for action in view.actions]
-    assert refs == ["fig-plot", "fig-plot", "fig-plot", "fig-plot2"]
-    assert view.actions[1].action.decoration.x_range == pfig.NumberRange(lower=0.1, upper=0.2)
-    assert view.actions[2].action.decoration.x_range == pfig.NumberRange(lower=0.5, upper=0.6)
-    assert fig.view_action(1, view.actions[3].action).ref == "fig-plot2"
+    model = project.add_view(view)
+    assert model.id == "zoom"
+    assert [action.panel for action in model.actions] == ["fig-plot", "fig-plot", "fig-plot", "fig-plot2"]
+    assert model.actions[1].decoration.x_range == pfig.NumberRange(lower=0.1, upper=0.2)
+    assert model.actions[2].decoration.x_range == pfig.NumberRange(lower=0.5, upper=0.6)
+    assert fig.panel_ids() == ["fig-plot", "fig-plot2"]
 
 
 def test_add_figure_without_id_or_title_is_refused() -> None:
@@ -168,7 +168,7 @@ def test_add_figure_without_id_or_title_is_refused() -> None:
     fig, _ = mpl_subplots()
     with pytest.raises(ValueError, match="needs an id and a title"):
         project.add_figure(fig)
-    with pytest.raises(TypeError, match="takes a Figure or a captured figure"):
+    with pytest.raises(TypeError, match="takes a Figure or a CapturingFigure"):
         project.add_figure(object())
 
 
@@ -266,7 +266,7 @@ def test_fidelity_losses_all_warn() -> None:
         ax.axhline(0.5, 0.0, 0.5)
     with pytest.warns(MplCaptureWarning, match="linestyle"):
         ax.axvline(0.5, linestyle="--")
-    assert ax.y_scale == "Linear"
+    assert ax.y_scale == "linear"
 
 
 def test_steps_mid_round_trips(tmp_path: Path) -> None:
@@ -358,7 +358,8 @@ def test_a_shared_dataset_takes_columns_captured_after_it_was_added(tmp_path: Pa
 def test_panels_from_different_datasets_are_refused() -> None:
     project = LimelightProject(title="T", authors=["Test"])
     with pytest.raises(ValueError, match="different CapturingDatasets"):
-        project._add_mpl_figure(id="fig", title="Fig", panels=[CapturingAxes(Figure().add_subplot()), CapturingAxes(Figure().add_subplot())])
+        project.add_figure(CapturingFigure(Figure(), [CapturingAxes(Figure().add_subplot()),
+                                                      CapturingAxes(Figure().add_subplot())]).configure(id="fig", title="Fig"))
 
 
 def test_to_panel_defaults_to_the_dataset_id() -> None:
@@ -598,11 +599,11 @@ def test_figsize_under_capture_becomes_the_aspect_too() -> None:
 
 
 def test_a_size_given_to_configure_wins_over_figsize() -> None:
-    from limelight import FigureSize
+
 
     fig, ax = mpl_subplots(figsize=(10, 2))
     ax.plot([0.0, 1.0], [1.0, 3.0])
-    fig.configure(size=FigureSize(aspect=0.5))
+    fig.configure(size=pfig.Size(aspect=0.5))
     assert _added(fig).size == pfig.Size(aspect=0.5)
 
 

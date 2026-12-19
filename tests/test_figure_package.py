@@ -1,6 +1,7 @@
 """Figure packages: `.pfig` and `.pfigf`, pfig's format (version 3), written and added by limelight."""
 
 from __future__ import annotations
+import pfig
 
 import gc
 import json
@@ -23,14 +24,7 @@ from limelight.bundle import bundle
 from limelight.figure_package import FigurePackageError, read_figure_package
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import (
-    FigureContext,
-    FigureViewBuilder,
-    LimelightProject,
-    PageGeometry,
-    hdf_column,
-    hdf_dataset,
-)
+from limelight.writer import FigureContext, hdf_column, hdf_dataset, LimelightProject, PageGeometry
 
 N = 1000
 
@@ -137,26 +131,28 @@ def test_hdf5_is_stored_uncompressed_in_a_zip(tmp_path: Path) -> None:
 
 def test_views_travel_with_their_figure(tmp_path: Path) -> None:
     fig = _small_figure()
-    views = [
-        fig.view(id="early").xlim(0.0, 2.0),
-        fig.view(id="late").xlim(8.0, 10.0).vspan(8.5, 9.0, label="burst"),
-        fig.view(id="whole"),
-    ]
-    package = fig.write_pfig(tmp_path / "sine.pfigf", views=views)
+    fig.view("early").xlim(0.0, 2.0)
+    fig.view("late").xlim(8.0, 10.0).vspan(8.5, 9.0, label="burst")
+    fig.view("whole")
+    package = fig.write_pfig(tmp_path / 'sine.pfigf')
     project = _project(package)
-    assert [view.id for view in project.figure_views] == ["early", "late", "whole"]
+    assert [view.id for view in project.views] == ["early", "late", "whole"]
     project.set_story_markdown("# R\n\n@figure(early)\n\n@figure(late)\n", base_dir=tmp_path)
     with open_limelight(project.write(tmp_path / "report.llf")) as report:
         actions = {view.id: view.actions for view in report.figures()["sine"].views}
     assert len(actions["late"]) == 2 and actions["whole"] == ()
 
 
-def test_a_view_needs_an_id_and_must_be_of_the_figure(tmp_path: Path) -> None:
+def test_a_view_needs_an_id_and_the_figures_own(tmp_path: Path) -> None:
     fig = _small_figure()
-    with pytest.raises(ValueError, match="needs an id"):
-        fig.write_pfig(tmp_path / "a.pfigf", views=[fig.view().xlim(0, 1)])
-    with pytest.raises(ValueError, match="not of 'sine'"):
-        fig.write_pfig(tmp_path / "b.pfigf", views=[FigureViewBuilder("other", id="v")])
+    with pytest.raises(TypeError, match="has an id"):
+        fig.view(None)
+    fig.view("early")
+    with pytest.raises(ValueError, match="two views called 'early'"):
+        fig.view("early")
+    unnamed, _ = mpl_subplots()
+    with pytest.raises(ValueError, match="needs this figure's id"):
+        unnamed.view("early")
 
 
 # --- the same figure, the same bytes ----------------------------------------
@@ -224,11 +220,9 @@ def test_a_figure_package_has_a_figure_package_name(tmp_path: Path) -> None:
         _small_figure().write_pfig(tmp_path / "sine.png")
 
 
-def test_an_existing_package_is_replaced_only_when_asked(tmp_path: Path) -> None:
+def test_an_existing_package_is_replaced(tmp_path: Path) -> None:
     _small_figure().write_pfig(tmp_path / "a.pfigf")
-    with pytest.raises(FileExistsError):
-        _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _small_figure().write_pfig(tmp_path / "a.pfigf", overwrite=True)
+    _small_figure().write_pfig(tmp_path / 'a.pfigf')
     assert [item.name for item in tmp_path.iterdir() if item.name.startswith(".")] == []
 
 
@@ -246,7 +240,7 @@ def test_a_packaged_dataset_cannot_be_extended(tmp_path: Path) -> None:
     project = _project(_small_figure().write_pfig(tmp_path / "a.pfigf"))
     fig, ax = mpl_subplots()
     ax.plot(np.arange(50.0), np.arange(50.0) ** 2)
-    with pytest.raises(ValueError, match="cannot add to it"):
+    with pytest.raises(ValueError, match="other data called 'sine-data'"):
         project.add_figure(fig.configure(id="square", title="Square", dataset_id="sine-data"))
 
 

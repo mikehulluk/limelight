@@ -24,11 +24,9 @@ def main() -> None:
     bottom.set_xlabel("Time (s)")
     fig.configure(id="trace", title="A day of readings")
 
-    views = [
-        fig.view(id="trace-day"),
-        fig.view(id="trace-morning").xlim(6 * 3600, 12 * 3600),
-    ]
-    print(fig.write_pfig(TRACE_PACKAGE, views=views, overwrite=True))
+    fig.view("trace-day")
+    fig.view("trace-morning").xlim(6 * 3600, 12 * 3600)
+    print(fig.write_pfig(TRACE_PACKAGE))
 
 
 if __name__ == "__main__":

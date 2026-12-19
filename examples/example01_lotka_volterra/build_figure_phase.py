@@ -19,12 +19,10 @@ def main() -> None:
         title="Phase plot",
         caption="The phase plot shows the cyclic relationship between prey and predator populations.",
     )
-    views = [
-        fig.view(id="phase-cycle").xlim(0.0, max(run["prey"]) * 1.05).ylim(0.0, max(run["predator"]) * 1.05),
-        fig.view(id="phase-plot-all"),
-        fig.view(id="phase-season-5-extrema").shade(x=s.prey_range, y=s.predator_range, label="Season 5 extrema"),
-    ]
-    print(fig.write_pfig(figure_package("phase-plot"), views=views, overwrite=True))
+    fig.view("phase-cycle").xlim(0.0, max(run["prey"]) * 1.05).ylim(0.0, max(run["predator"]) * 1.05)
+    fig.view("phase-plot-all")
+    fig.view("phase-season-5-extrema").shade(x=s.prey_range, y=s.predator_range, label="Season 5 extrema")
+    print(fig.write_pfig(figure_package("phase-plot")))
 
 
 if __name__ == "__main__":

@@ -797,7 +797,7 @@ GEOJSON_LINE_WIDTH = 0.7
 def _draw_geojson_layer(runtime: LimelightRuntime, axes: Any, layer: pfig.GeoJsonLayer) -> Patch | None:
     """Draw the layer's shapes; return, for a labelled layer with any, the
     legend's handle for it (matplotlib makes none for a PatchCollection)."""
-    geojson = json.loads(runtime.package.read_text(layer.file))
+    geojson = json.loads(runtime.read_text(layer.file))
     patches = []
     for ring in _geojson_polygon_rings(geojson):
         if len(ring) >= 3:

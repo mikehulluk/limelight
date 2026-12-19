@@ -5,6 +5,7 @@ block checks); `LL bundle` makes a folder self-contained. A `url` file is
 portable as it is. The `.local` names are gone."""
 
 from __future__ import annotations
+import pfig
 
 import os
 import sys
@@ -16,7 +17,7 @@ import numpy as np
 import pytest
 import seriessource as ss
 
-from limelight import Figure, cli
+from limelight import cli, Figure
 from limelight.bundle import bundle
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
@@ -307,12 +308,11 @@ def test_a_proof_pdf_is_named_after_the_report(tmp_path: Path, name: str) -> Non
 
 
 def _figure_package(tmp_path: Path) -> Path:
-    from limelight.writer import TimeSeriesArtist
+
 
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
-    project.add_figure(Figure.line(
-        id="fig", title="Rec", data="rec", x="unused", artists=[TimeSeriesArtist(data="rec", array="v")]))
-    project.add_figure_view(view_of(project, "fig", id="view"))
+    project.add_figure(Figure.line(id='fig', title='Rec', data='rec', x='unused', artists=[pfig.TimeSeries(data='rec', y='v')]))
+    project.add_view(view_of(project, 'fig', id='view'))
     project.set_story_markdown("# Report\n\n@figure(view)\n", base_dir=tmp_path)
     return project.write(tmp_path / "build" / "report.llf")
 

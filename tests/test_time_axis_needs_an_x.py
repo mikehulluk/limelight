@@ -4,6 +4,7 @@ example00 shipped with: a calendar axis over a table without x, which drew
 row numbers as dates and crashed the app on the first one."""
 
 from __future__ import annotations
+import pfig
 
 from pathlib import Path
 
@@ -12,18 +13,15 @@ import pytest
 from limelight.errors import LimelightError
 import seriessource as ss
 
-from limelight import Figure, csv_dataset
+from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
-from limelight.writer import AxisDataType, LimelightProject
+from limelight.writer import LimelightProject
 
 
 def _package(tmp_path: Path, *, line_x: str = "", **x) -> LimelightProject:
     project = LimelightProject(title="Time axis", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 3.0]}, **x))
-    project.add_figure(Figure.line(
-        id="fig", title="Fig", data="src", x=line_x, artists=["y"],
-        x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
-    ))
+    project.add_figure(Figure.line(id='fig', title='Fig', data='src', x=line_x, artists=['y'], x_axis=pfig.TimeAxis(label='Day', calendar='day')))
     return project
 
 

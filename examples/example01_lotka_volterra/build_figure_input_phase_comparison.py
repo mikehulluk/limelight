@@ -31,8 +31,8 @@ def main() -> None:
             "a wider trajectory."
         ),
     )
-    view = fig.view(id="input-phase-comparison-all")
-    print(fig.write_pfig(figure_package("input-phase-comparison"), views=[view], overwrite=True))
+    fig.view("input-phase-comparison-all")
+    print(fig.write_pfig(figure_package("input-phase-comparison")))
 
 
 if __name__ == "__main__":

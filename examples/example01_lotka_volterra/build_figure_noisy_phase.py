@@ -27,8 +27,8 @@ def main() -> None:
             "around it under continuing population shocks."
         ),
     )
-    view = fig.view(id="noisy-phase-plot-all")
-    print(fig.write_pfig(figure_package("noisy-phase-plot"), views=[view], overwrite=True))
+    fig.view("noisy-phase-plot-all")
+    print(fig.write_pfig(figure_package("noisy-phase-plot")))
 
 
 if __name__ == "__main__":

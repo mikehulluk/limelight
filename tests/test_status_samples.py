@@ -9,6 +9,7 @@ seriessource's and lightspeed's, and tested there; here is what limelight
 does with it: the dataset it writes, verify, the figure, the table and CSV."""
 
 from __future__ import annotations
+import pfig
 
 import csv
 import os
@@ -28,7 +29,7 @@ from limelight.errors import LimelightError
 from limelight.reader import open_limelight  # noqa: E402
 from limelight.semantic import check_figures, verify_datasets  # noqa: E402
 from limelight import StatusCode  # noqa: E402
-from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_column, AxisDataType  # noqa: E402
+from limelight.writer import LimelightProject, Panel, hdf_column  # noqa: E402
 
 N = 20_000
 VALID_CODE, BAD_READ, NOT_SCHEDULED, ROW_GAP = 0, 1, 2, 3
@@ -135,16 +136,7 @@ def test_verify_fails_on_a_code_the_dataset_does_not_declare(tmp_path: Path) -> 
 def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache-home"))
     project = _project(_recording(tmp_path / "rec.h5"))
-    project.add_figure(Figure(
-        id="both",
-        title="Two channels",
-        panels=[Panel(
-            artists=[TimeSeriesArtist(data="rec", array="ch0", label="A"), TimeSeriesArtist(data="rec", array="ch1", label="B")],
-            data="rec",
-            x_axis=AxisDataType.continuous(label="Sample"),
-            y_axis=AxisDataType.continuous(label="Value"),
-        )],
-    ))
+    project.add_figure(Figure(id='both', title='Two channels', panels=[Panel(artists=[pfig.TimeSeries(data='rec', y='ch0', label='A'), pfig.TimeSeries(data='rec', y='ch1', label='B')], data='rec', x_axis=pfig.ContinuousAxis(label='Sample'), y_axis=pfig.ContinuousAxis(label='Value'))]))
     project.write(tmp_path / "pkg.llf")
     package = open_limelight(tmp_path / "pkg.llf")
     runtime = LimelightRuntime(package, package.manifest())

@@ -145,9 +145,10 @@ def compare(
 
     import matplotlib
     import matplotlib.pyplot as plt
+    import pfig
 
     from . import mpl_capture
-    from .writer import FigureSize, LimelightProject
+    from .writer import LimelightProject
 
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -189,7 +190,7 @@ def compare(
                 title=figure.title or (suptitle.get_text() if suptitle is not None else "") or f"Figure {number}",
             )
             if figure.size is None:
-                figure.configure(size=FigureSize(aspect=float(height / width)))
+                figure.configure(size=pfig.Size(aspect=float(height / width)))
             project.add_figure(figure)
         package_dir = Path(tempfile.mkdtemp(prefix="limelight-mpl-compare-")) / "comparison.llf"
         project.write(package_dir)
