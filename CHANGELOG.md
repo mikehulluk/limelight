@@ -101,6 +101,10 @@ versions may break things.
 
 ### Removed
 
+- **Image signatures, provenance, fingerprints and derivation records.**
+  `add_image` takes no `signers` or `provenance`: `LL verify` never checked an
+  image's signatures, and nothing read the rest. An image from an SVG names
+  the SVG the PDF places as its `svgPath`.
 - **Raw Dhall text as writer input**: an `AxesAction`, `FigureViewAction` or
   `MapAction` is made with its builder function; a string or a dict is no
   longer accepted, and `RawFigureViewAction` is gone.

@@ -513,24 +513,11 @@ def _render_typography(typography: Typography) -> str:
 
 @dataclass(frozen=True)
 class SourceProvenance:
+    """Where a dataset came from, as its recording's `provenance` says."""
+
     origin: str | None = None
     release_date: str | None = None
     url: str | None = None
-
-    def render(self) -> str:
-        return _record(
-            [
-                ("origin", _optional_text(self.origin)),
-                ("releaseDate", _optional_text(self.release_date)),
-                ("url", _optional_text(self.url)),
-            ]
-        )
-
-
-def _optional_provenance(provenance: SourceProvenance | None) -> str:
-    if provenance is None:
-        return "None Limelight.SourceProvenance"
-    return f"Some\n{_indent(provenance.render(), 2)}"
 
 
 def _render_document_signature(signature: DocumentSignature) -> str:
@@ -784,8 +771,6 @@ class _DeclaredImage:
     format: str | None
     quality: int | None
     display_width: "ImageWidth | None"
-    provenance: "SourceProvenance | None"
-    signers: tuple[tuple[str, bytes], ...]
 
 
 @dataclass(frozen=True)
@@ -817,20 +802,12 @@ class ImageAsset:
     path: str
     converted: ConvertedImage
     display_width: "ImageWidth | None" = None
-    provenance: SourceProvenance | None = None
-    signatures: list[DocumentSignature] = field(default_factory=list)
 
     @property
     def svg_path(self) -> str | None:
         if self.converted.svg_data is None:
             return None
         return Path(self.path).with_suffix(".svg").as_posix()
-
-    def file_fingerprints(self) -> list[tuple[str, str]]:
-        fingerprints = [(self.path, self.converted.sha256_prefix8())]
-        if self.converted.svg_data is not None:
-            fingerprints.append((self.svg_path, hashlib.sha256(self.converted.svg_data).hexdigest()[:8]))
-        return fingerprints
 
     def write_asset_file(self, package_root: Path) -> None:
         target = package_root / self.path
@@ -840,35 +817,13 @@ class ImageAsset:
             (package_root / self.svg_path).write_bytes(self.converted.svg_data)
 
     def render(self) -> str:
-        derivation = _record(
-            [
-                ("sourceName", _quote(self.source_path.name)),
-                ("sourceSha256", _quote(self.converted.source_sha256)),
-                ("maxWidth", str(self.converted.max_width)),
-                ("quality", _optional_natural(self.converted.quality)),
-            ]
-        )
         return _record(
             [
                 ("id", _quote(self.id)),
                 ("path", _quote(self.path)),
                 ("format", _constructor(f"Limelight.ImageFormat.{self.converted.format}")),
                 ("displayWidth", _optional_image_width(self.display_width)),
-                ("fileFingerprints", _list(
-                    [
-                        _record(
-                            [
-                                ("path", _quote(path)),
-                                ("sha256Prefix8", _quote(prefix)),
-                            ]
-                        )
-                        for path, prefix in self.file_fingerprints()
-                    ],
-                    "Limelight.SourceFileFingerprint",
-                )),
-                ("derivedFrom", f"Some\n{_indent(derivation, 2)}"),
-                ("provenance", _optional_provenance(self.provenance)),
-                ("signatures", _render_signatures(self.signatures)),
+                ("svgPath", _optional_text(self.svg_path)),
             ]
         )
 
@@ -2614,8 +2569,6 @@ class LimelightProject:
         format: str | None = None,
         quality: int | None = None,
         display_width: ImageWidth | None = None,
-        provenance: SourceProvenance | None = None,
-        signers: Sequence[tuple[str, bytes]] = (),
     ) -> str:
         """Declare settings for one image and return the reference to write.
 
@@ -2635,8 +2588,6 @@ class LimelightProject:
             format=format,
             quality=quality,
             display_width=display_width,
-            provenance=provenance,
-            signers=tuple(signers),
         )
         self._declared_images.append(declared)
         self._resolved_story = None
@@ -3040,7 +2991,9 @@ class LimelightProject:
         assets, packaged_paths = self._package_story_images(authored)
         used_asset_paths: dict[str, str] = {}
         for asset in assets:
-            for path, _ in asset.file_fingerprints():
+            for path in (asset.path, asset.svg_path):
+                if path is None:
+                    continue
                 existing_id = used_asset_paths.get(path)
                 if existing_id is not None:
                     raise ValueError(f"ImageAsset {asset.id!r} and {existing_id!r} both use package path {path!r}")
@@ -3147,12 +3100,6 @@ class LimelightProject:
                     path=package_path,
                     converted=converted,
                     display_width=declared.display_width if declared is not None else None,
-                    provenance=declared.provenance if declared is not None else None,
-                    signatures=(
-                        _sign_all(converted.data, declared.signers)
-                        if declared is not None and declared.signers
-                        else []
-                    ),
                 )
             )
             packaged_paths[source] = package_path

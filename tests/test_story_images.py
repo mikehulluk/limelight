@@ -293,22 +293,14 @@ def test_a_package_with_an_svg_is_the_same_each_clean_write(tmp_path: Path, monk
     assert manifests[0] == manifests[1]
 
 
-@pytest.mark.parametrize(
-    ("extra_path", "problem"),
-    [("images/rig.pdf", "exactly one SVG to print"), (None, "exactly one SVG to print")],
-)
-def test_an_image_from_an_svg_must_ship_the_svg(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra_path: str | None, problem: str
-) -> None:
+def test_an_image_from_an_svg_names_its_svg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("typst")
     monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
     with open_limelight(_svg_package(tmp_path)) as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
     (asset,) = manifest["assets"]
-    image_fingerprint = next(entry for entry in asset["fileFingerprints"] if entry["path"] == asset["path"])
-    extra = [] if extra_path is None else [{**image_fingerprint, "path": extra_path}]
-    asset["fileFingerprints"] = [image_fingerprint, *extra]
-
-    with pytest.raises(LimelightError, match=problem):
+    assert (tmp_path / "r.llf" / asset["svgPath"]).is_file()
+    asset["svgPath"] = "images/rig.pdf"
+    with pytest.raises(LimelightError, match="is not an .svg file"):
         validate_manifest_semantics(manifest, datasets)

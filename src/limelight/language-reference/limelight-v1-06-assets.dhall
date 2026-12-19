@@ -7,42 +7,11 @@
 
 let Core = ./limelight-v1-00-core.dhall
 
--- First eight lowercase hexadecimal characters of the packaged file's SHA-256
--- digest. This is a compact cache invalidation hint, not a security boundary.
-let SourceFileFingerprint =
-      { path : Text
-      , sha256Prefix8 : Text
-      }
-
--- Where an asset came from. Every field is optional since provenance is often
--- not known.
-let SourceProvenance =
-      { origin : Optional Text
-      , releaseDate : Optional Text
-      , url : Optional Text
-      }
-
 -- The reader-safe image encoding, not the encoding the author supplied. A
 -- source SVG is converted to PNG for the reader, and ships as well, checked
--- for script and outside references, for the PDF export to place. Both
--- package paths appear in fileFingerprints; the GUI reader never loads the
--- SVG.
+-- for script and outside references, for the PDF export to place, at the
+-- image's `svgPath`; the GUI reader never loads the SVG.
 let ImageFormat = < png | jpeg >
-
--- How a packaged image was produced from the file the author edited.
---
--- The recorded identity is the source, not the packaged bytes. Image encoders
--- do not promise byte-identical output across versions, and `limelight-cli pdf
--- --rolling-build` names its output from a hash of the manifest, so recording
--- output bytes as the identity would publish a new "version" of an unchanged
--- project every time the encoder was upgraded. These source and conversion
--- settings identify the input; the cache also includes the converter version.
-let ImageDerivation =
-      { sourceName : Text
-      , sourceSha256 : Text
-      , maxWidth : Natural
-      , quality : Optional Natural
-      }
 
 -- How wide an image is drawn.
 --
@@ -71,10 +40,8 @@ let ImageAsset =
       -- this per reference with `{width=80mm}` or `{width="60%"}`; absent from
       -- both, an image draws at its natural size, capped to the column.
       , displayWidth : Optional ImageWidth
-      , fileFingerprints : List SourceFileFingerprint
-      , derivedFrom : Optional ImageDerivation
-      , provenance : Optional SourceProvenance
-      , signatures : List Core.DocumentSignature
+      -- The SVG it was drawn from, which the PDF places, for an image from one.
+      , svgPath : Optional Text
       }
 
 -- A labelled code block's tokens, in a file of their own so the story's code
@@ -86,12 +53,9 @@ let ImageAsset =
 -- particular (see SyntaxStyle).
 let CodeTokens = { id : Core.Id, path : Text }
 
-in  { SourceFileFingerprint = SourceFileFingerprint
-    , SourceProvenance = SourceProvenance
-    , ImageFormat = ImageFormat
+in  { ImageFormat = ImageFormat
     , ImageWidthUnit = ImageWidthUnit
     , ImageWidth = ImageWidth
-    , ImageDerivation = ImageDerivation
     , ImageAsset = ImageAsset
     , CodeTokens = CodeTokens
     }

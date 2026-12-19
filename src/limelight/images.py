@@ -77,9 +77,6 @@ class ConvertedImage:
     def suffix(self) -> str:
         return _SUFFIXES[self.format]
 
-    def sha256_prefix8(self) -> str:
-        return hashlib.sha256(self.data).hexdigest()[:8]
-
 
 def sha256_of_file(path: Path) -> str:
     digest = hashlib.sha256()

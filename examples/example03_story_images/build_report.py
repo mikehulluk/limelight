@@ -13,7 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from limelight.build import output_path
-from limelight.writer import ImageWidth, LimelightProject, PageGeometry, SourceProvenance
+from limelight.writer import ImageWidth, LimelightProject, PageGeometry
 
 HERE = Path(__file__).resolve().parent
 STORY = HERE / "story" / "index.md"
@@ -30,18 +30,13 @@ def build_project() -> LimelightProject:
 
     # Most images need no declaration at all - the story is the dependency
     # list, and discovery walks it. This one is declared to pin its id, so the
-    # anchor a cross-reference points at cannot change if the file is renamed,
-    # and to record where the picture came from.
+    # anchor a cross-reference points at cannot change if the file is renamed.
     project.add_image(
         id="bench-rig",
         source_path=STORY.parent / "images" / "bench-rig.jpg",
         # Drawn at 90mm wherever it appears, without every reference repeating
         # the number. Unrelated to max_width, which is about stored quality.
         display_width=ImageWidth.millimetres(90),
-        provenance=SourceProvenance(
-            origin="Synthetic image generated for this example.",
-            release_date="2026-09-09",
-        ),
     )
 
     project.set_story_markdown_file(STORY)

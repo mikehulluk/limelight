@@ -513,15 +513,14 @@ class _StoryImageFiles:
             return None
 
         asset = self._runtime.image_assets_by_path[src]
-        # Validation allows an image one other file: the SVG it was drawn from.
-        svg_paths = [fingerprint["path"] for fingerprint in asset["fileFingerprints"] if fingerprint["path"] != asset["path"]]
+        svg_path = asset.get("svgPath")
 
         from PIL import Image
 
         with Image.open(io.BytesIO(data)) as image:
             width_px = image.width
-        if svg_paths:
-            data = self._runtime.package.read_bytes(svg_paths[0])
+        if svg_path is not None:
+            data = self._runtime.package.read_bytes(svg_path)
             # Checked again: the package may not have come from Limelight's writer.
             try:
                 check_svg_is_safe(data)

@@ -246,17 +246,13 @@ class _SemanticValidator:
             asset_id = asset["id"]
             self._require_safe_package_path(asset["path"], f"ImageAsset {asset_id!r} path")
             image_paths = [(asset["path"], "image")]
-            derivation = optional_field(asset, "derivedFrom")
-            source_is_svg = derivation is not None and derivation["sourceName"].lower().endswith(".svg")
             # An image from an SVG ships the SVG too, for the PDF export to place.
-            other_paths = [fingerprint["path"] for fingerprint in asset["fileFingerprints"] if fingerprint["path"] != asset["path"]]
-            if source_is_svg and (len(other_paths) != 1 or not other_paths[0].lower().endswith(".svg")):
-                raise LimelightError(f"ImageAsset {asset_id!r} derived from SVG needs exactly one SVG to print")
-            if not source_is_svg and other_paths:
-                raise LimelightError(f"ImageAsset {asset_id!r} has an unsupported extra file {other_paths[0]!r}")
-            for other_path in other_paths:
-                self._require_safe_package_path(other_path, f"ImageAsset {asset_id!r} file fingerprint path")
-                image_paths.append((other_path, "SVG to print"))
+            svg_path = asset.get("svgPath")
+            if svg_path is not None:
+                if not svg_path.lower().endswith(".svg"):
+                    raise LimelightError(f"ImageAsset {asset_id!r} svgPath {svg_path!r} is not an .svg file")
+                self._require_safe_package_path(svg_path, f"ImageAsset {asset_id!r} svgPath")
+                image_paths.append((svg_path, "SVG to print"))
             for asset_path, asset_path_kind in image_paths:
                 claimed_path = paths.get(asset_path)
                 if claimed_path is not None:
