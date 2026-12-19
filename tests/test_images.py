@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -86,12 +89,112 @@ def test_a_rotated_photograph_is_uprighted(tmp_path: Path) -> None:
     assert (converted.width, converted.height) == (200, 400)
 
 
-def test_a_vector_source_is_refused_with_an_explanation(tmp_path: Path) -> None:
-    svg = tmp_path / "diagram.svg"
-    svg.write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>", encoding="utf-8")
+SVG_DIAGRAM = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='60'>"
+    "<rect width='60' height='60' fill='#336699'/></svg>"
+)
 
-    with pytest.raises(ImageConversionError, match="export it to PNG"):
-        convert_image(svg)
+
+def _svg(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "diagram.svg"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+def test_an_svg_becomes_a_png_and_ships_itself_to_print(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("typst")
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+
+    converted = convert_image(_svg(tmp_path, SVG_DIAGRAM))
+
+    assert (converted.format, converted.width, converted.height) == ("png", 120, 60)
+    with Image.open(io.BytesIO(converted.data)) as image:
+        assert image.size == (120, 60)
+        assert image.convert("RGBA").getpixel((10, 10)) == (0x33, 0x66, 0x99, 255)
+        assert image.convert("RGBA").getpixel((100, 10))[3] == 0
+    assert converted.svg_data == SVG_DIAGRAM.encode("utf-8")
+
+
+def test_an_svg_is_a_pixel_to_a_css_pixel_and_never_wider_than_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("typst")
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    in_millimetres = (
+        "<svg xmlns='http://www.w3.org/2000/svg' width='50.8mm' height='25.4mm'><rect width='9' height='9'/></svg>"
+    )
+    view_box_only = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 100'><rect width='9' height='9'/></svg>"
+
+    def size(body: str) -> tuple[int, int]:
+        converted = convert_image(_svg(tmp_path, body))
+        return converted.width, converted.height
+
+    # 50.8mm is two inches, 192 CSS pixels.
+    assert size(in_millimetres) == (192, 96)
+    assert size(view_box_only) == (300, 100)
+    narrowed = convert_image(_svg(tmp_path, view_box_only), max_width=150)
+    assert (narrowed.width, narrowed.height) == (150, 50)
+    with Image.open(io.BytesIO(narrowed.data)) as image:
+        assert image.size == (150, 50)
+
+
+def test_an_svg_is_drawn_once_and_then_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("typst")
+    from limelight import images
+
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    svg = _svg(tmp_path, SVG_DIAGRAM)
+    first = convert_image(svg)
+    monkeypatch.setattr(images, "_render_svg", lambda *args: pytest.fail("drawn again"))
+
+    assert convert_image(svg) == first
+    assert convert_image(svg, format="jpeg").data.startswith(b"\xff\xd8")
+
+
+def test_a_qt_application_can_start_after_an_svg_is_drawn(tmp_path: Path) -> None:
+    # In a process of its own: the test run may already hold a QApplication.
+    pytest.importorskip("typst")
+    pytest.importorskip("PySide6")
+    svg = _svg(tmp_path, SVG_DIAGRAM)
+    script = f"""
+import sys
+from limelight.images import convert_image
+convert_image({str(svg)!r})
+from PySide6.QtWidgets import QApplication, QLabel
+application = QApplication([])
+label = QLabel("drawn")
+print(type(application).__name__)
+"""
+    environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "LIMELIGHT_CACHE_DIR": str(tmp_path / "cache")}
+    result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=environment, timeout=120)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "QApplication"
+
+
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [
+        ("<script>1</script>", "cannot contain script"),
+        ("<foreignObject/>", "cannot contain foreignobject"),
+        ("<rect onclick='x()'/>", "event attribute"),
+        ("<image href='https://example.org/a.png'/>", "external resource"),
+        ("<rect style='fill: url(https://example.org/a)'/>", "external resource"),
+        ("<style>@import 'a.css';</style>", "external stylesheet"),
+        ("<rect>", "not valid XML"),
+    ],
+)
+def test_an_svg_that_could_run_or_fetch_anything_is_refused(tmp_path: Path, content: str, problem: str) -> None:
+    with pytest.raises(ImageConversionError, match=problem):
+        convert_image(_svg(tmp_path, f"<svg xmlns='http://www.w3.org/2000/svg'>{content}</svg>"))
+
+
+def test_a_pdf_source_is_refused_with_an_explanation(tmp_path: Path) -> None:
+    pdf = tmp_path / "page.pdf"
+    pdf.write_bytes(b"%PDF-1.7")
+
+    with pytest.raises(ImageConversionError, match="export the page to PNG"):
+        convert_image(pdf)
 
 
 def test_a_missing_file_names_itself(tmp_path: Path) -> None:

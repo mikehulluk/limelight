@@ -775,13 +775,25 @@ class _SemanticValidator:
         for asset in self.manifest.get("assets") or []:
             asset_id = asset["id"]
             self._require_safe_package_path(asset["path"], f"ImageAsset {asset_id!r} path")
-
-            claimed_path = paths.get(asset["path"])
-            if claimed_path is not None:
-                raise LimelightError(
-                    f"ImageAsset {asset_id!r} and {claimed_path!r} both claim path {asset['path']!r}"
-                )
-            paths[asset["path"]] = asset_id
+            image_paths = [(asset["path"], "image")]
+            derivation = optional_field(asset, "derivedFrom")
+            source_is_svg = derivation is not None and derivation["sourceName"].lower().endswith(".svg")
+            # An image from an SVG ships the SVG too, for the PDF export to place.
+            other_paths = [fingerprint["path"] for fingerprint in asset["fileFingerprints"] if fingerprint["path"] != asset["path"]]
+            if source_is_svg and (len(other_paths) != 1 or not other_paths[0].lower().endswith(".svg")):
+                raise LimelightError(f"ImageAsset {asset_id!r} derived from SVG needs exactly one SVG to print")
+            if not source_is_svg and other_paths:
+                raise LimelightError(f"ImageAsset {asset_id!r} has an unsupported extra file {other_paths[0]!r}")
+            for other_path in other_paths:
+                self._require_safe_package_path(other_path, f"ImageAsset {asset_id!r} file fingerprint path")
+                image_paths.append((other_path, "SVG to print"))
+            for asset_path, asset_path_kind in image_paths:
+                claimed_path = paths.get(asset_path)
+                if claimed_path is not None:
+                    raise LimelightError(
+                        f"ImageAsset {asset_id!r} {asset_path_kind} and {claimed_path!r} both claim path {asset_path!r}"
+                    )
+                paths[asset_path] = asset_id
         # Code tokens came after images; a package without them has none.
         for tokens in self.manifest.get("codeTokens") or []:
             self._require_safe_package_path(tokens["path"], f"CodeTokens {tokens['id']!r} path")

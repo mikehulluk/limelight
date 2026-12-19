@@ -43,9 +43,12 @@ FIGURE_DIRECTIVE_PATTERN = re.compile(r"^\s*@figure\(([^)]+)\)\s*$")
 
 # `![alt](dest "title")`, capturing the destination so it can be rewritten in
 # place. Only the destination is touched, so alt text and titles survive
-# whatever they contain.
+# whatever they contain - including one level of bracketed text inside the
+# alt text itself (`![[Draft] caption](dest)`, a tag-prefix convention a
+# story can use): the alt group allows one `[...]` span with no brackets of
+# its own, rather than stopping at its first `]` and failing to match at all.
 INLINE_IMAGE_PATTERN = re.compile(
-    r"(!\[(?:[^\]\\]|\\.)*\]\(\s*)(<[^>]*>|[^)\s]+)(\s*(?:\"[^\"]*\"|'[^']*'|\([^)]*\))?\s*\))"
+    r"(!\[(?:[^\[\]\\]|\\.|\[[^\[\]\\]*\])*\]\(\s*)(<[^>]*>|[^)\s]+)(\s*(?:\"[^\"]*\"|'[^']*'|\([^)]*\))?\s*\))"
 )
 
 # `[label]: dest "title"` at the head of a line - the reference form's half of
@@ -62,6 +65,7 @@ class StoryImageReference:
     src: str
     alt: str
     title: str | None
+    list_caption: str | None
     is_figure: bool
 
     @property
@@ -87,10 +91,10 @@ def story_markdown_parser(syntax_style: StyleOf | None = None) -> MarkdownIt:
         renderer=lambda content, options: _render_math(content, options, syntax_style),
     )
     # `![alt](rig.png){width=80mm}`, and `` `velocity`{role="variable"} `` on
-    # inline code. Only those are honoured; anything else an author attaches
-    # is parsed and then ignored rather than reaching the page, which keeps
+    # inline code, and `list_caption` on a figure image. Only those are
+    # honoured; anything else an author attaches is parsed and then ignored rather than reaching the page, which keeps
     # this from becoming a way to write arbitrary HTML attributes.
-    return parser.use(attrs_plugin, allowed=["width", "role"])
+    return parser.use(attrs_plugin, allowed=["width", "role", "list_caption"])
 
 
 def _render_math(content: str, options: dict[str, Any], syntax_style: StyleOf | None = None) -> str:
@@ -129,11 +133,13 @@ def _image_tokens(tokens: list[Token]) -> Iterator[tuple[Token, bool]]:
 
 def _image_reference(token: Token) -> StoryImageReference:
     title = token.attrGet("title")
+    list_caption = token.attrGet("list_caption")
     return StoryImageReference(
         src=str(token.attrGet("src") or ""),
         # `content` is the alt text with any inline markup already flattened.
         alt=token.content,
         title=str(title) if title else None,
+        list_caption=str(list_caption) if list_caption else None,
         is_figure=False,
     )
 
@@ -156,6 +162,7 @@ def story_image_references(markdown: str) -> list[StoryImageReference]:
                 src=reference.src,
                 alt=reference.alt,
                 title=reference.title,
+                list_caption=reference.list_caption,
                 is_figure=is_figure,
             )
         )
@@ -323,11 +330,13 @@ class CrossReferenceError(Exception):
 
 
 # `[Figure](#fig-lotka)`. The lookbehind keeps images out of it: `![alt](...)`
-# is an image, not a link.
-INLINE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\]\\]|\\.)*)\]\(\s*(#[^)\s]*)\s*\)")
+# is an image, not a link. The text group allows one level of bracketed text
+# (as INLINE_IMAGE_PATTERN's alt group does) so link text with its own
+# `[...]` span doesn't make the whole pattern fail to match.
+INLINE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\[\]\\]|\\.|\[[^\[\]\\]*\])*)\]\(\s*(#[^)\s]*)\s*\)")
 
 # `[Figure][rig]`, whose destination lives in a link definition.
-REFERENCE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\]\\]|\\.)*)\]\[((?:[^\]\\]|\\.)*)\]")
+REFERENCE_LINK_PATTERN = re.compile(r"(?<!!)\[((?:[^\[\]\\]|\\.|\[[^\[\]\\]*\])*)\]\[((?:[^\]\\]|\\.)*)\]")
 
 
 def _reference_label(text: str) -> str | None:

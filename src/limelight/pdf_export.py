@@ -38,6 +38,8 @@ from .app import (
     table_view_row_limit,
 )
 from .story_typst import (
+    NOTE_COLOUR,
+    RULE_COLOUR,
     StoryTypstRenderer,
     TypstImage,
     TypstPage,
@@ -47,6 +49,8 @@ from .story_typst import (
     typst_string,
     typst_text,
 )
+from .images import ImageConversionError, check_svg_is_safe
+from .semantic import optional_field
 from .typography import MATHS_FONTS
 
 logger = logging.getLogger(__name__)
@@ -59,6 +63,16 @@ FALLBACK_PAGE_WIDTH_MM = DEFAULT_PAGE_WIDTH_MM
 # this much: room for the heading above it, its caption below, and the gaps between.
 FIGURE_PAGE_RESERVE_MM = 35.0
 FALLBACK_PAGE_HEIGHT_MM = DEFAULT_PAGE_HEIGHT_MM
+
+# The cover's colours, the story panel's too.
+COVER_BACKGROUND = "#f7f9fc"
+COVER_ACCENT_COLOUR = "#2367a5"
+COVER_TITLE_COLOUR = "#172b4d"
+COVER_TEXT_COLOUR = "#526174"
+COVER_DATE_COLOUR = "#6b7280"
+
+# Marks the metadata a table of figures is made from.
+FIGURE_INDEX_KIND = "limelight-figure"
 
 # Where the document keeps what it draws on, beside its source.
 FIGURES_DIR = "figures"
@@ -265,10 +279,11 @@ def build_story_typst(
         paged=page.height_mm is not None,
         syntax_style=runtime.syntax_style,
         code_tokens=runtime.code_tokens,
+        figure_marker=_figure_page_marker if runtime.show_table_of_figures else None,
     )
 
     parts: list[str] = []
-    if _needs_document_title(blocks):
+    if _needs_document_title(blocks) and not runtime.show_cover_page:
         parts.append(f"= {typst_text(runtime.project_title)}")
 
     figure_number = 0
@@ -285,10 +300,11 @@ def build_story_typst(
         figure_number += 1
         if on_figure_progress is not None and not on_figure_progress(figure_number, figure_total):
             raise PdfExportError("Export cancelled")
-        parts.append(
-            _figure_typst(runtime, renderers, state, page, root, figure_problems)
-            + text_renderer.label(state.figure_view_id)
-        )
+        # A figure shown again has no label, and is not listed again either.
+        label = text_renderer.label(state.figure_view_id)
+        marker = _figure_page_marker(state.figure_view_id) if label and runtime.show_table_of_figures else ""
+        figure = _figure_typst(runtime, renderers, state, page, root, figure_problems, marker=marker)
+        parts.append(figure + label)
 
     preamble = typst_preamble(
         title=runtime.project_title,
@@ -298,11 +314,129 @@ def build_story_typst(
             figure_gap_mm=runtime.story_spacing.figure_gap_mm,
             heading_gap_before_mm=runtime.story_spacing.heading_gap_before_mm,
             heading_gap_after_mm=runtime.story_spacing.heading_gap_after_mm,
+            figure_gap_after_mm=runtime.story_spacing.effective_figure_gap_after_mm,
         ),
         typography=runtime.typography,
         fonts=runtime.fonts,
     )
-    return preamble + "\n\n" + "\n\n".join(part for part in parts if part) + "\n"
+    body = "\n\n".join(part for part in parts if part)
+    return preamble + "\n\n" + _front_matter_typst(runtime, page) + body + "\n"
+
+
+def _front_matter_typst(runtime: LimelightRuntime, page: PrintedPage) -> str:
+    """The cover, contents and table of figures, and the story's numbered footer.
+
+    Each is a ``#page`` of its own, so nothing it sets - the cover's colour,
+    its lack of margins - carries on into the story. They are the story's page
+    size and are not numbered: page 1 is the story's first.
+    """
+
+    if not (runtime.show_cover_page or runtime.show_table_of_contents or runtime.show_table_of_figures):
+        return ""
+
+    # A continuous story has no page height to take, so its front matter gets
+    # an ordinary page's.
+    height_mm = FALLBACK_PAGE_HEIGHT_MM if page.height_mm is None else page.height_mm
+    size = f"width: {page.width_mm:g}mm, height: {height_mm:g}mm"
+    parts: list[str] = []
+    if runtime.show_cover_page:
+        parts.append(_cover_page_typst(runtime, size))
+    # An empty list is left out, as the viewer leaves it out.
+    if runtime.show_table_of_contents and any(section.level <= 3 for section in runtime.story_sections):
+        parts.append(
+            f"#page({size}, numbering: none)[\n"
+            f"{_front_matter_heading('Contents')}\n"
+            "#outline(title: none, depth: 3)\n"
+            "]"
+        )
+    if runtime.show_table_of_figures and runtime.story_figure_entries:
+        parts.append(_table_of_figures_typst(runtime, size))
+    footer_text = f'#text(size: 8pt, fill: rgb("{NOTE_COLOUR}"))'
+    parts.append(
+        '#set page(numbering: "1", footer: context [\n'
+        f'  #line(length: 100%, stroke: 0.5pt + rgb("{RULE_COLOUR}"))\n'
+        "  #v(1.5mm, weak: true)\n"
+        f"  #grid(columns: (1fr, auto), gutter: 4mm, [{footer_text}[{typst_text(runtime.project_title)}]], "
+        f"[{footer_text}[#counter(page).display()]])\n"
+        "])\n"
+        "#counter(page).update(1)"
+    )
+    return "\n".join(parts) + "\n\n"
+
+
+def _front_matter_heading(text: str) -> str:
+    # Text, not a heading, so that the contents do not list themselves.
+    return f'#text(size: 24pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(text)}]\n#v(8mm)'
+
+
+def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
+    """The cover. Its block is placed by shares of the page, so it fits one of any size."""
+
+    project = runtime.manifest["project"]
+    lines = []
+    if runtime.cover_label is not None:
+        lines.append(
+            f'#text(size: 10pt, weight: 700, tracking: 1.2pt, fill: rgb("{COVER_ACCENT_COLOUR}"))'
+            f"[{typst_text(runtime.cover_label.upper())}]\n#v(10mm)"
+        )
+    lines.append(
+        f'#text(size: 31pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(runtime.project_title)}]'
+    )
+    subtitle = optional_field(project, "subtitle")
+    if subtitle is not None:
+        lines.append(f'#v(8mm)\n#text(size: 18pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{typst_text(subtitle)}]')
+    if project["authors"]:
+        authors = typst_text(", ".join(project["authors"]))
+        lines.append(f'#v(14mm)\n#text(size: 12pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{authors}]')
+    if runtime.cover_date is not None:
+        lines.append(
+            f'#v(4mm)\n#text(size: 10pt, fill: rgb("{COVER_DATE_COLOUR}"))[{typst_text(runtime.cover_date)}]'
+        )
+    body = "\n".join(lines)
+    return (
+        f'#page({size}, margin: 0mm, fill: rgb("{COVER_BACKGROUND}"), numbering: none)[\n'
+        f'#place(top + left, rect(width: 100%, height: 8mm, fill: rgb("{COVER_ACCENT_COLOUR}")))\n'
+        f"#place(top + left, dx: 11%, dy: 16.5%, block(width: 78%)[\n{body}\n])\n"
+        "]"
+    )
+
+
+def _table_of_figures_typst(runtime: LimelightRuntime, size: str) -> str:
+    """The viewer's table of figures, with the page each figure starts on.
+
+    Typst is asked only for the pages, from each figure's marker. A figure
+    listed without one is an error in Typst rather than a missing number.
+    """
+
+    lines = []
+    for entry in runtime.story_figure_entries:
+        anchor = typst_string(entry.anchor)
+        lines.append(
+            "  grid(columns: (1fr, auto), gutter: 4mm,\n"
+            f"    link(label({anchor}), [{typst_text(entry.text)}]),\n"
+            f"    align(right, str(pages.at({anchor}))),\n"
+            "  )"
+        )
+    return (
+        f"#page({size}, numbering: none)[\n"
+        f"{_front_matter_heading('Table of Figures')}\n"
+        "#context {\n"
+        "  let pages = (:)\n"
+        "  for found in query(metadata) {\n"
+        "    let value = found.value\n"
+        f"    if type(value) == dictionary and value.at(\"kind\", default: none) == {typst_string(FIGURE_INDEX_KIND)} {{\n"
+        "      pages.insert(value.anchor, counter(page).at(found.location()).first())\n"
+        "    }\n"
+        "  }\n"
+        + "\n".join(lines)
+        + "\n}\n]"
+    )
+
+
+def _figure_page_marker(anchor: str) -> str:
+    """What the table of figures finds a figure's page by: the first thing in the figure's block."""
+
+    return f"#metadata((kind: {typst_string(FIGURE_INDEX_KIND)}, anchor: {typst_string(anchor)}))"
 
 
 def _needs_document_title(blocks: Sequence[Any]) -> bool:
@@ -341,11 +475,24 @@ class _StoryImageFiles:
         if data is None:
             return None
 
+        asset = self._runtime.image_assets_by_path[src]
+        # Validation allows an image one other file: the SVG it was drawn from.
+        svg_paths = [fingerprint["path"] for fingerprint in asset["fileFingerprints"] if fingerprint["path"] != asset["path"]]
+
         from PIL import Image
 
         with Image.open(io.BytesIO(data)) as image:
             width_px = image.width
-            extension = ".png" if image.format == "PNG" else ".jpg"
+        if svg_paths:
+            data = self._runtime.package.read_bytes(svg_paths[0])
+            # Checked again: the package may not have come from Limelight's writer.
+            try:
+                check_svg_is_safe(data)
+            except ImageConversionError as error:
+                raise PdfExportError(f"ImageAsset {asset['id']!r} SVG: {error}") from error
+            extension = ".svg"
+        else:
+            extension = ".png" if asset["format"] == "png" else ".jpg"
         relative = f"{IMAGES_DIR}/image-{len(self._placed)}{extension}"
         target = self._root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -362,12 +509,16 @@ def _figure_typst(
     page: PrintedPage,
     root: Path,
     problems: list[str] | None = None,
+    *,
+    marker: str = "",
 ) -> str:
+    """A figure's block. ``marker`` goes first inside it, or before a notice in its place."""
+
     figure_spec = runtime.figure_specs.get(state.figure_id)
     if figure_spec is None:
         if problems is not None:
             problems.append(f"Unknown figure {state.figure_id!r}")
-        return _notice_typst(f"Unknown figure {state.figure_id!r}")
+        return marker + _notice_typst(f"Unknown figure {state.figure_id!r}")
 
     caption = typst_caption(
         state.index, figure_spec.get("caption") or figure_spec["title"], label=figure_spec_label(figure_spec)
@@ -378,7 +529,7 @@ def _figure_typst(
         if figure_spec["tableViewSpecs"]:
             # Tables carry no drawn-in title, so they get one of their own.
             body = (
-                f"[#ll-table-heading[{typst_text(figure_spec['title'])}]\n"
+                f"[{marker}#ll-table-heading[{typst_text(figure_spec['title'])}]\n"
                 f"{_table_view_typst(runtime, figure_spec)}]"
             )
             # A table may be longer than a page, so it runs on across pages
@@ -389,8 +540,10 @@ def _figure_typst(
         logger.exception("Could not render figure %s for PDF export", state.figure_id)
         if problems is not None:
             problems.append(f"Could not render {heading}: {error}")
-        return _notice_typst(f"Could not render {heading}: {error}")
+        return marker + _notice_typst(f"Could not render {heading}: {error}")
 
+    if marker:
+        body = f"[{marker}#{body}]"
     return f"#ll-figure({body}, width: {width}{caption_argument})"
 
 

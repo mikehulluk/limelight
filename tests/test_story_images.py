@@ -246,3 +246,68 @@ def test_a_relative_image_needs_a_base_dir(tmp_path: Path) -> None:
         project.write(tmp_path / "r.llf")
     project.set_story_markdown(f"![Rig]({tmp_path / 'rig.png'})\n")
     project.write(tmp_path / "r.llf")
+
+
+RIG_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' width='50mm' height='25mm'>"
+    "<rect width='9' height='9'/><text x='10' y='40'>rig</text></svg>"
+)
+
+
+def _svg_package(tmp_path: Path, name: str = "r.llf") -> Path:
+    (tmp_path / "rig.svg").write_text(RIG_SVG, encoding="utf-8")
+    project = LimelightProject(title="t", authors=["tests"])
+    project.set_story_markdown("![Rig](rig.svg)\n", base_dir=tmp_path)
+    return project.write(tmp_path / name)
+
+
+def test_an_svg_ships_a_png_to_read_and_itself_to_print(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("typst")
+    from limelight import cli
+    from limelight.pdf_export import _StoryImageFiles
+
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    package_path = _svg_package(tmp_path)
+
+    assert cli.main(["verify", str(package_path)]) == 0
+    with open_limelight(package_path) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+        (src,) = runtime.image_assets_by_path
+        placed = _StoryImageFiles(runtime, tmp_path / "pdf")(src)
+    assert src.endswith(".png")
+    assert placed is not None and placed.path.endswith(".svg")
+    assert (tmp_path / "pdf" / placed.path).read_text(encoding="utf-8") == RIG_SVG
+    # As wide on paper as the SVG says, to the nearest CSS pixel.
+    assert placed.natural_width_mm == pytest.approx(50.0, abs=0.27)
+
+
+def test_a_package_with_an_svg_is_the_same_each_clean_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("typst")
+
+    manifests = []
+    for attempt in ("a", "b"):
+        monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / f"cache-{attempt}"))
+        with open_limelight(_svg_package(tmp_path, f"{attempt}.llf")) as package:
+            manifests.append(package.manifest_json())
+
+    assert manifests[0] == manifests[1]
+
+
+@pytest.mark.parametrize(
+    ("extra_path", "problem"),
+    [("images/rig.pdf", "exactly one SVG to print"), (None, "exactly one SVG to print")],
+)
+def test_an_image_from_an_svg_must_ship_the_svg(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra_path: str | None, problem: str
+) -> None:
+    pytest.importorskip("typst")
+    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    with open_limelight(_svg_package(tmp_path)) as package:
+        manifest = package.manifest_json()
+    (asset,) = manifest["assets"]
+    image_fingerprint = next(entry for entry in asset["fileFingerprints"] if entry["path"] == asset["path"])
+    extra = [] if extra_path is None else [{**image_fingerprint, "path": extra_path}]
+    asset["fileFingerprints"] = [image_fingerprint, *extra]
+
+    with pytest.raises(LimelightError, match=problem):
+        validate_manifest_semantics(manifest)

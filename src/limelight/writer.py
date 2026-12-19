@@ -354,23 +354,48 @@ class StorySpacing:
 
     All in millimetres, like the page. Each gap is the whole distance between
     the two blocks it separates. ``block_gap_mm`` separates consecutive blocks
-    of prose; ``figure_gap_mm`` sits above and below a figure, whether a
-    figure view or a story image; ``heading_gap_before_mm`` and
-    ``heading_gap_after_mm`` sit either side of a heading.
+    of prose; ``figure_gap_mm`` sits above a figure, whether a figure view or
+    a story image, and ``figure_gap_after_mm`` below it (``figure_gap_mm``
+    again when unset); ``heading_gap_before_mm`` and ``heading_gap_after_mm``
+    sit either side of a heading.
     """
 
     block_gap_mm: float = DEFAULT_BLOCK_GAP_MM
     figure_gap_mm: float = DEFAULT_FIGURE_GAP_MM
     heading_gap_before_mm: float = DEFAULT_HEADING_GAP_BEFORE_MM
     heading_gap_after_mm: float = DEFAULT_HEADING_GAP_AFTER_MM
+    figure_gap_after_mm: float | None = None
 
     def render(self) -> str:
         return _record(
             [
                 ("blockGap", _dhall_float(self.block_gap_mm)),
                 ("figureGap", _dhall_float(self.figure_gap_mm)),
+                ("figureGapAfter", _optional_double(self.figure_gap_after_mm)),
                 ("headingGapBefore", _dhall_float(self.heading_gap_before_mm)),
                 ("headingGapAfter", _dhall_float(self.heading_gap_after_mm)),
+            ]
+        )
+
+
+@dataclass(frozen=True)
+class FrontMatter:
+    """Reader and PDF cover and contents pages, separate from the story."""
+
+    cover_page: bool = False
+    table_of_contents: bool = False
+    table_of_figures: bool = False
+    cover_label: str | None = None
+    cover_date: str | None = None
+
+    def render(self) -> str:
+        return _record(
+            [
+                ("coverPage", _dhall_bool(self.cover_page)),
+                ("tableOfContents", _dhall_bool(self.table_of_contents)),
+                ("tableOfFigures", _dhall_bool(self.table_of_figures)),
+                ("coverLabel", _optional_display_text(self.cover_label)),
+                ("coverDate", _optional_display_text(self.cover_date)),
             ]
         )
 
@@ -775,7 +800,7 @@ class ResolvedStory:
 
 @dataclass
 class ImageAsset:
-    """One image bundled into a package.
+    """One image bundled into a package, with, from an SVG, the SVG to print.
 
     ``source_path`` is the file the author edited; ``path`` is where the
     converted copy lands in the package. The two are unrelated by design: an
@@ -791,13 +816,24 @@ class ImageAsset:
     provenance: SourceProvenance | None = None
     signatures: list[DocumentSignature] = field(default_factory=list)
 
+    @property
+    def svg_path(self) -> str | None:
+        if self.converted.svg_data is None:
+            return None
+        return Path(self.path).with_suffix(".svg").as_posix()
+
     def file_fingerprints(self) -> list[tuple[str, str]]:
-        return [(self.path, self.converted.sha256_prefix8())]
+        fingerprints = [(self.path, self.converted.sha256_prefix8())]
+        if self.converted.svg_data is not None:
+            fingerprints.append((self.svg_path, hashlib.sha256(self.converted.svg_data).hexdigest()[:8]))
+        return fingerprints
 
     def write_asset_file(self, package_root: Path) -> None:
         target = package_root / self.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(self.converted.data)
+        if self.converted.svg_data is not None:
+            (package_root / self.svg_path).write_bytes(self.converted.svg_data)
 
     def render(self) -> str:
         derivation = _record(
@@ -1307,7 +1343,8 @@ class FigureSpec:
     and `forms` its `formSpecs`, each in order, and each entry is the whole
     record the manifest carries: a figure that is one plot is a figure with
     one Panel. A `Figure` holds one of these, and `Figure.line` builds the
-    single-panel case.
+    single-panel case. `caption` is shown with the figure; `list_caption`, when
+    set, is shown in the table of figures instead.
     """
 
     id: str
@@ -1318,6 +1355,7 @@ class FigureSpec:
     map_specs: list["MapSpec"] = field(default_factory=list)
     table_views: list["TableViewSpec"] = field(default_factory=list)
     forms: list[FormSpec] = field(default_factory=list)
+    list_caption: str | None = None
 
     def panel_ids(self) -> list[str]:
         """The id of each panel, in order, as the manifest will carry it.
@@ -1478,6 +1516,7 @@ class FigureSpec:
                 ("id", _quote(self.id)),
                 ("title", _quote(self.title)),
                 ("caption", _optional_display_text(self.caption)),
+                ("listCaption", _optional_display_text(self.list_caption)),
                 ("size", _optional_figure_size(self.size)),
                 ("axesSpecs", _list(axes_specs, "Limelight.AxesSpec")),
                 ("mapSpecs", _list([map_spec.render() for map_spec in self.map_specs], "Limelight.MapSpec")),
@@ -2018,6 +2057,52 @@ class FigureViewBuilder:
             panel,
         )
 
+    def scatter(
+        self,
+        *,
+        data: str,
+        x: str,
+        y: str,
+        label: str,
+        color: str,
+        x_data: str | None = None,
+        marker: str = "s",
+        alpha: float = 1.0,
+        size: float = 36.0,
+        edge_color: str | None = None,
+        edge_width: float = 0.0,
+        panel: int = 1,
+    ) -> "FigureViewBuilder":
+        """Adds a scatter artist from an explicitly named dataset and columns.
+
+        This is useful for view-specific legend entries: place its points
+        outside the view limits, and the labelled marker remains in the legend
+        without appearing over the plotted data.
+        """
+        x_table = x_data or data
+        payload = _record(
+            [
+                ("id", _quote(f"{label}-view-marker")),
+                ("x", _quote(_column_ref(x_table, x))),
+                ("y", _quote(_column_ref(data, y))),
+                ("label", _optional_display_text(label)),
+                ("colorBy", _optional_text(None)),
+                ("sizeBy", _optional_text(None)),
+                ("color", _optional_text(color)),
+                ("marker", _optional_text(marker)),
+                ("alpha", _optional_double(alpha)),
+                ("size", _optional_double(size)),
+                ("colorbar", _optional_bool(False)),
+                ("colorLabel", _optional_display_text(None)),
+                ("edgeColor", _optional_text(edge_color)),
+                ("edgeWidth", _optional_double(edge_width)),
+                ("visibleWhen", _optional_expr("Limelight.TextControlParameterMatch", None)),
+            ]
+        )
+        artist = _constructor("Limelight.PlotArtist.scatter", payload)
+        action = AxesAction(_constructor("Limelight.AxesAction.AxesActionAddData", f"({artist})"))
+        return self._add(action, panel)
+
     def vspan(
         self,
         lower: float | str,
@@ -2187,6 +2272,7 @@ class Figure:
         title: str,
         panels: Sequence[Panel] = (),
         caption: str | None = None,
+        list_caption: str | None = None,
         size: FigureSize | None = None,
         map_specs: Sequence["MapSpec"] = (),
         table_views: Sequence["TableViewSpec"] = (),
@@ -2198,6 +2284,7 @@ class Figure:
             title=title,
             panels=list(panels),
             caption=caption,
+            list_caption=list_caption,
             size=size,
             map_specs=list(map_specs),
             table_views=list(table_views),
@@ -2226,6 +2313,7 @@ class Figure:
         x: str,
         y: Sequence["str | tuple[str, str] | LineArtist"] = (),
         caption: str | None = None,
+        list_caption: str | None = None,
         x_axis: AxisDataType | None = None,
         y_axis: AxisDataType | None = None,
         scatter: Sequence["ScatterArtist"] = (),
@@ -2263,6 +2351,7 @@ class Figure:
             title=title,
             panels=[panel],
             caption=caption,
+            list_caption=list_caption,
             size=size,
             map_specs=map_specs,
             table_views=table_views,
@@ -2337,6 +2426,7 @@ class LimelightProject:
         page: PageGeometry | None = None,
         spacing: StorySpacing | None = None,
         typography: Typography | None = None,
+        front_matter: FrontMatter | None = None,
     ) -> None:
         self.page = page if page is not None else PageGeometry()
         self.spacing = spacing if spacing is not None else StorySpacing()
@@ -2357,6 +2447,7 @@ class LimelightProject:
         self.created = created
         self.updated = updated
         self.document_version = document_version
+        self.front_matter = front_matter
         self._control_parameters: list[ControlParameter] = []
         self._metadata: list[MetadataEntry] = []
         # Datasets by id, in the order added.
@@ -2524,6 +2615,9 @@ class LimelightProject:
         signers: Sequence[tuple[str, bytes]] = (),
     ) -> str:
         """Declare settings for one image and return the reference to write.
+
+        An SVG source becomes a PNG for the reader, drawn through Limelight's
+        shared content-addressed cache, and ships itself for PDF export.
 
         The returned value is the source path as the story should reference it,
         so a generated story can interpolate it directly and go through exactly
@@ -2742,6 +2836,7 @@ class LimelightProject:
         title: str,
         panels: Sequence[Any],
         caption: str | None = None,
+        list_caption: str | None = None,
         size: FigureSize | None = None,
         dataset_id: str | None = None,
         provenance: "SourceProvenance | None" = None,
@@ -2795,6 +2890,7 @@ class LimelightProject:
                 id=id,
                 title=title,
                 caption=caption,
+                list_caption=list_caption,
                 size=size,
                 panels=[panel.to_panel(data=panel_data) for panel in panels],
                 forms=list(forms),
@@ -2863,6 +2959,10 @@ class LimelightProject:
                 ("created", _optional_text(self.created)),
                 ("updated", _optional_text(self.updated)),
                 ("documentVersion", _optional_text(self.document_version)),
+                (
+                    "frontMatter",
+                    "None Limelight.FrontMatter" if self.front_matter is None else f"Some {self.front_matter.render()}",
+                ),
             ]
         )
         story = _record(
@@ -2930,6 +3030,13 @@ class LimelightProject:
     def _resolve_story(self) -> ResolvedStory:
         authored = self.render_story_markdown()
         assets, packaged_paths = self._package_story_images(authored)
+        used_asset_paths: dict[str, str] = {}
+        for asset in assets:
+            for path, _ in asset.file_fingerprints():
+                existing_id = used_asset_paths.get(path)
+                if existing_id is not None:
+                    raise ValueError(f"ImageAsset {asset.id!r} and {existing_id!r} both use package path {path!r}")
+                used_asset_paths[path] = asset.id
         markdown = rewrite_image_destinations(authored, packaged_paths.get)
 
         # Numbering runs on the packaged document, so it sees exactly what a

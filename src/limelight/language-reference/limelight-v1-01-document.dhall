@@ -4,6 +4,18 @@
 
 let Core = ./limelight-v1-00-core.dhall
 
+-- The pages before the story: a cover made from the project's title, subtitle
+-- and authors, a table of contents and a table of figures, each shown if asked
+-- for. `coverLabel` is a line above the title, set in capitals, and `coverDate`
+-- one below the authors, as written.
+let FrontMatter =
+      { coverPage : Bool
+      , tableOfContents : Bool
+      , tableOfFigures : Bool
+      , coverLabel : Optional Core.DisplayText
+      , coverDate : Optional Core.DisplayText
+      }
+
 let Project =
       { title : Core.DisplayText
       , subtitle : Optional Core.DisplayText
@@ -12,6 +24,7 @@ let Project =
       , created : Optional Text
       , updated : Optional Text
       , documentVersion : Optional Core.Version
+      , frontMatter : Optional FrontMatter
       }
 
 -- Metadata the author attaches to the package: whatever facts should travel
@@ -64,13 +77,15 @@ let PageGeometry =
 -- to a neighbour's gap:
 --
 -- `blockGap` separates consecutive blocks of prose - paragraphs, lists, code,
--- display maths. `figureGap` sits above and below a figure, whether a figure
--- view or a story image. `headingGapBefore` and `headingGapAfter` sit either
--- side of a heading, so a section can stand off from the prose before it and
--- hold its first paragraph close.
+-- display maths. `figureGap` sits above a figure, whether a figure view or a
+-- story image, and `figureGapAfter` below it; with no `figureGapAfter`,
+-- `figureGap` is used for both. `headingGapBefore` and `headingGapAfter` sit
+-- either side of a heading, so a section can stand off from the prose before
+-- it and hold its first paragraph close.
 let StorySpacing =
       { blockGap : Double
       , figureGap : Double
+      , figureGapAfter : Optional Double
       , headingGapBefore : Double
       , headingGapAfter : Double
       }
@@ -213,6 +228,7 @@ let Story =
       }
 
 in  { Project = Project
+    , FrontMatter = FrontMatter
     , MetadataType = MetadataType
     , Metadata = Metadata
     , StoryFormat = StoryFormat

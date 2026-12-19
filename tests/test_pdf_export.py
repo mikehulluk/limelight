@@ -59,6 +59,9 @@ class FakeRuntime:
         self.timing = TimingProbe()
         self.image_assets_by_path: dict[str, dict[str, Any]] = {}
         self._table_preview = table_preview
+        self.show_cover_page = False
+        self.show_table_of_contents = False
+        self.show_table_of_figures = False
 
     def figure_view_heading(self, figure_spec_id: str, *, index: int | None = None) -> str:
         title = self.figure_specs[figure_spec_id]["title"]

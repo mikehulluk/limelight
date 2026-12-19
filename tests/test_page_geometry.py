@@ -226,3 +226,24 @@ def test_a_heading_gap_smaller_than_the_block_gap_adds_nothing_back() -> None:
     css = story_run_edge_css(StorySpacing(4.0, 4.0, 2.0, 1.0))
 
     assert "margin-top: 0mm;" in css
+
+
+def test_the_gap_below_a_figure_is_the_one_above_unless_set() -> None:
+    same = StorySpacing(2.0, 6.0, 7.0, 1.5)
+    closer = StorySpacing(2.0, 6.0, 7.0, 1.5, figure_gap_after_mm=3.0)
+
+    assert same.effective_figure_gap_after_mm == 6.0
+    assert closer.effective_figure_gap_after_mm == 3.0
+    assert "margin-top: 6mm;\n  margin-bottom: 3mm;" in story_rhythm_css(closer)
+    assert "margin-bottom: 1mm;" in story_run_edge_css(closer)
+
+
+def test_the_gap_below_a_figure_survives_being_written(tmp_path: Path) -> None:
+    project = LimelightProject(
+        title="t", authors=["tests"], spacing=WrittenStorySpacing(figure_gap_mm=6.0, figure_gap_after_mm=3.0)
+    )
+    project.set_story_markdown("Prose.\n", base_dir=tmp_path)
+
+    manifest = open_limelight(project.write(tmp_path / "r.llf")).manifest_json()
+
+    assert _story_spacing_from_story(manifest["story"]).figure_gap_after_mm == 3.0

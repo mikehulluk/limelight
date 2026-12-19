@@ -22,12 +22,11 @@ let SourceProvenance =
       , url : Optional Text
       }
 
--- The packaged encoding, not the encoding the author supplied. A build may
--- accept any image format it can read - including SVG - but it rasterises
--- what it cannot ship, so a reader only ever loads one of these two. Keeping
--- the set closed here is what stops a script-bearing format reaching the
--- viewer, which matters because story Markdown is rendered with raw HTML
--- disabled precisely to avoid that.
+-- The reader-safe image encoding, not the encoding the author supplied. A
+-- source SVG is converted to PNG for the reader, and ships as well, checked
+-- for script and outside references, for the PDF export to place. Both
+-- package paths appear in fileFingerprints; the GUI reader never loads the
+-- SVG.
 let ImageFormat = < png | jpeg >
 
 -- How a packaged image was produced from the file the author edited.
@@ -36,8 +35,8 @@ let ImageFormat = < png | jpeg >
 -- do not promise byte-identical output across versions, and `limelight-cli pdf
 -- --rolling-build` names its output from a hash of the manifest, so recording
 -- output bytes as the identity would publish a new "version" of an unchanged
--- project every time the encoder was upgraded. The same fields are the key a
--- build cache needs to skip reconverting an unchanged image.
+-- project every time the encoder was upgraded. These source and conversion
+-- settings identify the input; the cache also includes the converter version.
 let ImageDerivation =
       { sourceName : Text
       , sourceSha256 : Text

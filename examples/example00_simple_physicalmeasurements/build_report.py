@@ -56,6 +56,7 @@ in    { limelightVersion = "1.0"
         , created = Some "2026-08-05"
         , updated = None Text
         , documentVersion = Some "0.1"
+        , frontMatter = None Limelight.FrontMatter
         }
       , metadata =
         [ { name = "publishdate", type = Limelight.MetadataType.datetime, value = "2026-08-08T09:30:00+01:00" }
@@ -85,6 +86,7 @@ in    { limelightVersion = "1.0"
           , caption =
               Some
                 "Daily averaging removes individual sensor jitter while preserving the discharge trend."
+          , listCaption = None Limelight.DisplayText
           -- Drawn at two thirds of the column, a little squarer than the
           -- default; the size a figure is drawn at is the figure's to say.
           , size =
@@ -213,6 +215,7 @@ in    { limelightVersion = "1.0"
         , spacing =
           { blockGap = 3.0
           , figureGap = 4.5
+          , figureGapAfter = None Double
           , headingGapBefore = 5.0
           , headingGapAfter = 2.0
           }

@@ -93,3 +93,19 @@ def test_add_figure_view_takes_a_built_view_and_refuses_a_taken_id(tmp_path: Pat
         project.add_figure_view(id="zoom", ref="f")
     with pytest.raises(TypeError, match="not both"):
         project.add_figure_view(figure_view_builder("f", id="other"), ref="f")
+
+
+def test_a_view_can_add_a_scatter_of_its_own(tmp_path: Path) -> None:
+    from limelight import figure_view_builder
+    from limelight.reader import open_limelight
+
+    project = _project("@figure(marked)\n", tmp_path)
+    project.add_figure_view(
+        figure_view_builder("f", id="marked").xlim(0.0, 0.5).scatter(data="d", x="x", y="y", label="Marked", color="#aa0000")
+    )
+    package = project.write(tmp_path / "r.llf")
+
+    assert cli.main(["verify", str(package)]) == 0
+    views = {view["id"]: view for view in open_limelight(package).manifest_json()["figureViews"]}
+    assert "Marked-view-marker" in str(views["marked"])
+    assert "Marked-view-marker" not in str(views["f-view"])

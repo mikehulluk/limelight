@@ -32,6 +32,8 @@ let FigureSpec =
       { id : Types.FigureSpecId
       , title : Core.DisplayText
       , caption : Optional Core.DisplayText
+      -- What a table of figures says instead of the caption.
+      , listCaption : Optional Core.DisplayText
       , size : Optional FigureSize
       , axesSpecs : List Axes.AxesSpec
       , mapSpecs : List Maps.MapSpec

@@ -431,12 +431,35 @@ class StorySpacing:
     figure_gap_mm: float
     heading_gap_before_mm: float
     heading_gap_after_mm: float
+    # The gap below a figure, where it differs from the one above.
+    figure_gap_after_mm: float | None = None
 
     def block_gap_px(self, dots_per_inch: float) -> int:
         return mm_to_px(self.block_gap_mm, dots_per_inch)
 
     def figure_gap_px(self, dots_per_inch: float) -> int:
         return mm_to_px(self.figure_gap_mm, dots_per_inch)
+
+    def figure_gap_after_px(self, dots_per_inch: float) -> int:
+        return mm_to_px(self.effective_figure_gap_after_mm, dots_per_inch)
+
+    @property
+    def effective_figure_gap_after_mm(self) -> float:
+        return self.figure_gap_mm if self.figure_gap_after_mm is None else self.figure_gap_after_mm
+
+
+@dataclass(frozen=True)
+class StoryFigureEntry:
+    """One line of the table of figures."""
+
+    label: str
+    number: int
+    caption: str
+    anchor: str
+
+    @property
+    def text(self) -> str:
+        return f"{self.label} {self.number}. {self.caption}"
 
 
 def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
@@ -449,11 +472,13 @@ def _story_spacing_from_story(story: dict[str, Any]) -> StorySpacing:
             heading_gap_after_mm=DEFAULT_HEADING_GAP_AFTER_MM,
         )
 
+    figure_gap_after = optional_field(spacing, "figureGapAfter")
     return StorySpacing(
         block_gap_mm=float(spacing["blockGap"]),
         figure_gap_mm=float(spacing["figureGap"]),
         heading_gap_before_mm=float(spacing["headingGapBefore"]),
         heading_gap_after_mm=float(spacing["headingGapAfter"]),
+        figure_gap_after_mm=None if figure_gap_after is None else float(figure_gap_after),
     )
 
 
@@ -461,6 +486,14 @@ def figure_spec_label(figure_spec: dict[str, Any]) -> str:
     """The word a figure spec is numbered under: tables have their own count."""
 
     return "Table" if figure_spec.get("tableViewSpecs") else "Figure"
+
+
+def figure_list_caption(figure_spec: dict[str, Any]) -> str:
+    """What the table of figures calls a figure."""
+
+    return (
+        optional_field(figure_spec, "listCaption") or optional_field(figure_spec, "caption") or figure_spec["title"]
+    )
 
 
 def figure_view_caption_markup(figure_spec: dict[str, Any], number: int | None, *, label_style: str = "") -> str:
@@ -579,7 +612,7 @@ def story_rhythm_css(spacing: StorySpacing) -> str:
 }}
 {_FIGURE_SELECTOR} {{
   margin-top: {spacing.figure_gap_mm:g}mm;
-  margin-bottom: {spacing.figure_gap_mm:g}mm;
+  margin-bottom: {spacing.effective_figure_gap_after_mm:g}mm;
 }}
 body > :first-child {{
   margin-top: 0;
@@ -601,6 +634,7 @@ def story_run_edge_css(spacing: StorySpacing) -> str:
 
     heading_extra = max(0.0, spacing.heading_gap_before_mm - spacing.block_gap_mm)
     figure_extra = max(0.0, spacing.figure_gap_mm - spacing.block_gap_mm)
+    figure_extra_after = max(0.0, spacing.effective_figure_gap_after_mm - spacing.block_gap_mm)
     heading_first = ", ".join(f"body > {tag}:first-child" for tag in _HEADING_SELECTOR.split(", "))
     figure_first = ", ".join(f"body > {tag}:first-child" for tag in _FIGURE_SELECTOR.split(", "))
     figure_last = ", ".join(f"body > {tag}:last-child" for tag in _FIGURE_SELECTOR.split(", "))
@@ -611,7 +645,7 @@ def story_run_edge_css(spacing: StorySpacing) -> str:
   margin-top: {figure_extra:g}mm;
 }}
 {figure_last} {{
-  margin-bottom: {figure_extra:g}mm;
+  margin-bottom: {figure_extra_after:g}mm;
 }}"""
 
 
@@ -684,6 +718,12 @@ class LimelightRuntime:
         self.page_geometry = self.declared_page_geometry
         self.story_spacing = _story_spacing_from_story(story)
         self.typography = typography_from_story(story)
+        front_matter = optional_field(manifest["project"], "frontMatter")
+        self.show_cover_page = front_matter is not None and front_matter["coverPage"]
+        self.show_table_of_contents = front_matter is not None and front_matter["tableOfContents"]
+        self.show_table_of_figures = front_matter is not None and front_matter["tableOfFigures"]
+        self.cover_label = None if front_matter is None else optional_field(front_matter, "coverLabel")
+        self.cover_date = None if front_matter is None else optional_field(front_matter, "coverDate")
         # The reader's own syntax styles, which win over the document's name by name.
         self.syntax_overrides: tuple[SyntaxStyle, ...] = _syntax_overrides()
         self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest, package)
@@ -726,6 +766,7 @@ class LimelightRuntime:
                     f"Story document {self.story_path!r} references image {reference.src!r}, "
                     "which is not a declared asset"
                 )
+        self.story_figure_entries = self._figure_entries(table_spec_ids)
         # Story images are read from the package and base64 encoded on demand,
         # from the markdown render worker, so the cache needs a lock like the
         # others here.
@@ -1094,6 +1135,36 @@ class LimelightRuntime:
         if src not in self.image_assets_by_path:
             return None
         return self._image_numbers.get(src)
+
+    def _figure_entries(self, table_spec_ids: set[str]) -> list[StoryFigureEntry]:
+        """The table of figures: each figure and table once, where a reader first meets it."""
+
+        image_references = {
+            reference.src: reference
+            for reference in reversed(story_image_references(self.story_markdown))
+            if reference.is_figure
+        }
+        entries: dict[tuple[str, str], StoryFigureEntry] = {}
+        for item in numbered_story_items(
+            self.story_markdown,
+            is_table=lambda view_id: (self.figure_views.get(view_id) or {}).get("ref") in table_spec_ids,
+        ):
+            if (item.kind, item.key) in entries:
+                continue
+            if item.kind == "figureView":
+                figure_spec = self.figure_specs[self.figure_views[item.key]["ref"]]
+                caption = figure_list_caption(figure_spec)
+                anchor = item.key
+                label = figure_spec_label(figure_spec)
+            else:
+                reference = image_references[item.key]
+                caption = reference.list_caption or reference.caption
+                anchor = self.image_assets_by_path[item.key]["id"]
+                label = "Figure"
+            entries[(item.kind, item.key)] = StoryFigureEntry(
+                label=label, number=item.number, caption=caption, anchor=anchor
+            )
+        return list(entries.values())
 
     def image_anchor(self, src: str) -> str | None:
         """The id a cross-reference link navigates to for a story image."""

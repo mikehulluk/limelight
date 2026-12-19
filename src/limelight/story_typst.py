@@ -138,7 +138,9 @@ class StoryTypstRenderer:
     ``None`` to write a visible placeholder instead. ``anchors`` are the
     labels the document carries, so a link to one of them navigates and a
     link to anything else is written as its text: Typst will not compile a
-    link to a label that is not there.
+    link to a label that is not there. ``figure_marker`` writes, from an
+    anchor, what the table of figures finds the page of a figure image by;
+    it goes first inside the figure's block, which is where its page is.
     """
 
     def __init__(
@@ -152,10 +154,12 @@ class StoryTypstRenderer:
         paged: bool = True,
         syntax_style: StyleOf | None = None,
         code_tokens: Callable[[str], list[CodeToken] | None] | None = None,
+        figure_marker: Callable[[str], str] | None = None,
     ) -> None:
         self._parser = story_markdown_parser()
         self._syntax_style = syntax_style
         self._code_tokens = code_tokens
+        self._figure_marker = figure_marker
         self._image = image
         self._image_number = image_number
         self._image_anchor = image_anchor
@@ -291,12 +295,12 @@ class StoryTypstRenderer:
         caption = typst_caption(number, caption_text)
         width = self._width(image.attrs.get("width"), source) or f"{placed.natural_width_mm:.2f}mm"
         caption_argument = f", caption: [{caption}]" if caption else ""
-        figure = (
-            f"#ll-figure(image({typst_string(placed.path)}, width: 100%), "
-            f"width: {width}{caption_argument})"
-        )
         anchor = self._image_anchor(source) if self._image_anchor is not None else None
-        return figure + self.label(anchor)
+        label = self.label(anchor)
+        body = f"image({typst_string(placed.path)}, width: 100%)"
+        if label and self._figure_marker is not None:
+            body = f"[{self._figure_marker(anchor)}#{body}]"
+        return f"#ll-figure({body}, width: {width}{caption_argument})" + label
 
     def _width(self, authored: Any, source: str) -> str | None:
         # A width written at the reference wins over the asset's own, as it
@@ -458,6 +462,8 @@ class TypstSpacing:
     figure_gap_mm: float
     heading_gap_before_mm: float
     heading_gap_after_mm: float
+    # Below a figure; as above it when None.
+    figure_gap_after_mm: float | None = None
 
 
 def typst_text_settings(style: TextStyle, fonts: Mapping[str, ResolvedFont]) -> str:
@@ -492,6 +498,9 @@ def typst_preamble(
     def text(style: TextStyle) -> str:
         return typst_text_settings(style, fonts)
 
+    figure_gap_after_mm = (
+        spacing.figure_gap_mm if spacing.figure_gap_after_mm is None else spacing.figure_gap_after_mm
+    )
     height = "auto" if page.height_mm is None else f"{page.height_mm:g}mm"
     headings = [
         f"#show heading.where(level: {level}): set text({text(style)})"
@@ -543,7 +552,7 @@ def typst_preamble(
             # with its caption hanging from its left edge no wider than it
             # is. `width` is a length, or a share of the column.
             "#let ll-figure(body, width: 100%, caption: none) = block(",
-            f"  above: {spacing.figure_gap_mm:g}mm, below: {spacing.figure_gap_mm:g}mm,",
+            f"  above: {spacing.figure_gap_mm:g}mm, below: {figure_gap_after_mm:g}mm,",
             "  breakable: false, width: 100%,",
             "  layout(size => {",
             "    let w = if type(width) == ratio { width * size.width }",
@@ -559,7 +568,7 @@ def typst_preamble(
             # since a long table cannot be kept on one. Its header row repeats
             # on every page it runs onto.
             "#let ll-table-figure(body, caption: none) = block(",
-            f"  above: {spacing.figure_gap_mm:g}mm, below: {spacing.figure_gap_mm:g}mm,",
+            f"  above: {spacing.figure_gap_mm:g}mm, below: {figure_gap_after_mm:g}mm,",
             "  breakable: true, width: 100%, {",
             "    align(center, body)",
             "    if caption != none { block(above: 0.4em, caption) }",
