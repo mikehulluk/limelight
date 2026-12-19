@@ -33,7 +33,8 @@ from .pfig_values import number as _float
 from .pfig_values import ordered as _ordered
 from . import manifest
 from .manifest import FrontMatter, MetadataEntry
-from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
+from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, LimelightError, figure_document_path
+from .semantic import check_figures
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
 from .typography import (
@@ -2341,27 +2342,31 @@ class LimelightProject:
         written whole (`package_io.replacing`), so a failure leaves the last
         one in place.
 
-        A story that places a figure view the report does not have is
-        refused before anything is written.
+        A project a reader would refuse - a figure that does not fit its
+        data, a story that places a figure view the report does not have -
+        is refused before anything is written.
         """
         target = Path(path)
         if not target.name.endswith(PACKAGE_SUFFIXES):
             raise ValueError(f"{target}: a report is named {' or '.join(PACKAGE_SUFFIXES)}")
+        documents = self.figure_documents()
         self._check_story_figure_views()
         as_zip = target.name.endswith(ZIP_SUFFIXES)
         with replacing(target, folder=not as_zip, overwrite=overwrite) as staged:
             if not as_zip:
-                self._write_members(staged, bundle=False)
+                self._write_members(staged, documents, bundle=False)
             else:
                 with TemporaryDirectory() as tmp:
-                    folder = self._write_members(Path(tmp) / "package", bundle=True)
+                    folder = self._write_members(Path(tmp) / "package", documents, bundle=True)
                     # Sorted, with fixed times: the same project is the same bytes, so
                     # a build tool that compares contents sees nothing changed.
                     write_zip(staged, {item.relative_to(folder).as_posix(): item for item in folder.rglob("*") if item.is_file()})
         return target
 
-    def _write_members(self, package_root: Path, *, bundle: bool) -> Path:
-        """Write the package's files into the new folder `package_root`; `bundle` copies every file in."""
+    def _write_members(self, package_root: Path, documents: Mapping[str, pfig.FigurePackage], *,
+                       bundle: bool) -> Path:
+        """Write the package's files, with the figures' `documents`, into the
+        new folder `package_root`; `bundle` copies every file in."""
         map_files = self._map_files()
         resolved = self.resolve_story()
         package_root.mkdir(parents=True, exist_ok=True)
@@ -2379,7 +2384,7 @@ class LimelightProject:
             tokens_path = package_root / _code_tokens_path(code_id)
             tokens_path.parent.mkdir(parents=True, exist_ok=True)
             tokens_path.write_text(code_tokens_json(tokens), encoding="utf-8", newline="\n")
-        for figure_id, document in self.figure_documents().items():
+        for figure_id, document in documents.items():
             target = package_root / figure_document_path(figure_id)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(pfig.dumps(document))
@@ -2392,7 +2397,10 @@ class LimelightProject:
     def figure_documents(self) -> dict[str, pfig.FigurePackage]:
         """Each figure's document, by figure id: the figure package
         (`pfig.FigurePackage`) the project holds as `figures/<id>.json`. See
-        `figure_document`. ValueError for two figures with a view of one id."""
+        `figure_document`. ValueError for two figures with a view of one id,
+        and for any a reader would refuse: each is checked against the
+        datasets as `LimelightPackage.checked` checks it
+        (`semantic.check_figures`)."""
         figure_ids = {figure.id for figure in self._figures}
         for figure_id, view in self._figure_views:
             if figure_id not in figure_ids:
@@ -2407,6 +2415,11 @@ class LimelightProject:
                     raise ValueError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a figure "
                                      "with no view of its own has one named after it")
             documents[figure.id] = document
+        # What a reader refuses (`LimelightPackage.checked`), refused here.
+        try:
+            check_figures(documents, {dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()})
+        except LimelightError as error:
+            raise ValueError(str(error)) from None
         return documents
 
     def figure_document(self, figure_id: str, *, held: Iterable[str] = ()) -> pfig.FigurePackage:

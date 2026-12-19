@@ -17,7 +17,7 @@ from matplotlib.figure import Figure
 
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
-from limelight.reader import LimelightError, open_limelight
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from conftest import package_figure
 from limelight.writer import AxisDataType, LimelightProject, LineArtist, Panel, ScatterArtist, StemArtist
@@ -138,14 +138,13 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
         project.write(tmp_path / "pkg.llf")
 
 
-def test_text_on_a_continuous_axis_is_refused_when_opened(tmp_path: Path) -> None:
+def test_text_on_a_continuous_axis_is_refused_when_written(tmp_path: Path) -> None:
     # Text that does not read as a number would be a point left out, unseen.
     project = LimelightProject(title="Text", authors=["Test"])
     data = csv_dataset(id="d", arrays={"t": [0.0, 1.0, 2.0], "y": ["1", "oops", "3"]})
     project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", artists=["y"]))
-    with open_limelight(project.write(tmp_path / "text.llf")) as package:
-        with pytest.raises(LimelightError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
-            check_figures(package.figures(), package.datasets())
+    with pytest.raises(ValueError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
+        project.write(tmp_path / "text.llf")
 
 
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:

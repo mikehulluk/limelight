@@ -24,7 +24,7 @@ from matplotlib.image import AxesImage
 from limelight import Figure, LimelightProject, mpl_subplots, read_dataset
 from limelight.app import LimelightRuntime
 from limelight.mpl_capture import MplCaptureWarning
-from limelight.reader import LimelightError, open_limelight
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.writer import AxisDataType, ImageArtist, Panel
 from conftest import view_of
@@ -225,10 +225,8 @@ def test_a_category_image_takes_tab10_and_names_its_categories(tmp_path: Path):
 
 
 def test_a_category_image_with_a_continuous_colormap_is_refused(tmp_path: Path):
-    folder = _land(tmp_path, "viridis").write(tmp_path / "report.llf")
-    with open_limelight(folder) as package:
-        with pytest.raises(LimelightError, match="tab10"):
-            check_figures(package.figures(), package.datasets())
+    with pytest.raises(ValueError, match="tab10"):
+        _land(tmp_path, "viridis").write(tmp_path / "report.llf")
 
 
 def test_a_captured_image_round_trips_through_a_figure_package(tmp_path: Path):

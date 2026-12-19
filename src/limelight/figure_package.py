@@ -47,6 +47,8 @@ import seriessource as ss
 from . import writer as _writer
 from .datasets import Dataset, _in_scratch, save_dataset
 from .package_io import PackageError
+from .reader import LimelightError
+from .semantic import check_figures
 from .writer import FigureContext, FigureViewBuilder
 
 # The share groups mpl_capture names for itself, numbered from a counter for
@@ -139,6 +141,11 @@ def write_figure_package(
     except ValueError as error:
         raise FigurePackageError(str(error)) from None
     recordings = {item.id: datasets[item.id].spec for item in package.datasets}
+    # What a report reading it would refuse, refused before the preview is drawn.
+    try:
+        check_figures({model.id: package}, recordings)
+    except LimelightError as error:
+        raise FigurePackageError(str(error)) from None
     if kind == "folder":
         recordings = _durable(recordings, package, target)
     png = _render_preview(project, model.id, context)

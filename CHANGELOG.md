@@ -255,6 +255,11 @@ versions may break things.
 - **Story images and links whose text holds brackets**, as
   `![[Draft] Rig](rig.png)`, were not recognised, so the image was left
   pointing at a file outside the package.
+- **Writing a report refuses a figure that does not fit its data**, as
+  opening and `LL verify` do: a line of a column the dataset has not, text
+  on a continuous axis. It used to be written and then refused by every
+  reader. `project.write`, `figure_documents()` and `write_pfig` check each
+  figure with the reader's own check (`semantic.check_figures`).
 
 ## [0.0.29] - 2026-12-06
 

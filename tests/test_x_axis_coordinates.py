@@ -19,7 +19,7 @@ import seriessource as ss
 
 from limelight import Figure, csv_dataset
 from limelight.app import LimelightRuntime
-from limelight.reader import LimelightError, open_limelight
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.writer import AxisDataType, LimelightProject, array
 
@@ -90,6 +90,6 @@ def test_a_range_of_months_is_at_each_month_start(tmp_path: Path) -> None:
 
 
 def test_elapsed_time_on_a_time_axis_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(LimelightError, match="elapsed"):
+    with pytest.raises(ValueError, match="elapsed"):
         _points(tmp_path, x=ss.Range(0, 1), x_column=ss.Column("time", "double", unit="ms"),
                 x_axis=AxisDataType.time_series(label="Time"))
