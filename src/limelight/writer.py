@@ -1469,7 +1469,7 @@ class FigureSpec:
             plot_artist = _constructor("Limelight.PlotArtist.timeSeries", payload)
             actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
-        actions.extend(_axes_action_from_value(action).render() for action in panel.actions)
+        actions.extend(action.render() for action in panel.actions)
         return actions
 
     def _render_panel(self, panel: Panel, *, number: int) -> str:
@@ -1530,14 +1530,6 @@ class MapAction:
 
     def render(self) -> str:
         return self.expression
-
-
-def _map_action_from_value(value: Any) -> MapAction:
-    if isinstance(value, MapAction):
-        return value
-    if isinstance(value, str):
-        return MapAction(value)
-    raise ValueError(f"Unsupported map action value {value!r}")
 
 
 def map_action_set_limits(
@@ -1610,7 +1602,7 @@ def map_action_add_geojson_layer(
 @dataclass(frozen=True)
 class MapSpec:
     id: str
-    actions: list[MapAction | str]
+    actions: list[MapAction]
     title: str | None = None
     caption: str | None = None
     frame: Frame | None = None
@@ -1622,7 +1614,7 @@ class MapSpec:
                 ("frame", _optional_frame(self.frame)),
                 ("title", _optional_display_text(self.title)),
                 ("caption", _optional_display_text(self.caption)),
-                ("actions", _list([_map_action_from_value(value).render() for value in self.actions], "Limelight.MapAction")),
+                ("actions", _list([value.render() for value in self.actions], "Limelight.MapAction")),
             ]
         )
 
@@ -1744,7 +1736,7 @@ class TableViewSpec:
 class FigureView:
     id: str | None
     ref: str
-    actions: list["FigureViewAction | str"] = field(default_factory=list)
+    actions: list["FigureViewAction"] = field(default_factory=list)
 
     def render(self) -> str:
         if self.id is None:
@@ -1756,7 +1748,7 @@ class FigureView:
                 (
                     "actions",
                     _list(
-                        [_figure_view_action_from_value(value).render() for value in self.actions],
+                        [value.render() for value in self.actions],
                         "Limelight.FigureViewAction",
                     ),
                 ),
@@ -1767,36 +1759,15 @@ class FigureView:
 @dataclass(frozen=True)
 class FigureViewAction:
     ref: str
-    action: "AxesAction | str"
+    action: "AxesAction"
 
     def render(self) -> str:
         return _record(
             [
                 ("ref", _quote(self.ref)),
-                ("action", _axes_action_from_value(self.action).render()),
+                ("action", self.action.render()),
             ]
         )
-
-
-def _figure_view_action_from_value(value: Any) -> FigureViewAction:
-    if isinstance(value, FigureViewAction):
-        return value
-    if isinstance(value, str):
-        return RawFigureViewAction(value)
-    if isinstance(value, Mapping):
-        axes_ref = value.get("ref")
-        action = value.get("action")
-        if isinstance(axes_ref, str) and action is not None:
-            return FigureViewAction(ref=axes_ref, action=_axes_action_from_value(action))
-    raise ValueError(f"Unsupported figure view action value {value!r}")
-
-
-@dataclass(frozen=True)
-class RawFigureViewAction:
-    expression: str
-
-    def render(self) -> str:
-        return self.expression
 
 
 @dataclass(frozen=True)
@@ -1805,14 +1776,6 @@ class AxesAction:
 
     def render(self) -> str:
         return self.expression
-
-
-def _axes_action_from_value(value: Any) -> AxesAction:
-    if isinstance(value, AxesAction):
-        return value
-    if isinstance(value, str):
-        return AxesAction(value)
-    raise ValueError(f"Unsupported axes action value {value!r}")
 
 
 def axes_action_set_x_limits(lower: float | str, upper: float | str) -> AxesAction:
@@ -1986,7 +1949,7 @@ def panel_axes_id(figure_id: str, panel: int = 1) -> str:
     return f"{figure_id}-plot{'' if panel == 1 else panel}"
 
 
-def _figure_view_action(figure_id: str, action: AxesAction | str, *, panel: int = 1) -> FigureViewAction:
+def _figure_view_action(figure_id: str, action: AxesAction, *, panel: int = 1) -> FigureViewAction:
     """An action for one panel of a figure, the first unless `panel` says otherwise.
 
     A panel given an `id` of its own is aimed at by that id, which
@@ -2546,7 +2509,7 @@ class LimelightProject:
         *,
         id: str | None = None,
         ref: str | None = None,
-        actions: Sequence[FigureViewAction | str] = (),
+        actions: Sequence[FigureViewAction] = (),
     ) -> FigureView:
         """Add a view of a figure, which the story places as `@figure(id)`.
 
@@ -2572,7 +2535,7 @@ class LimelightProject:
         figure_view = FigureView(
             id=id,
             ref=ref,
-            actions=[_figure_view_action_from_value(value) for value in actions],
+            actions=list(actions),
         )
         self._figure_views.append(figure_view)
         return figure_view

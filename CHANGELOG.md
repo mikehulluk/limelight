@@ -92,6 +92,9 @@ versions may break things.
 
 ### Removed
 
+- **Raw Dhall text as writer input**: an `AxesAction`, `FigureViewAction` or
+  `MapAction` is made with its builder function; a string or a dict is no
+  longer accepted, and `RawFigureViewAction` is gone.
 - **Time control parameters** (`ControlParameter.time`): no control set
   one, and a figure package has none.
 - **`ControlParameterDataType` is no longer exported**; make a parameter
