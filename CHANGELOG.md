@@ -54,6 +54,13 @@ versions may break things.
   - `LL json` prints the package's `project.json`.
   - `MetadataEntry` and `FrontMatter` are `limelight.manifest`'s (still
     exported by `limelight` and `limelight.writer`).
+- **Capture records pfig's model.** A `CapturingAxes` records each call as
+  pfig's artist or decoration (`pfig.Line`, `pfig.Scatter`, `pfig.YSpan`,
+  ...) rather than as the writer's builders, and `to_panel(id=...)`
+  returns a `pfig.Panel`; `recorded_artists(kind)` lists what it recorded,
+  replacing its `lines`, `scatters` and `stems` lists (`ax.lines` is
+  matplotlib's again). The writer's builders (`LineArtist`, `Panel`,
+  `Figure.line`, ...) stay, for figures written without matplotlib.
 - **`limelight-setting.json` is read from the user's config folder only**
   (`~/.config/limelight/`, `%APPDATA%\limelight\`), not the current folder or
   home; and one that cannot be used is refused by the app as by `LL` (the

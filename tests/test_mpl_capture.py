@@ -78,8 +78,8 @@ def test_fill_between_after_plot_becomes_that_lines_fill(tmp_path: Path) -> None
     ax.plot(t, y, label="y", drawstyle="steps-post")
     ax.fill_between(t, y, 0.5, color="#336699", alpha=0.5)
 
-    [artist] = ax.lines
-    assert (artist.fill_color, artist.fill_alpha, artist.fill_baseline) == ("#336699", 0.5, 0.5)
+    [artist] = ax.recorded_artists(pfig.Line)
+    assert artist.fill == pfig.Fill(color="#336699", alpha=0.5, baseline=0.5)
     assert artist.draw_style == "stepsPost"
     # The preview's legend label moved onto the fill, as the app's does.
     [preview_fill] = ax.mpl_axes.collections
@@ -136,7 +136,7 @@ def test_capture_wraps_plt_subplots_only_inside_the_block() -> None:
         ax.plot([0.0, 1.0], [1.0, 2.0])
         ax.bar([0.5], [1.0])  # not captured, but still drawn
     assert figures == [fig]
-    assert len(ax.lines) == 1
+    assert len(ax.recorded_artists(pfig.Line)) == 1
     assert len(ax.mpl_axes.patches) == 1
     _, plain = plt.subplots()
     assert not hasattr(plain, "mpl_axes")
@@ -181,9 +181,9 @@ def test_plot_takes_format_strings_bare_y_and_several_lines(tmp_path: Path) -> N
     returned = ax.plot(t, t, "r--", t, t**2, "g^")
     ax.plot(t**3)
     assert isinstance(returned, list) and len(returned) == 2
-    dashed, triangles, bare = ax.lines
-    assert (dashed.color, dashed.linestyle, dashed.marker) == ("#ff0000", "--", None)
-    assert (triangles.color, triangles.linestyle, triangles.marker) == ("#008000", "none", "^")
+    dashed, triangles, bare = ax.recorded_artists(pfig.Line)
+    assert (dashed.color, dashed.line_style, dashed.marker) == ("#ff0000", "--", None)
+    assert (triangles.color, triangles.line_style, triangles.marker) == ("#008000", "none", "^")
     assert bare.x == "index"
 
     project = LimelightProject(title="T", authors=["Test"])
@@ -196,18 +196,20 @@ def test_plot_takes_format_strings_bare_y_and_several_lines(tmp_path: Path) -> N
 def test_keyword_aliases_are_captured() -> None:
     _, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 2.0], lw=3, ls=":", c="k", ds="steps-mid")
-    [line] = ax.lines
-    assert (line.linewidth, line.linestyle, line.color, line.draw_style) == (3, ":", "#000000", "stepsMid")
+    [line] = ax.recorded_artists(pfig.Line)
+    assert (line.line_width, line.line_style, line.color, line.draw_style) == (3, ":", "#000000", "stepsMid")
 
 
 def test_limits_take_every_matplotlib_form() -> None:
     _, ax = mpl_subplots()
     ax.set_xlim((2.0, 3.0))
+    assert ax.to_panel(id="p", data="d").x.limits == pfig.NumberRange(lower=2.0, upper=3.0)
     ax.set_ylim(bottom=-1.0, top=4.0)
     ax.set_xlim(left=0.0)
-    limits = [(action.axis, action.limits) for action in ax.to_panel(data="d").actions]
-    assert limits == [("x", pfig.NumberRange(lower=2.0, upper=3.0)), ("y", pfig.NumberRange(lower=-1.0, upper=4.0)),
-                      ("x", pfig.NumberRange(lower=0.0, upper=3.0))]
+    panel = ax.to_panel(id="p", data="d")
+    # The last limits of an axis are the ones drawn.
+    assert (panel.x.limits, panel.y.limits) == (pfig.NumberRange(lower=0.0, upper=3.0),
+                                                pfig.NumberRange(lower=-1.0, upper=4.0))
 
 
 def test_subplots_returns_matplotlibs_shape() -> None:
@@ -229,7 +231,7 @@ def test_uncapturable_keywords_reach_the_preview_and_warn() -> None:
     with pytest.warns(MplCaptureWarning, match="zorder=9") as caught:
         [line] = ax.plot([0.0, 1.0], [1.0, 2.0], lw=5, zorder=9)
     assert line.get_zorder() == 9 and line.get_linewidth() == 5
-    assert ax.lines[0].linewidth == 5
+    assert ax.recorded_artists(pfig.Line)[0].line_width == 5
     # The warning points at this file, not at mpl_capture.
     assert caught[0].filename == __file__
 
@@ -239,10 +241,10 @@ def test_scatter_captures_alpha_size_and_per_point_colour(tmp_path: Path) -> Non
     y = x**2
     fig, ax = mpl_subplots()
     ax.scatter(x, y, s=80, c=y, alpha=0.4, ec="k", lw=0.5, name="pts")
-    [scatter] = ax.scatters
+    [scatter] = ax.recorded_artists(pfig.Scatter)
     assert (scatter.size, scatter.alpha, scatter.edge_color, scatter.edge_width) == (80.0, 0.4, "#000000", 0.5)
     # c is y itself, so it reuses y's column rather than copying it.
-    assert scatter.color_by == scatter.array == "pts"
+    assert scatter.color_by == scatter.y == "pts"
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
@@ -259,7 +261,7 @@ def test_fidelity_losses_all_warn() -> None:
     with pytest.warns(MplCaptureWarning, match=r"marker='\$a\$'"):
         ax.plot([0.0, 1.0], [1.0, 2.0], linestyle="none", marker="$a$")
     # A markers-only line is never recorded as drawing nothing.
-    assert ax.lines[-1].marker == "o"
+    assert ax.recorded_artists(pfig.Line)[-1].marker == "o"
     with pytest.warns(MplCaptureWarning, match="xmin=/xmax="):
         ax.axhline(0.5, 0.0, 0.5)
     with pytest.warns(MplCaptureWarning, match="linestyle"):
@@ -283,7 +285,7 @@ def test_fill_between_on_a_y_two_lines_drew_is_not_guessed() -> None:
     ax.plot(t, y, label="second")
     with pytest.warns(MplCaptureWarning, match="ambiguous"):
         ax.fill_between(t, y, color="g")
-    assert [line.fill_color for line in ax.lines] == [None, None]
+    assert [line.fill for line in ax.recorded_artists(pfig.Line)] == [None, None]
 
 
 def test_fill_between_without_a_colour_captures_the_one_matplotlib_picked() -> None:
@@ -291,7 +293,7 @@ def test_fill_between_without_a_colour_captures_the_one_matplotlib_picked() -> N
     _, ax = mpl_subplots()
     ax.plot(t, y)
     fill = ax.fill_between(t, y, alpha=0.3)
-    assert ax.lines[0].fill_color == to_hex(fill.get_facecolor()[0], keep_alpha=False)
+    assert ax.recorded_artists(pfig.Line)[0].fill.color == to_hex(fill.get_facecolor()[0], keep_alpha=False)
 
 
 # --- layout and data ---------------------------------------------------------
@@ -323,7 +325,7 @@ def test_height_ratios_become_panel_heights() -> None:
     fig, (top, bottom) = mpl_subplots(2, 1, height_ratios=[3, 1])
     top.plot([0.0, 1.0], [0.0, 1.0])
     bottom.plot([0.0, 1.0], [1.0, 0.0])
-    panels = [axes.to_panel(data="d") for axes in fig.panels]
+    panels = [axes.to_panel(id=f"p{number}", data="d") for number, axes in enumerate(fig.panels)]
     assert [panel.height for panel in panels] == [3.0, 1.0]
 
 
@@ -363,9 +365,9 @@ def test_to_panel_defaults_to_the_dataset_id() -> None:
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 2.0])
     with pytest.raises(ValueError, match="dataset id"):
-        ax.to_panel()
+        ax.to_panel(id="p")
     fig.configure(dataset_id="d")
-    assert ax.to_panel().data == "d"
+    assert [artist.data for artist in ax.to_panel(id="p").artists] == ["d"]
 
 
 def test_limelight_mpl_capture_is_the_module() -> None:
@@ -477,8 +479,8 @@ def test_pyplot_calls_inside_capture_are_recorded(tmp_path: Path) -> None:
         plt.scatter([0.0, 1.0, 2.0], [3.0, 1.0, 2.0])
         plt.xlim(0.0, 2.0)
     [fig] = figures
-    assert [len(panel.lines) for panel in fig.panels] == [1, 0]
-    assert [len(panel.scatters) for panel in fig.panels] == [0, 1]
+    assert [len(panel.recorded_artists(pfig.Line)) for panel in fig.panels] == [1, 0]
+    assert [len(panel.recorded_artists(pfig.Scatter)) for panel in fig.panels] == [0, 1]
     assert fig.panels[0].title == "Top"
 
     project = LimelightProject(title="T", authors=["Test"])
@@ -535,7 +537,7 @@ def test_every_one_character_matplotlib_marker_is_captured_as_it_is(tmp_path: Pa
         x = np.array([0.0, 1.0, 2.0])
         for offset, marker in enumerate(markers):
             ax.plot(x, np.array([offset, offset + 1.0, offset]), "k" + marker)
-    assert [line.marker for line in ax.lines] == markers
+    assert [line.marker for line in ax.recorded_artists(pfig.Line)] == markers
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
     figure, _ = _write_and_render(project, tmp_path, "fig")
@@ -562,7 +564,7 @@ def test_stems_are_captured_with_their_colour_and_baseline(tmp_path: Path) -> No
     with pytest.warns(MplCaptureWarning, match="baseline line"):
         ax.stem([0.0, 1.0, 2.0], [1.0, -1.0, 2.0], linefmt="C2-", bottom=0.5, label="taps")
     ax.stem(np.array([1.0, 3.0, 2.0]), basefmt=" ")
-    [first, second] = ax.stems
+    [first, second] = ax.recorded_artists(pfig.Stem)
     # The format string resolves C2 to its colour, which is what is stored.
     assert (first.color, first.baseline, first.label) == ("#2ca02c", 0.5, "taps")
     assert second.x == "index"

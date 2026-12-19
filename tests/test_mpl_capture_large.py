@@ -217,7 +217,7 @@ def test_unsorted_or_opted_out_points_stay_a_line(tmp_path: Path) -> None:
     with pytest.warns(MplCaptureWarning, match="unsorted"):
         ax.plot(x, x)
     ax.plot(np.sort(x), x, large=False)
-    assert len(ax.lines) == 2 and not ax._series
+    assert len(ax.recorded_artists(pfig.Line)) == 2 and not ax.recorded_artists(pfig.TimeSeries)
 
 
 def test_large_true_raises_for_points_that_cannot_be_a_series() -> None:
@@ -228,7 +228,7 @@ def test_large_true_raises_for_points_that_cannot_be_a_series() -> None:
         ax.plot(x, x, large=True)
     with pytest.raises(ValueError, match=r"large=True.*monthly axis"):
         ax.plot(np.arange("2024-01", "2024-11", dtype="datetime64[M]"), x, large=True)
-    assert not ax.lines and not ax._series
+    assert not ax.recorded_artists()
 
 
 def test_line_styling_a_series_cannot_show_warns() -> None:

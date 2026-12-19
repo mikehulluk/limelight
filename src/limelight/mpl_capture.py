@@ -12,8 +12,8 @@
 mostly uses - `plot`, `scatter`, `fill_between` (as the fill of a line
 `plot` drew), `axvspan`/`axhspan`, `axvline`/`axhline`, the limit, label,
 title and scale setters - each do two things from one call: draw on the
-real `Axes`, and record the equivalent `LineArtist`/`ScatterArtist`/
-decorator, so `LimelightProject.add_figure(fig)` builds the interactive
+real `Axes`, and record the equivalent artist or decoration, pfig's model
+(`pfig.Line`, `pfig.Scatter`, `pfig.XSpan`, ...), so `LimelightProject.add_figure(fig)` builds the interactive
 figure from the same calls. They take matplotlib's own call shapes:
 positional format strings (`plot(x, y, "r--")`), `plot(y)`, several lines
 in one `plot` call, keyword aliases (`lw=`, `c=`, `ec=`, ...), `set_xlim((0,
@@ -29,7 +29,7 @@ show differently. Nothing changes the figure silently. Turn the warnings
 into errors (`warnings.simplefilter("error", MplCaptureWarning)`) to insist
 on an exact match.
 
-Images: `imshow` and `pcolormesh` record an `ImageArtist`, the array
+Images: `imshow` and `pcolormesh` record a `pfig.Image`, the array
 written with `RecordingWriter.image` into a recording of the figure's, as a
 large series is; `ax.image(dataset, "name")` draws a recording's image. An
 `imshow`'s extent and origin become the image's coordinates (origin
@@ -48,7 +48,7 @@ not recorded at all.
 Large series - millions of points, which neither matplotlib nor a CSV
 handles well - go through lightspeed instead: drawn as its zoomable min/max
 envelope in the preview, through the same code the app uses, and recorded as
-a `TimeSeriesArtist` over a dataset (a seriessource recording). Three ways
+a `pfig.TimeSeries` over a dataset (a seriessource recording). Three ways
 in, one result:
 
     ax.series(dataset, "voltage")    # a dataset the script made or read
@@ -94,16 +94,7 @@ import seriessource as ss
 
 from . import panel_render
 from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
-from .writer import (
-    AxisDataType,
-    ImageArtist,
-    LineArtist,
-    Panel,
-    ScatterArtist,
-    StemArtist,
-    TextControlParameterMatch,
-    TimeSeriesArtist,
-)
+from .pfig_values import axis_range, number, ordered
 
 # A plot() of at least this many points is drawn as a large series - written
 # to HDF5 and drawn as lightspeed's zoomable min/max envelope, in the preview
@@ -339,7 +330,8 @@ def _date_numbers(values: Any) -> np.ndarray | None:
 
 # What dates plotted on x make the axis: whole days a calendar-day axis,
 # whole months (numpy's datetime64[M]) a monthly one, instants a UTC one.
-_CALENDARS = {"day": "CalendarDay", "month": "monthOrdinal1970", "instant": None}
+# The calendar of a time axis drawn with dates of each kind (`_date_kind`), as the format's.
+_CALENDARS = {"day": "day", "month": "month", "instant": None}
 
 
 def _date_kind(values: Any) -> str | None:
@@ -464,16 +456,18 @@ def _visible_when(method: Any) -> Any:
     def inner(self: "CapturingAxes", *args: Any, visible_when: Any = None, **kwargs: Any) -> Any:
         if visible_when is None:
             return method(self, *args, **kwargs)
+        from .writer import TextControlParameterMatch
+
         if not isinstance(visible_when, TextControlParameterMatch):
             raise TypeError(
                 f"visible_when= takes a match - parameter.when(value) for a ControlParameter - not {visible_when!r}"
             )
-        counts = [len(artists) for artists in self._recorded_artists()]
+        before = len(self._recorded)
         children = {id(child) for child in self.mpl_axes.get_children()}
         result = method(self, *args, **kwargs)
-        for before, artists in zip(counts, self._recorded_artists()):
-            for artist in artists[before:]:
-                artist.visible_when = visible_when
+        shown_when = pfig.VisibleWhen(parameter=visible_when.control_parameter, equals=visible_when.value)
+        for recorded in self._recorded[before:]:
+            recorded.artist = dataclasses.replace(recorded.artist, visible_when=shown_when)
         parameter = visible_when.parameter
         if parameter is not None:
             known = self.control_parameters.get(parameter.id)
@@ -729,13 +723,33 @@ class _PreviewIndex(np.ndarray):
 
 
 @dataclasses.dataclass
+class _Recorded:
+    """One artist a panel recorded, pfig's model: its `data` is None until
+    `to_panel` binds it to the dataset its columns went into, or `ref` says
+    where its recording's id comes from (`CapturingDataset.series_dataset_id`,
+    for a large series or an image). `preview` is its preview artist, where
+    the script may have given it a colour bar."""
+
+    artist: Any
+    ref: tuple[str, str] | None = None
+    preview: Any = None
+
+
+@dataclasses.dataclass
 class _Plotted:
     """One `plot()` line, kept so a later `fill_between` can find it."""
 
     x: Any
     y: Any
-    artist: LineArtist
+    recorded: _Recorded
     mpl_line: Any
+
+
+@dataclasses.dataclass(frozen=True)
+class _YLimits:
+    """The y limits `set_ylim` left the axes with."""
+
+    range: pfig.NumberRange
 
 
 class CapturingAxes:
@@ -751,8 +765,11 @@ class CapturingAxes:
         # `subplots()` built this one; standalone construction gets its own,
         # so column registration still works, just with nothing to share.
         self.dataset = dataset if dataset is not None else CapturingDataset()
-        self.lines: list[LineArtist] = []
-        self.scatters: list[ScatterArtist] = []
+        # Every artist recorded, in the order drawn: the panel draws them in this order.
+        self._recorded: list[_Recorded] = []
+        # Its limits and decorations, in the order set: an `_XWindow` (an x
+        # limit or decoration, written once the x axis's kind is known),
+        # `_YLimits`, or a decoration (pfig's model).
         self.actions: list[Any] = []
         self.title: str | None = None
         self.x_label: str | None = None
@@ -787,30 +804,17 @@ class CapturingAxes:
         # in matplotlib's first-appearance order; None while it is numeric.
         self.x_categories: list[str] | None = None
         self.y_categories: list[str] | None = None
-        self.stems: list[StemArtist] = []
         # The id of the figure this panel was added to a project as; after
         # that, its calls only draw on the preview.
         self._added_as: str | None = None
-        # Each recorded scatter's preview collection, to see at add time
-        # whether the script gave it a colour bar.
-        self._scatter_collections: list[Any] = []
-        # Large series drawn on this panel: each artist, with where its
-        # dataset's id comes from (`CapturingDataset.series_dataset_id`).
-        self._series: list[tuple[TimeSeriesArtist, tuple[str, str]]] = []
-        # Images drawn on this panel: each artist, where its dataset's id
-        # comes from (as a large series'), and its preview artist, to see at
-        # add time whether the script gave it a colour bar.
-        self._images: list[tuple[ImageArtist, tuple[str, str], Any]] = []
         # The control parameters this panel's `visible_when=` matches name,
         # by id: adding the figure adds them, and its package carries them.
         self.control_parameters: dict[str, Any] = {}
-        # Every artist recorded, in the order drawn: its kind and its place
-        # in that kind's list. The panel draws them in this order.
-        self._order: list[tuple[str, int]] = []
 
-    def _recorded_artists(self) -> list[list[Any]]:
-        return [self.lines, self.scatters, self.stems, [artist for artist, _ in self._series],
-                [artist for artist, _, _ in self._images]]
+    def recorded_artists(self, kind: type | None = None) -> list[Any]:
+        """The artists recorded so far, pfig's model, in the order drawn;
+        of one kind (`pfig.Scatter`, say) when given."""
+        return [recorded.artist for recorded in self._recorded if kind is None or isinstance(recorded.artist, kind)]
 
     @property
     def columns(self) -> dict[str, Any]:
@@ -932,11 +936,11 @@ class CapturingAxes:
         large: bool | None = None,
         **kwargs: Any,
     ) -> list[Any]:
-        """`Axes.plot`, recording each line as a `LineArtist`.
+        """`Axes.plot`, recording each line as a `pfig.Line`.
 
         `name=`/`x_name=` name the y and x columns (auto-numbered when
         unset); `fill_color`/`fill_alpha`/`fill_baseline` fill the line
-        down to a baseline, as `LineArtist` can (or call `fill_between`
+        down to a baseline, as a line's `fill` can (or call `fill_between`
         straight after). Returns the list of lines, as matplotlib does.
         """
 
@@ -1086,25 +1090,23 @@ class CapturingAxes:
                 x = self.dataset.index_for(len(y))
             x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
             y_col = self._register(y, name=name)
-        artist = LineArtist(
-            array=y_col,
-            x=x_col,
+        recorded = _Recorded(pfig.Line(
             data=binding.data if binding is not None else None,
+            y=y_col,
+            x=x_col or None,
             label=None if label is None else str(label),
             color=captured_color,
-            linestyle=captured_linestyle,
-            linewidth=captured_linewidth,
+            line_style=captured_linestyle,
+            line_width=number(captured_linewidth),
             draw_style=draw_style or "straight",
             marker=captured_marker,
-            alpha=captured_alpha,
-            fill_color=captured_fill,
-            fill_alpha=fill_alpha if captured_fill is not None else None,
-            fill_baseline=fill_baseline if captured_fill is not None else None,
-        )
-        self.lines.append(artist)
-        self._order.append(("line", len(self.lines) - 1))
+            alpha=number(captured_alpha),
+            fill=None if captured_fill is None else pfig.Fill(
+                color=captured_fill, alpha=number(fill_alpha), baseline=number(fill_baseline)),
+        ))
+        self._recorded.append(recorded)
         self._note_categories(x, y)
-        self._plotted.append(_Plotted(x=x, y=y, artist=artist, mpl_line=line))
+        self._plotted.append(_Plotted(x=x, y=y, recorded=recorded, mpl_line=line))
         uncaptured.report()
         return line
 
@@ -1127,7 +1129,7 @@ class CapturingAxes:
         a seriessource `RecordingSpec`, or an `.ssrec` path) as a large
         series: lightspeed's zoomable min/max envelope, drawn in the preview
         through the same code the app uses, and recorded as a
-        `TimeSeriesArtist`. Adding the figure adds a dataset the script made
+        `pfig.TimeSeries`. Adding the figure adds a dataset the script made
         to the project; one read from a file (`read_dataset`) the project
         must have added. Missing rows are marked unless `show_missing=False`.
         Returns the preview's `lightspeed.mpl.SeriesPlot`."""
@@ -1216,18 +1218,17 @@ class CapturingAxes:
         show_missing: bool,
         dates: str | None,
     ) -> None:
-        artist = TimeSeriesArtist(
-            data="",
-            array=column,
+        artist = pfig.TimeSeries(
+            data=None,
+            y=column,
             label=None if label is None else str(label),
             target_buckets=target_buckets,
             color=color,
             fill_color=fill_color,
-            fill_alpha=fill_alpha,
+            fill_alpha=number(fill_alpha),
             missing_marker=None if show_missing else "none",
         )
-        self._series.append((artist, ref))
-        self._order.append(("series", len(self._series) - 1))
+        self._recorded.append(_Recorded(artist, ref=ref))
         if dates is not None:
             self._note_x_dates(dates)
 
@@ -1369,9 +1370,7 @@ class CapturingAxes:
         with ss.RecordingWriter(path, id=key) as out:
             out.image(key, values, row_axis=row_axis, column_axis=column_axis)
         self.dataset.add_written(key, Dataset(out.spec))
-        artist = ImageArtist(data="", image=key, **style)
-        self._images.append((artist, ("written", key), mappable))
-        self._order.append(("image", len(self._images) - 1))
+        self._recorded.append(_Recorded(_image(key, style), ref=("written", key), preview=mappable))
 
     @staticmethod
     def _image_values(array: Any) -> np.ndarray:
@@ -1397,7 +1396,7 @@ class CapturingAxes:
         name: str | None = None,
         **kwargs: Any,
     ) -> Any:
-        """`Axes.imshow`, recording an `ImageArtist` of a 2-D array: its
+        """`Axes.imshow`, recording a `pfig.Image` of a 2-D array: its
         `extent` and `origin` become the image's coordinates (cell centres
         evenly spaced across the extent), and origin "upper" - matplotlib's
         default - turns the y axis upside down, as matplotlib does. RGB(A)
@@ -1466,7 +1465,7 @@ class CapturingAxes:
         name: str | None = None,
         **kwargs: Any,
     ) -> Any:
-        """`Axes.pcolormesh`, recording an `ImageArtist`: `C`'s rows up y and
+        """`Axes.pcolormesh`, recording a `pfig.Image`: `C`'s rows up y and
         its columns across x, placed by `X` and `Y` - 1-D edges (one more
         than the cells) or centres (one each), stored as the image's
         coordinates, numbers or dates. A 2-D `X`/`Y` that is a grid of two
@@ -1565,7 +1564,7 @@ class CapturingAxes:
         """Image `name` of `dataset` (a recording with `images`; one read
         with `read_dataset`, its `.ssrec` path, or one the script made),
         drawn in the preview as the interactive figure draws it
-        (`panel_render.draw_image`) and recorded as an `ImageArtist`.
+        (`panel_render.draw_image`) and recorded as a `pfig.Image`.
         Returns the preview's matplotlib artist."""
         dataset = as_dataset(dataset)
         if name not in {image.name for image in dataset.spec.images}:
@@ -1594,10 +1593,9 @@ class CapturingAxes:
         else:
             self.dataset.add_declared(dataset)
             ref = ("declared", dataset.id)
-        artist = ImageArtist(data="", image=name, colorbar=colorbar, color_label=color_label, **style)
         # Its colour bar is said here, not read from the preview.
-        self._images.append((artist, ref, None))
-        self._order.append(("image", len(self._images) - 1))
+        self._recorded.append(_Recorded(_image(name, {**style, "colorbar": colorbar, "color_label": color_label}),
+                                        ref=ref))
         return drawn.mappable
 
     # -- stem -----------------------------------------------------------------
@@ -1617,7 +1615,7 @@ class CapturingAxes:
         x_name: str | None = None,
         **kwargs: Any,
     ) -> Any:
-        """`Axes.stem`, recording a `StemArtist`: its colour (from `linefmt`)
+        """`Axes.stem`, recording a `pfig.Stem`: its colour (from `linefmt`)
         and baseline (`bottom`). matplotlib's baseline line (`basefmt`), a
         marker or line style of its own, and horizontal stems are drawn in
         the preview only."""
@@ -1663,17 +1661,15 @@ class CapturingAxes:
                 x = self.dataset.index_for(len(y))
             x_col = self._register_x(x, name=x_name if x_name is not None else (f"{name}_x" if name is not None else None))
             y_col = self._register(y, name=name)
-        self.stems.append(
-            StemArtist(
-                array=y_col,
-                x=x_col,
-                data=binding.data if binding is not None else None,
-                label=None if label is None else str(label),
-                baseline=float(bottom) if bottom else None,
-                color=captured_color,
-            )
-        )
-        self._order.append(("stem", len(self.stems) - 1))
+        self._recorded.append(_Recorded(pfig.Stem(
+            data=binding.data if binding is not None else None,
+            y=y_col,
+            x=x_col or None,
+            label=None if label is None else str(label),
+            # A baseline of 0 is the format's default.
+            baseline=number(bottom) if bottom else None,
+            color=captured_color,
+        )))
         self._note_categories(x, y)
         uncaptured.report()
         return StemContainer((markerline, stemlines, None), label=label)
@@ -1693,7 +1689,7 @@ class CapturingAxes:
     ) -> Any:
         """Captured as the fill of the line a `plot()` call on this panel
         drew from the same `y1` array object (and the same x): the fill
-        down to a constant `y2` that `LineArtist` can express. Anything else
+        down to a constant `y2` that a line's `fill` can express. Anything else
         - a varying `y2`, `where=`, a `y1` no line was drawn from, or one
         two lines were drawn from - is drawn in the preview only, with an
         `MplCaptureWarning`."""
@@ -1712,7 +1708,7 @@ class CapturingAxes:
                 reason = "a y1 no plot() on this panel drew"
             elif len(matches) > 1:
                 reason = f"a y1 {len(matches)} plot() lines drew - which one's fill it is is ambiguous"
-            elif matches[0].artist.fill_color is not None:
+            elif matches[0].recorded.artist.fill is not None:
                 reason = "a second fill for the same line"
             elif not (matches[0].x is x or np.array_equal(np.asarray(matches[0].x), np.asarray(x))):
                 reason = "an x other than its line's"
@@ -1732,7 +1728,7 @@ class CapturingAxes:
         color = color if color is not None else facecolor
         alpha = kwargs.pop("alpha", None)
         label = kwargs.pop("label", None)
-        artist = target.artist
+        artist = target.recorded.artist
         draw_style = artist.draw_style or "straight"
         if step is not None and _MPL_FILL_STEP_TO_DRAW_STYLE.get(step) != draw_style:
             # The interactive fill follows its line's steps; so does the
@@ -1744,7 +1740,7 @@ class CapturingAxes:
         if label is not None and artist.label is not None and str(label) != artist.label:
             uncaptured.add(f"label={label!r} (the line's label {artist.label!r} labels its fill)")
         elif label is not None:
-            artist.label = str(label)
+            artist = dataclasses.replace(artist, label=str(label))
         uncaptured.keywords(kwargs)
 
         # Matches panel_render.draw_line: the legend's handle follows
@@ -1772,9 +1768,8 @@ class CapturingAxes:
             if color is not None:
                 uncaptured.add(f"color={color!r}")
             captured_color = to_hex(fill.get_facecolor()[0], keep_alpha=False)
-        artist.fill_color = captured_color
-        artist.fill_alpha = alpha
-        artist.fill_baseline = float(y2)
+        target.recorded.artist = dataclasses.replace(
+            artist, fill=pfig.Fill(color=captured_color, alpha=number(alpha), baseline=number(y2)))
         uncaptured.report()
         return fill
 
@@ -1804,7 +1799,7 @@ class CapturingAxes:
         x_name: str | None = None,
         **kwargs: Any,
     ) -> Any:
-        """`Axes.scatter`, recording a `ScatterArtist`: a numeric `c` with a
+        """`Axes.scatter`, recording a `pfig.Scatter`: a numeric `c` with a
         value per point becomes its `colorBy` column (viridis, as matplotlib
         defaults to), an `s` with a value per point its `sizeBy` column."""
 
@@ -1922,24 +1917,20 @@ class CapturingAxes:
             y_col = self._register(y, name=name)
             color_by = self._register(color_values, name=f"{name}_color" if name else None) if color_values is not None else None
             size_by = self._register(size_values, name=f"{name}_size" if name else None) if size_values is not None else None
-        self.scatters.append(
-            ScatterArtist(
-                array=y_col,
-                x=x_col,
-                data=binding.data if binding is not None else None,
-                label=None if label is None else str(label),
-                color=captured_color,
-                color_by=color_by,
-                size_by=size_by,
-                marker=captured_marker,
-                alpha=captured_alpha,
-                size=captured_size,
-                edge_color=captured_edge_color,
-                edge_width=captured_edge_width,
-            )
-        )
-        self._scatter_collections.append(collection)
-        self._order.append(("scatter", len(self.scatters) - 1))
+        self._recorded.append(_Recorded(pfig.Scatter(
+            data=binding.data if binding is not None else None,
+            y=y_col,
+            x=x_col or None,
+            label=None if label is None else str(label),
+            color=captured_color,
+            color_by=color_by or None,
+            size_by=size_by or None,
+            marker=captured_marker,
+            alpha=number(captured_alpha),
+            size=number(captured_size),
+            edge_color=captured_edge_color,
+            edge_width=number(captured_edge_width),
+        ), preview=collection))
         self._note_categories(x, y)
         uncaptured.report()
         return collection
@@ -1994,8 +1985,6 @@ class CapturingAxes:
 
     @_recorded("axhspan")
     def axhspan(self, ymin: float, ymax: float, xmin: float = 0, xmax: float = 1, **kwargs: Any) -> Any:
-        from .writer import axes_action_add_y_axis_window_decorator
-
         uncaptured = _Uncaptured("axhspan")
         if (xmin, xmax) != (0, 1):
             uncaptured.add("the span (xmin=/xmax= other than the full width)")
@@ -2005,7 +1994,7 @@ class CapturingAxes:
         artist = panel_render.draw_hspan_decorator(self.mpl_axes, (ymin, ymax), **style)
         if kwargs:
             artist.set(**kwargs)
-        self.actions.append(axes_action_add_y_axis_window_decorator(lower=ymin, upper=ymax, **style))
+        self.actions.append(_span(pfig.YSpan, axis_range("y", ymin, ymax), style))
         uncaptured.report()
         return artist
 
@@ -2027,8 +2016,6 @@ class CapturingAxes:
 
     @_recorded("axhline")
     def axhline(self, y: float = 0, xmin: float = 0, xmax: float = 1, **kwargs: Any) -> Any:
-        from .writer import axes_action_add_y_axis_window_decorator
-
         uncaptured = _Uncaptured("axhline")
         if (xmin, xmax) != (0, 1):
             uncaptured.add("the line (xmin=/xmax= other than the full width)")
@@ -2038,7 +2025,7 @@ class CapturingAxes:
         artist = panel_render.draw_hspan_decorator(self.mpl_axes, (y, y), **style)
         if kwargs:
             artist.set(**kwargs)
-        self.actions.append(axes_action_add_y_axis_window_decorator(lower=y, upper=y, **style))
+        self.actions.append(_span(pfig.YSpan, axis_range("y", y, y), style))
         uncaptured.report()
         return artist
 
@@ -2061,11 +2048,9 @@ class CapturingAxes:
 
     @_recorded("set_ylim")
     def set_ylim(self, *args: Any, **kwargs: Any) -> Any:
-        from .writer import axes_action_set_y_limits
-
         result = self.mpl_axes.set_ylim(*args, **kwargs)
         lower, upper = self.mpl_axes.get_ylim()
-        self.actions.append(axes_action_set_y_limits(float(lower), float(upper)))
+        self.actions.append(_YLimits(axis_range("y", float(lower), float(upper))))
         return result
 
     def _set_text(self, call: str, value: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
@@ -2150,110 +2135,109 @@ class CapturingAxes:
         return attribute
 
     @staticmethod
-    def _with_colorbar(scatter: ScatterArtist, collection: Any) -> ScatterArtist:
-        """A per-point-coloured scatter has a colour bar in the interactive
-        figure exactly when the script gave it one (`fig.colorbar(sc)` or
-        `plt.colorbar(sc)`), labelled as the script labelled it."""
+    def _with_colorbar(artist: Any, preview: Any) -> Any:
+        """A per-point-coloured scatter, or an imshow/pcolormesh image, has a
+        colour bar in the interactive figure exactly when the script gave it
+        one (`fig.colorbar(sc)`), labelled as the script labelled it."""
 
-        if scatter.color_by is None:
-            return scatter
-        colorbar = getattr(collection, "colorbar", None)
-        if colorbar is None:
-            return dataclasses.replace(scatter, colorbar=False)
-        label = colorbar.ax.get_ylabel() if colorbar.orientation == "vertical" else colorbar.ax.get_xlabel()
-        return dataclasses.replace(scatter, colorbar=True, color_label=label)
-
-    @staticmethod
-    def _image_with_colorbar(artist: ImageArtist, mappable: Any) -> ImageArtist:
-        """An imshow/pcolormesh image has a colour bar exactly when the script
-        gave it one (`fig.colorbar(im)`), labelled as the script labelled it."""
-        if mappable is None:
+        if preview is None or (isinstance(artist, pfig.Scatter) and artist.color_by is None):
             return artist
-        colorbar = getattr(mappable, "colorbar", None)
+        colorbar = getattr(preview, "colorbar", None)
         if colorbar is None:
             return dataclasses.replace(artist, colorbar=False)
         label = colorbar.ax.get_ylabel() if colorbar.orientation == "vertical" else colorbar.ax.get_xlabel()
         return dataclasses.replace(artist, colorbar=True, color_label=label)
 
-    def to_panel(self, *, data: str | None = None, height: float | None = None, written: str | None = None) -> Panel:
-        """This panel as a `Panel`, bound to the package dataset its arrays
-        went into - `data`, or the `dataset_id` its `CapturingDataset` was
-        given. A column of another length than the dataset's first goes into
-        that length's own dataset (see `CapturingDataset.partition`), and
-        each artist on it says so. The recordings capture wrote (large
-        series, images) are `<written>-<key>`, `written` being the figure's
-        dataset id (`data` when not given)."""
+    def to_panel(self, *, id: str | None = None, data: str | None = None, height: float | None = None,
+                 written: str | None = None) -> pfig.Panel:
+        """This panel as pfig's model, called `id` unless it was given a
+        `panel_id` of its own, bound to the package dataset its arrays went
+        into - `data`, or the `dataset_id` its `CapturingDataset` was given.
+        A column of another length than the dataset's first goes into that
+        length's own dataset (see `CapturingDataset.partition`), and each
+        artist on it says so. The recordings capture wrote (large series,
+        images) are `<written>-<key>`, `written` being the figure's dataset
+        id (`data` when not given)."""
 
         data = data if data is not None else self.dataset.dataset_id
         if data is None:
             raise ValueError(
                 "to_panel needs the dataset id - pass data=, or add the figure to a project first (add_figure sets it)"
             )
+        panel_id = self.panel_id or id
+        if panel_id is None:
+            raise ValueError("to_panel needs the panel's id - pass id=, or give the panel a panel_id")
         written = written if written is not None else data
 
-        def bound(artist: Any) -> Any:
+        def bound(recorded: _Recorded) -> Any:
+            artist = self._with_colorbar(recorded.artist, recorded.preview)
+            if recorded.ref is not None:
+                return dataclasses.replace(artist, data=self.dataset.series_dataset_id(recorded.ref, written))
             if artist.data is not None:
                 return artist  # a dataset's column
-            artist_data = self.dataset.dataset_of(artist.array, data)
-            return artist if artist_data == data else dataclasses.replace(artist, data=artist_data)
+            return dataclasses.replace(artist, data=self.dataset.dataset_of(artist.y, data))
 
-        def resolved(action: Any) -> Any:
-            from .writer import axes_action_add_axis_window_decorator, axes_action_set_x_limits
+        limits: dict[str, pfig.Range] = {}
+        decorations = []
+        for action in self.actions:
+            if isinstance(action, _XWindow):
+                # On a time axis the bounds are written as UTC instants.
+                lower, upper = ((_utc_text(action.lower), _utc_text(action.upper)) if self.x_time
+                                else (action.lower, action.upper))
+                if action.kind == "limits":
+                    limits["x"] = axis_range("x", lower, upper)
+                else:
+                    decorations.append(_span(pfig.XSpan, axis_range("x", lower, upper), action.style))
+            elif isinstance(action, _YLimits):
+                limits["y"] = action.range
+            else:
+                decorations.append(action)
 
-            if not isinstance(action, _XWindow):
-                return action
-            # On a time axis the bounds are written as UTC instants.
-            lower, upper = (_utc_text(action.lower), _utc_text(action.upper)) if self.x_time else (action.lower, action.upper)
-            if action.kind == "limits":
-                return axes_action_set_x_limits(lower, upper)
-            return axes_action_add_axis_window_decorator(lower=lower, upper=upper, **action.style)
+        def axis(name: str, categories: Any, inverted: bool, time: bool, scale: str, label: str | None,
+                 share_group: str | None) -> pfig.Axis:
+            common = {"label": label, "share_group": share_group, "inverted": True if inverted else None}
+            shown = limits.get(name)
+            if categories is not None:
+                if shown is not None:
+                    raise ValueError("a discrete axis takes no limits")
+                return pfig.DiscreteAxis(**common, categories=categories or None)
+            shown = None if shown is None else ordered(shown)
+            if time:
+                return pfig.TimeAxis(**common, limits=shown, calendar=_CALENDARS.get(self.x_date_kind or "instant"))
+            return pfig.ContinuousAxis(**common, limits=shown, scale="log" if scale == "Log" else None)
 
-        x_categories = _axis_categories(self.mpl_axes.xaxis) or self.x_categories
-        y_categories = _axis_categories(self.mpl_axes.yaxis) or self.y_categories
         # An axis turned upside down (imshow's origin "upper", invert_yaxis()) stays so.
-        x_inverted = True if self.mpl_axes.xaxis_inverted() else None
-        y_inverted = True if self.mpl_axes.yaxis_inverted() else None
-        if x_categories is not None:
-            x_axis = AxisDataType.discrete(label=self.x_label, share_group=self.share_x, categories=x_categories,
-                                           inverted=x_inverted)
-        elif self.x_time:
-            x_axis = AxisDataType.time_series(
-                label=self.x_label, calendar=_CALENDARS.get(self.x_date_kind or "instant"), share_group=self.share_x,
-                inverted=x_inverted,
-            )
-        else:
-            x_axis = AxisDataType.continuous(label=self.x_label, scale=self.x_scale, share_group=self.share_x,
-                                             inverted=x_inverted)
-        if y_categories is not None:
-            y_axis = AxisDataType.discrete(label=self.y_label, share_group=self.share_y, categories=y_categories,
-                                           inverted=y_inverted)
-        else:
-            y_axis = AxisDataType.continuous(label=self.y_label, scale=self.y_scale, share_group=self.share_y,
-                                             inverted=y_inverted)
-
-        by_kind = {
-            "line": [bound(line) for line in self.lines],
-            "scatter": [bound(self._with_colorbar(scatter, collection))
-                        for scatter, collection in zip(self.scatters, self._scatter_collections)],
-            "stem": [bound(stem) for stem in self.stems],
-            "series": [dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, written))
-                       for artist, ref in self._series],
-            "image": [dataclasses.replace(self._image_with_colorbar(artist, mappable),
-                                          data=self.dataset.series_dataset_id(ref, written))
-                      for artist, ref, mappable in self._images],
-        }
-        return Panel(
-            artists=[by_kind[kind][index] for kind, index in self._order],
-            actions=[resolved(action) for action in self.actions],
-            data=data,
+        x_axis = axis("x", _axis_categories(self.mpl_axes.xaxis) or self.x_categories, self.mpl_axes.xaxis_inverted(),
+                      self.x_time, self.x_scale, self.x_label, self.share_x)
+        y_axis = axis("y", _axis_categories(self.mpl_axes.yaxis) or self.y_categories, self.mpl_axes.yaxis_inverted(),
+                      False, self.y_scale, self.y_label, self.share_y)
+        height = height if height is not None else self.height
+        return pfig.Panel(
+            id=panel_id,
+            x=x_axis,
+            y=y_axis,
+            artists=[bound(recorded) for recorded in self._recorded],
+            decorations=decorations,
             title=self.title,
-            id=self.panel_id,
-            height=height if height is not None else self.height,
-            frame=self.frame,
             legend=None if self.mpl_axes.get_legend() is not None else False,
-            x_axis=x_axis,
-            y_axis=y_axis,
+            height=number(height),
+            frame=None if self.frame is None else pfig.Frame(
+                **dict(zip(("left", "bottom", "width", "height"), (number(value) for value in self.frame)))),
         )
+
+
+def _image(name: str, style: dict[str, Any]) -> pfig.Image:
+    """An image of `name` (a recording's image), drawn as `style` says, as
+    pfig's model; its dataset is bound when its panel is made."""
+    return pfig.Image(data=None, image=name, **{key: number(value) if key in ("vmin", "vmax", "alpha") else value
+                                                for key, value in style.items()})
+
+
+def _span(cls: Any, range_: pfig.Range, style: dict[str, Any]) -> Any:
+    """A span or line (`pfig.XSpan` or `pfig.YSpan`) over `range_`, drawn as a
+    decorator's `style` (`_decorator_style`) says."""
+    return cls(range=range_, label=style.get("label"), color=style.get("color"), alpha=number(style.get("alpha")),
+               line_width=number(style.get("linewidth")))
 
 
 class CapturingFigure:
@@ -2696,10 +2680,10 @@ def _warn_about_uncaptured_drawing(figures_before: set[int], wrappers: dict[int,
     saw - made by `fig.add_subplot`, `fig.add_axes`, `ax.twinx`, ... - is in
     no captured figure: say so, rather than leave it to be found missing."""
 
-    for number in _plt.get_fignums():
-        if number in figures_before:
+    for figure_number in _plt.get_fignums():
+        if figure_number in figures_before:
             continue
-        manager = _pylab_helpers.Gcf.get_fig_manager(number)
+        manager = _pylab_helpers.Gcf.get_fig_manager(figure_number)
         if manager is None:
             continue
         for axes in manager.canvas.figure.axes:
@@ -2707,7 +2691,7 @@ def _warn_about_uncaptured_drawing(figures_before: set[int], wrappers: dict[int,
                 continue
             if axes.lines or axes.collections or axes.patches or axes.images or axes.texts:
                 _warn(
-                    f"capture(): figure {number} has Axes drawn on through calls capture() does not see "
+                    f"capture(): figure {figure_number} has Axes drawn on through calls capture() does not see "
                     "(fig.add_subplot, fig.add_axes, ax.twinx, ...) - they are in no captured figure"
                 )
                 break

@@ -27,6 +27,10 @@ from .images import (
 from .geometry import PageGeometry, StorySpacing
 from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .package_io import replacing, write_zip
+from .pfig_values import CALENDARS, panel_axes_id
+from .pfig_values import axis_range as _axis_limit
+from .pfig_values import number as _float
+from .pfig_values import ordered as _ordered
 from . import manifest
 from .manifest import FrontMatter, MetadataEntry
 from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
@@ -327,10 +331,6 @@ class AxisDataType:
         raise ValueError(f"Unsupported axis data type {self.kind!r}")
 
 
-# The writer's calendar names (AxisDataType.time_series) as the format's.
-CALENDARS = {None: None, "": None, "CalendarDay": "day", "monthOrdinal1970": "month"}
-
-
 def _is_remote_reference(source: str) -> bool:
     lowered = source.lower()
     return lowered.startswith(("http://", "https://", "data:", "//"))
@@ -456,15 +456,6 @@ class ImageAsset:
             display_width=None if self.display_width is None else self.display_width.build(),
             svg_path=self.svg_path,
         )
-
-
-def _float(value: float | None) -> float | None:
-    """A number the format holds as a double: a whole one as an int, as JSON
-    writes it (`120`, not `120.0`)."""
-    if value is None:
-        return None
-    number = builtins.float(value)
-    return int(number) if number.is_integer() else number
 
 
 def _visible(match: "TextControlParameterMatch | None") -> pfig.VisibleWhen | None:
@@ -1152,14 +1143,6 @@ class AxesAction:
             raise TypeError("an AxesAction is limits on the x or y axis, or a decoration: axes_action_*(...)")
 
 
-def _ordered(range_: pfig.Range) -> pfig.Range:
-    """Limits as the viewer always drew them, low to high (an axis drawn
-    high to low says `inverted`)."""
-    if isinstance(range_, pfig.NumberRange) and range_.lower > range_.upper:
-        return pfig.NumberRange(lower=range_.upper, upper=range_.lower)
-    return range_
-
-
 def axes_action_set_x_limits(lower: float | str, upper: float | str) -> AxesAction:
     """Show x from `lower` to `upper`: numbers, or ISO dates on a time axis."""
     return AxesAction(axis="x", limits=_axis_limit("x", lower, upper))
@@ -1200,28 +1183,6 @@ def axes_action_add_y_axis_window_decorator(
                                             alpha=_float(alpha), line_width=_float(linewidth)))
 
 
-def _moment_text(value: str) -> str:
-    """A bound on a time axis as the format writes a time: a day
-    ("2024-01-01") is its start in UTC ("2024-01-01T00:00:00Z"), where the
-    viewer always drew it; anything else is kept as given."""
-    try:
-        day = date.fromisoformat(value)
-    except ValueError:
-        return value
-    return f"{day.isoformat()}T00:00:00Z" if len(value) == 10 else value
-
-
-def _axis_limit(axis: str, lower: float | str, upper: float | str) -> pfig.Range:
-    """The range of bounds on one axis: times when they are ISO date
-    strings, numbers otherwise."""
-
-    if isinstance(lower, str) or isinstance(upper, str):
-        if not (isinstance(lower, str) and isinstance(upper, str)):
-            raise TypeError(f"{axis}-axis bounds must both be dates or both be numbers, got {lower!r} and {upper!r}")
-        return pfig.TimeRange(start=_moment_text(lower), end=_moment_text(upper))
-    return pfig.NumberRange(lower=_float(lower), upper=_float(upper))
-
-
 def axes_action_add_rect_decorator(
     *,
     x_lower: float | str,
@@ -1260,18 +1221,6 @@ def axes_action_add_annotation(
     return AxesAction(decoration=pfig.Arrow(
         start=point(arrow.start), end=point(arrow.end), label=label, color=color, label_at=label_at,
         label_offset=None if label_offset is None else point(label_offset)))
-
-
-def panel_axes_id(figure_id: str, panel: int = 1) -> str:
-    """The id a figure's `panel`th panel is given when the Panel names none.
-
-    Panels are numbered from 1, as they are drawn: the first is
-    `<figure>-plot` and the rest `<figure>-plot2`, `-plot3` and so on.
-    """
-
-    if panel < 1:
-        raise ValueError(f"Panel number {panel!r} must be 1 or more")
-    return f"{figure_id}-plot{'' if panel == 1 else panel}"
 
 
 @dataclass(frozen=True)
@@ -2082,7 +2031,7 @@ class LimelightProject:
         calls (good for an instant preview) while recording the same calls
         as artists. This registers the panels' plotted arrays (by the column
         names `CapturingAxes` assigned) and turns each panel into the
-        matching `Panel` of the real figure - one set of draw calls, no
+        matching panel of the real figure (pfig's model) - one set of draw calls, no
         second description of the same data.
 
         The panels must share one `CapturingDataset` (one `subplots()` call
@@ -2120,16 +2069,19 @@ class LimelightProject:
         # A figure that captured no columns of its own - everything it plots
         # is a shared dataset's - has no `<id>-data` to stand in for its panels.
         panel_data = dataset_id if groups or not shared else next(iter(shared))
-        return self._add_figure_spec(
-            FigureSpec(
-                id=id,
-                title=title,
-                caption=caption,
-                size=size,
-                panels=[panel.to_panel(data=panel_data, written=dataset_id) for panel in panels],
-                forms=list(forms),
-            )
-        )
+        if any(existing.id == id for existing in self._figures):
+            raise ValueError(f"this project already has a figure {id!r}")
+        figure = pfig.Figure(
+            id=id, title=title, caption=caption, size=None if size is None else size.build(),
+            panels=[panel.to_panel(id=panel_axes_id(id, number), data=panel_data, written=dataset_id)
+                    for number, panel in enumerate(panels, start=1)],
+            forms=[form.build() for form in forms])
+        for panel in panels:
+            for parameter in panel.control_parameters.values():
+                self.add_control_parameter(parameter)
+        for parameter in carried_control_parameters(list(forms)):
+            self.add_control_parameter(parameter)
+        return self._add_figure_model(figure, {})
 
     def _check_shared_added(self, dataset: Dataset, what: str) -> None:
         """A shared dataset a figure plots from must be in this project, the same data."""

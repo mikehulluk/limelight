@@ -149,7 +149,7 @@ def test_a_mesh_that_is_not_a_grid_stays_in_the_preview():
     x, y = np.meshgrid(np.arange(4.0), np.arange(3.0))
     with pytest.warns(MplCaptureWarning, match="2-D mesh"):
         ax.pcolormesh(x + y * 0.1, y, np.ones((2, 3)))
-    assert ax._images == []
+    assert ax.recorded_artists(pfig.Image) == []
 
 
 def test_rgb_and_contours_stay_in_the_preview():
@@ -160,7 +160,7 @@ def test_rgb_and_contours_stay_in_the_preview():
         ax.contour(np.random.default_rng(0).random((5, 5)))
     with pytest.warns(MplCaptureWarning, match="contourf"):
         ax.contourf(np.random.default_rng(0).random((5, 5)))
-    assert ax._images == []
+    assert ax.recorded_artists(pfig.Image) == []
 
 
 def test_a_colormap_the_format_does_not_have_is_refused():
@@ -169,7 +169,7 @@ def test_a_colormap_the_format_does_not_have_is_refused():
         ax.imshow(np.zeros((2, 2)), cmap="jet")
     with pytest.raises(ValueError, match="colormap 'turbo'"):
         ax.pcolormesh(np.zeros((2, 2)), cmap="turbo")
-    assert ax._images == []
+    assert ax.recorded_artists(pfig.Image) == []
 
 
 # --- built, rendered, and through a figure package ------------------------------

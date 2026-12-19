@@ -90,8 +90,9 @@ def test_a_control_made_from_a_parameter_sets_it_and_carries_it():
 
 def test_visible_when_is_recorded_on_every_artist_the_call_draws():
     fig, ax, *_ = _switched_figure()
-    assert [line.visible_when for line in ax.lines] == [SCENARIO.when("a"), SCENARIO.when("b")]
-    assert ax.scatters[0].visible_when == SCENARIO.when("b")
+    shown = [pfig.VisibleWhen(parameter="scenario", equals=value) for value in ("a", "b")]
+    assert [line.visible_when for line in ax.recorded_artists(pfig.Line)] == shown
+    assert ax.recorded_artists(pfig.Scatter)[0].visible_when == shown[1]
 
 
 def test_the_preview_shows_what_the_figure_first_shows():
