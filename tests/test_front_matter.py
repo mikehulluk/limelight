@@ -174,3 +174,29 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     assert listed["Figure 1. Short"] == first_page("Figure 1. Long")
     assert listed["Figure 2. Rig"] == first_page("Figure 2. Rig photo")
 
+
+def test_an_empty_list_is_left_out_of_the_pdf_and_the_viewer(tmp_path: Path) -> None:
+    project = LimelightProject(title="Only prose", authors=["A. Author"], front_matter=EVERYTHING)
+    project.set_story_markdown("Just a paragraph of prose: no headings, no figures.\n", base_dir=tmp_path)
+    package_path = project.write(tmp_path / "r.llf")
+
+    pages = _written_pdf(package_path)
+
+    assert len(pages) == 2
+    assert "Only prose" in pages[0] and "Just a paragraph" in pages[1]
+    assert not any("Contents" in page or "Table of Figures" in page for page in pages)
+
+    qt_app = pytest.importorskip("limelight.qt_app")
+    from PySide6.QtWidgets import QApplication
+
+    application = QApplication.instance() or QApplication([])
+    with open_limelight(package_path) as package:
+        runtime = LimelightRuntime(package, package.manifest_json())
+        panel = qt_app.StoryBlockPanel(runtime)
+        try:
+            front_matter = [spec[1][0].__name__ for spec in panel._front_matter_specs(runtime.story_sections)]
+        finally:
+            panel.dispose()
+
+    assert application is not None
+    assert front_matter == ["StoryCoverPagePanel"]

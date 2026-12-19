@@ -45,9 +45,12 @@ and without that the figure's title.
   size; a continuous story, which has no page height, gets A4's. The cover's text
   is placed by shares of the page, so it suits any size.
 - The contents are Typst's outline, three heading levels deep. The table of
-  figures is gathered from metadata written beside each figure, and each line
-  links to its figure. A figure shown twice is listed once, where it first
-  appears.
+  figures has the viewer's lines; Typst gives only each one's page, from a
+  marker first inside the figure's block, so a table that runs over pages is
+  listed where it starts. Each line links to its figure. A figure shown twice is
+  listed once, where it first appears.
+- A story with no headings has no contents page, and one with no figures no
+  table of figures, here as in the viewer.
 - The cover carries the title, so the story is not given a second one.
 - With any of the three on, the story's pages have a footer: a rule, the
   project's title and the page number. Numbering starts at 1 on the story's first

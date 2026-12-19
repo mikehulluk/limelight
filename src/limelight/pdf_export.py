@@ -340,14 +340,15 @@ def _front_matter_typst(runtime: LimelightRuntime, page: PrintedPage) -> str:
     parts: list[str] = []
     if runtime.show_cover_page:
         parts.append(_cover_page_typst(runtime, size))
-    if runtime.show_table_of_contents:
+    # An empty list is left out, as the viewer leaves it out.
+    if runtime.show_table_of_contents and any(section.level <= 3 for section in runtime.story_sections):
         parts.append(
             f"#page({size}, numbering: none)[\n"
             f"{_front_matter_heading('Contents')}\n"
             "#outline(title: none, depth: 3)\n"
             "]"
         )
-    if runtime.show_table_of_figures:
+    if runtime.show_table_of_figures and runtime.story_figure_entries:
         parts.append(_table_of_figures_typst(runtime, size))
     footer_text = f'#text(size: 8pt, fill: rgb("{NOTE_COLOUR}"))'
     parts.append(
