@@ -24,6 +24,14 @@ versions may break things.
 
 ### Changed
 
+- **A panel's artists are one ordered list,** drawn in that order:
+  `Panel(artists=[...])` (was `lines=`, `scatters=`, `stems=`,
+  `time_series=` and `images=`, drawn by kind) and `Figure.line(...,
+  artists=[...])` (was `y=`, `scatter=`, `stem=`, `time_series=`). A line
+  may still be given as its array's name, or an `(array, label)` pair. A
+  captured figure keeps the order the script drew in, and a figure package
+  of any order can be added. `Figure.line` no longer takes `map_specs=` or
+  `table_views=`: a figure is one thing.
 - **A view sets limits and adds decorations, nothing else,** in a project as
   in a figure package: one that adds an artist is refused when its package
   is checked.

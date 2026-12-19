@@ -30,8 +30,8 @@ def _two_panel_package(tmp_path: Path) -> Path:
         id="bode",
         title="Bode",
         panels=[
-            Panel(lines=["mag"], data="src", x="f"),
-            Panel(lines=["phase"], data="src", x="f"),
+            Panel(artists=["mag"], data="src", x="f"),
+            Panel(artists=["phase"], data="src", x="f"),
         ],
     ))
     folder = tmp_path / "pkg.llf"
@@ -82,7 +82,7 @@ def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
-        panels=[Panel(lines=["wide"], data="src", x="f"), Panel(lines=["narrow"], data="src", x="f")],
+        panels=[Panel(artists=["wide"], data="src", x="f"), Panel(artists=["narrow"], data="src", x="f")],
     ))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -107,9 +107,9 @@ def _three_panel_package(tmp_path: Path) -> Path:
         id="stack",
         title="Stack",
         panels=[
-            Panel(lines=["a"], data="src", x="t"),
-            Panel(lines=[("b", "B")], data="src", x="t", y_axis=AxisDataType.continuous(label="B value")),
-            Panel(lines=[("c", "C")], data="src", x="t", id="custom-third"),
+            Panel(artists=["a"], data="src", x="t"),
+            Panel(artists=[("b", "B")], data="src", x="t", y_axis=AxisDataType.continuous(label="B value")),
+            Panel(artists=[("c", "C")], data="src", x="t", id="custom-third"),
         ],
     ))
     folder = tmp_path / "pkg.llf"
@@ -151,7 +151,7 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
     project.add_figure(BuiltFigure(
         id="mixed",
         title="Mixed",
-        panels=[Panel(lines=[name], data="src", x="t") for name in ("a", "b", "c")],
+        panels=[Panel(artists=[name], data="src", x="t") for name in ("a", "b", "c")],
     ))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -197,7 +197,7 @@ def _sized_package(tmp_path: Path, *, panels=None, **figure_kwargs: object) -> P
     project = LimelightProject(title="Sized", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]}))
     if panels is None:
-        panels = [Panel(lines=["a"], data="src", x="t")]
+        panels = [Panel(artists=["a"], data="src", x="t")]
     project.add_figure(BuiltFigure(id="fig", title="Fig", panels=panels, **figure_kwargs))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -210,8 +210,8 @@ def test_height_ratios_size_the_stacked_panels(tmp_path: Path) -> None:
     package = _sized_package(
         tmp_path,
         panels=[
-            Panel(lines=["a"], data="src", x="t", height=3.0),
-            Panel(lines=["b"], data="src", x="t"),
+            Panel(artists=["a"], data="src", x="t", height=3.0),
+            Panel(artists=["b"], data="src", x="t"),
         ],
     )
     figure, manifest = _render(package, "fig")
@@ -230,8 +230,8 @@ def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
     folder = _sized_package(
         tmp_path,
         panels=[
-            Panel(lines=["a"], data="src", x="t", frame=(0.1, 0.15, 0.35, 0.75)),
-            Panel(lines=["b"], data="src", x="t", frame=(0.6, 0.15, 0.35, 0.75)),
+            Panel(artists=["a"], data="src", x="t", frame=(0.1, 0.15, 0.35, 0.75)),
+            Panel(artists=["b"], data="src", x="t", frame=(0.6, 0.15, 0.35, 0.75)),
         ],
     )
     figure, manifest = _render(folder, "fig")
@@ -274,13 +274,13 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     [
         ({"size": "FigureSize(width=ImageWidth.percent(120))"}, r"size\.width\.value: 120 must be at most 100"),
         ({"size": "FigureSize(aspect=0)"}, r"size\.aspect: 0 must be greater than 0"),
-        ({"panels": '[Panel(lines=["a"], data="src", x="t", height=-1.0)]'}, r"panels\[0\]\.height: -1 must be greater than 0"),
+        ({"panels": '[Panel(artists=["a"], data="src", x="t", height=-1.0)]'}, r"panels\[0\]\.height: -1 must be greater than 0"),
         (
-            {"panels": '[Panel(lines=["a"], data="src", x="t", frame=(0.5, 0.5, 0.6, 0.4))]'},
+            {"panels": '[Panel(artists=["a"], data="src", x="t", frame=(0.5, 0.5, 0.6, 0.4))]'},
             "past the figure's right",
         ),
         (
-            {"panels": '[Panel(lines=["a"], data="src", x="t", frame=(0.1, 0.1, 0.0, 0.5))]'},
+            {"panels": '[Panel(artists=["a"], data="src", x="t", frame=(0.1, 0.1, 0.0, 0.5))]'},
             r"frame\.width: 0 must be greater than 0",
         ),
     ],
@@ -312,9 +312,9 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=["a"], data="src", x="t"),
-            Panel(scatters=[ScatterArtist(array="b", label="B")], data="src", x="t"),
-            Panel(stems=[StemArtist(array="c", label="C")], data="src", x="t"),
+            Panel(artists=["a"], data="src", x="t"),
+            Panel(artists=[ScatterArtist(array="b", label="B")], data="src", x="t"),
+            Panel(artists=[StemArtist(array="c", label="C")], data="src", x="t"),
         ],
     ))
     folder = tmp_path / "pkg.llf"
@@ -341,8 +341,8 @@ def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=["a"], data="src", x="t"),
-            Panel(lines=["b"], data="src", x="t", title="Below"),
+            Panel(artists=["a"], data="src", x="t"),
+            Panel(artists=["b"], data="src", x="t", title="Below"),
         ],
     ))
     folder = tmp_path / "pkg.llf"
@@ -366,8 +366,8 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=["a"], data="one", x="t"),
-            Panel(lines=["b"], data="two", x="u"),
+            Panel(artists=["a"], data="one", x="t"),
+            Panel(artists=["b"], data="two", x="u"),
         ],
     ))
     folder = tmp_path / "pkg.llf"
@@ -391,9 +391,9 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=["a"], data="src", x="t"),
+            Panel(artists=["a"], data="src", x="t"),
             Panel(
-                lines=["b"],
+                artists=["b"],
                 data="src",
                 x="t",
                 actions=[
@@ -429,9 +429,9 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=["a"], data="src", x="t", x_axis=AxisDataType.continuous(label="t", share_group="together")),
+            Panel(artists=["a"], data="src", x="t", x_axis=AxisDataType.continuous(label="t", share_group="together")),
             Panel(
-                lines=["b"],
+                artists=["b"],
                 data="src",
                 x="u",
                 x_axis=AxisDataType.continuous(label="Its own x", share_group="apart"),
@@ -459,7 +459,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
 def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
     project = LimelightProject(title="One", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="t", y=["a"]))
+    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="t", artists=["a"]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -489,9 +489,9 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=["a"], data="src", x="t"),
-            Panel(lines=["b"], data="src", x="t"),
-            Panel(lines=["c"], data="src", x="t", id="named"),
+            Panel(artists=["a"], data="src", x="t"),
+            Panel(artists=["b"], data="src", x="t"),
+            Panel(artists=["c"], data="src", x="t", id="named"),
         ],
     ))
     assert figure.panel_ids() == ["fig-plot", "fig-plot2", "named"]
@@ -534,7 +534,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
         title="Fig",
         panels=[
             Panel(
-                lines=["a"],
+                artists=["a"],
                 data="src",
                 x="t",
                 x_axis=AxisDataType.continuous(label="t", id="time-axis"),
@@ -600,8 +600,8 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
         id="stack",
         title="Stack",
         panels=[
-            Panel(time_series=[TimeSeriesArtist(data="big", array="a")], data="big", x="unused"),
-            Panel(time_series=[TimeSeriesArtist(data="big", array="b")], data="big", x="unused"),
+            Panel(artists=[TimeSeriesArtist(data="big", array="a")], data="big", x="unused"),
+            Panel(artists=[TimeSeriesArtist(data="big", array="b")], data="big", x="unused"),
         ],
     ))
     package_dir = project.write(tmp_path / "pkg.llf")
@@ -632,7 +632,7 @@ def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
 
     table = TableViewSpec(id="t", data="src")
     figure = {
-        "panels and a table": BuiltFigure(id="f", title="F", panels=[Panel(lines=["a"], data="src", x="t")],
+        "panels and a table": BuiltFigure(id="f", title="F", panels=[Panel(artists=["a"], data="src", x="t")],
                                           table_views=[table]),
         "two tables": BuiltFigure(id="f", title="F", table_views=[table, TableViewSpec(id="u", data="src")]),
         "nothing": BuiltFigure(id="f", title="F"),

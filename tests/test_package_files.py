@@ -263,7 +263,7 @@ def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
 
     data = _h5(tmp_path / "data" / "rec.h5")
     figure = Figure.line(id="f", title="f", data=hdf_dataset(id="rec", hdf5_path=data, y_arrays=[hdf_array("v", "/v")]),
-                         x="", y=["v"])
+                         x="", artists=["v"])
     _h5(data, offset=1.0)
     with pytest.raises(LimelightError):
         figure.write_pfig(tmp_path / "f.pfig")
@@ -309,8 +309,7 @@ def _figure_package(tmp_path: Path) -> Path:
 
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
     project.add_figure(Figure.line(
-        id="fig", title="Rec", data="rec", x="unused", y=[], time_series=[TimeSeriesArtist(data="rec", array="v")]
-    ))
+        id="fig", title="Rec", data="rec", x="unused", artists=[TimeSeriesArtist(data="rec", array="v")]))
     project.add_figure_view(id="view", ref="fig")
     project.set_story_markdown("# Report\n\n@figure(view)\n", base_dir=tmp_path)
     return project.write(tmp_path / "build" / "report.llf")

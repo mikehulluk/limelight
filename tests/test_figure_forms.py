@@ -28,7 +28,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
     project.add_figure(Figure(
         id="fig",
         title="Fig",
-        panels=[Panel(lines=["a"], data="src", x="t")],
+        panels=[Panel(artists=["a"], data="src", x="t")],
         forms=[
             FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Series"),
             FormSpec(
@@ -66,10 +66,10 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
         title="With",
         data="src",
         x="t",
-        y=["a"],
+        artists=["a"],
         forms=[FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Controls")],
     ))
-    project.add_figure(Figure.line(id="without", title="Without", data="src", x="t", y=["a"]))
+    project.add_figure(Figure.line(id="without", title="Without", data="src", x="t", artists=["a"]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 

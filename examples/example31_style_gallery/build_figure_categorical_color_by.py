@@ -19,7 +19,7 @@ def main() -> None:
         title="Categorical colorBy with markers",
         data="depth-measurements",
         x="depth-m",
-        scatter=[
+        artists=[
             ScatterArtist(
                 array="temperature-c",
                 label="Measurements",

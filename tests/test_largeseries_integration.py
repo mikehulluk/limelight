@@ -35,8 +35,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
         title="Big Series",
         data="bigseries",
         x="unused",
-        y=[],
-        time_series=[TimeSeriesArtist(data="bigseries", array="value", **artist_fields)],
+        artists=[TimeSeriesArtist(data="bigseries", array="value", **artist_fields)],
     ))
 
     out_dir = tmp_path / "pkg.llf"
@@ -117,7 +116,7 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
     project = LimelightProject(title="Pairs", authors=["Test"])
     project.add_dataset(csv_dataset(id="a", arrays={"x": [1.0, 2.0]}))
     project.add_dataset(csv_dataset(id="b", arrays={"y": [3.0, 4.0]}))
-    project.add_figure(Figure.line(id="fig", title="Fig", data="a", x="x", y=[]))
+    project.add_figure(Figure.line(id="fig", title="Fig", data="a", x="x", artists=[]))
     project.write(tmp_path / "pkg.llf")
     manifest, datasets = _opened(tmp_path / "pkg.llf")
     _line_on(manifest, "a['x']", "b['y']")
@@ -130,9 +129,8 @@ def _csv_timeseries_package(tmp_path: Path, x) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
     project.add_dataset(csv_dataset(id="csvsrc", arrays={"y": [2.0, 4.0, 3.0]}, x=x))
     project.add_figure(Figure.line(
-        id="fig2", title="CSV Fig", data="csvsrc", x="unused", y=[],
+        id="fig2", title="CSV Fig", data="csvsrc", x="unused", artists=[TimeSeriesArtist(data="csvsrc", array="y")],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
-        time_series=[TimeSeriesArtist(data="csvsrc", array="y")],
     ))
     project.write(tmp_path / "pkg.llf")
     return tmp_path / "pkg.llf"

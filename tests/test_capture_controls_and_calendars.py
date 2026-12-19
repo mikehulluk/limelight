@@ -145,7 +145,7 @@ def test_a_builder_figure_added_to_a_report_brings_its_parameters():
         title="Built",
         data="d",
         x="x",
-        y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
+        artists=[LineArtist("y", visible_when=SCENARIO.when("b"))],
         forms=[FormSpec(controls=[ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider()])],
     ))
     assert [parameter.id for parameter in project.control_parameters] == ["scenario", "gain"]
@@ -158,7 +158,7 @@ def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_pat
         title="Built",
         data=source,
         x="x",
-        y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
+        artists=[LineArtist("y", visible_when=SCENARIO.when("b"))],
         forms=[FORM],
     )
     package = fig.write_pfig(tmp_path / "built.pfig")
@@ -200,8 +200,8 @@ def test_whole_days_make_a_calendar_day_axis_of_a_date_column():
         panel, project = _panel(fig)
         assert panel.x_axis.calendar == "CalendarDay"
         dataset = project.datasets[0]
-        assert dataset.dtype(panel.lines[0].x) == "date"
-        assert dataset[panel.lines[0].x][0] == np.datetime64("2024-01-01")
+        assert dataset.dtype(panel.artists[0].x) == "date"
+        assert dataset[panel.artists[0].x][0] == np.datetime64("2024-01-01")
 
 
 def test_whole_months_make_a_monthly_axis_of_calendar_months():
@@ -210,8 +210,8 @@ def test_whole_months_make_a_monthly_axis_of_calendar_months():
     panel, project = _panel(fig)
     assert panel.x_axis.calendar == "monthOrdinal1970"
     dataset = project.datasets[0]
-    assert dataset.dtype(panel.lines[0].x) == "calendarPeriod"
-    assert list(dataset[panel.lines[0].x][:2]) == ["2021-01", "2021-02"]
+    assert dataset.dtype(panel.artists[0].x) == "calendarPeriod"
+    assert list(dataset[panel.artists[0].x][:2]) == ["2021-01", "2021-02"]
 
 
 def test_instants_still_make_a_utc_axis():
@@ -245,7 +245,7 @@ def test_a_packages_date_column_is_drawn_on_a_calendar_day_axis(tmp_path: Path):
     fig.configure(id="dates", title="Dates")
     panel = project.add_figure(fig).panels[0]
     assert panel.x_axis.calendar == "CalendarDay"
-    assert (panel.lines[0].data, panel.lines[0].x, panel.lines[0].array) == ("dated", "date", "v")
+    assert (panel.artists[0].data, panel.artists[0].x, panel.artists[0].array) == ("dated", "date", "v")
 
 
 def test_a_packages_dates_as_months_are_the_figures_own_copy(tmp_path: Path):
@@ -256,7 +256,7 @@ def test_a_packages_dates_as_months_are_the_figures_own_copy(tmp_path: Path):
     project.add_dataset(package)
     fig.configure(id="months", title="Months")
     panel = project.add_figure(fig).panels[0]
-    line = panel.lines[0]
+    line = panel.artists[0]
     # The months are the script's, not a column of the package: one artist
     # draws columns of one table, so both are the figure's own copy.
     assert panel.x_axis.calendar == "monthOrdinal1970"

@@ -19,7 +19,7 @@ def main() -> None:
         title="Force on the rig",
         data=LOGS_PACKAGE,
         x="",
-        y=[("force", "Force")],
+        artists=[("force", "Force")],
         caption="Each run loads the spring and releases it; a run logged since the last build is drawn after the others.",
         y_axis=AxisDataType.continuous(label="Force", unit="N"),
     )

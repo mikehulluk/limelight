@@ -24,7 +24,7 @@ from limelight.writer import FigureViewAction, LimelightProject, axes_action_add
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     project = LimelightProject(title="Rect", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
+    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)
     project.add_figure_view(id="view", ref="fig", actions=[FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds))])

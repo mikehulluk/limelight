@@ -20,7 +20,7 @@ def main() -> None:
         title="Monthly revenue",
         data="monthly-revenue",
         x="",
-        y=[("revenue", "Revenue")],
+        artists=[("revenue", "Revenue")],
         caption=(
             "The x-axis comes from the dataset's regular calendar Index (one row per month of "
             "2024), not from an explicit x column."

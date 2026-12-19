@@ -545,17 +545,7 @@ def _limits(name: str, range_: Any) -> _writer.AxesAction:
     return make(lower, upper)
 
 
-# The order the writer draws a panel's artists in, by kind.
-_ARTIST_ORDER = (pfig.Image, pfig.Line, pfig.Scatter, pfig.Stem, pfig.TimeSeries)
-
-
 def _panel(panel: pfig.Panel, recordings: Mapping[str, ss.RecordingSpec]) -> Panel:
-    order = [next(index for index, kind in enumerate(_ARTIST_ORDER) if isinstance(artist, kind))
-             for artist in panel.artists]
-    if order != sorted(order):
-        _refuse(f"panel {panel.id!r} draws its artists in an order a project cannot keep: images, then lines, "
-                "scatters, stems and timeSeries, each kind together")
-
     def x_of(artist: Any) -> str:
         # A scatter's and a stem's x is said in a project: the table's x column when the format leaves it out.
         if artist.x is not None:
@@ -566,34 +556,39 @@ def _panel(panel: pfig.Panel, recordings: Mapping[str, ss.RecordingSpec]) -> Pan
                     "its x said")
         return table.x
 
-    images, lines, scatters, stems, series = [], [], [], [], []
+    # A panel of one dataset says it once, as a project's own panels do.
+    # (A timeSeries and an image always say theirs.)
+    used = {artist.data for artist in panel.artists}
+    data = used.pop() if len(used) == 1 else None
+    plotted = (lambda artist: None) if data is not None else (lambda artist: artist.data)
+    artists: list[Any] = []
     for artist in panel.artists:
         common = {"label": artist.label, "visible_when": _match(artist.visible_when)}
         if isinstance(artist, pfig.Image):
-            images.append(ImageArtist(
+            artists.append(ImageArtist(
                 data=artist.data, image=artist.image, **common, colormap=artist.colormap, vmin=artist.vmin,
                 vmax=artist.vmax, scale=artist.scale, colorbar=artist.colorbar, color_label=artist.color_label,
                 interpolation=artist.interpolation, aspect=artist.aspect, alpha=artist.alpha,
                 missing_color=artist.missing_color))
         elif isinstance(artist, pfig.Line):
             fill = artist.fill
-            lines.append(LineArtist(
-                array=artist.y, data=artist.data, x=artist.x, **common, alpha=artist.alpha, color=artist.color,
+            artists.append(LineArtist(
+                array=artist.y, data=plotted(artist), x=artist.x, **common, alpha=artist.alpha, color=artist.color,
                 linestyle=artist.line_style, linewidth=artist.line_width, draw_style=artist.draw_style,
                 marker=artist.marker, missing_marker=artist.missing_marker,
                 fill_color=None if fill is None else fill.color, fill_alpha=None if fill is None else fill.alpha,
                 fill_baseline=None if fill is None else fill.baseline))
         elif isinstance(artist, pfig.Scatter):
-            scatters.append(ScatterArtist(
-                array=artist.y, data=artist.data, x=x_of(artist), **common, color_by=artist.color_by,
+            artists.append(ScatterArtist(
+                array=artist.y, data=plotted(artist), x=x_of(artist), **common, color_by=artist.color_by,
                 size_by=artist.size_by, color=artist.color, marker=artist.marker, alpha=artist.alpha,
                 size=artist.size, colorbar=artist.colorbar, color_label=artist.color_label,
                 edge_color=artist.edge_color, edge_width=artist.edge_width))
         elif isinstance(artist, pfig.Stem):
-            stems.append(StemArtist(array=artist.y, data=artist.data, x=x_of(artist), **common,
+            artists.append(StemArtist(array=artist.y, data=plotted(artist), x=x_of(artist), **common,
                                     baseline=artist.baseline, color=artist.color))
         else:
-            series.append(TimeSeriesArtist(
+            artists.append(TimeSeriesArtist(
                 data=artist.data, array=artist.y, **common, target_buckets=artist.target_buckets,
                 color=artist.color, fill_color=artist.fill_color, fill_alpha=artist.fill_alpha,
                 missing_marker=artist.missing_marker))
@@ -601,16 +596,8 @@ def _panel(panel: pfig.Panel, recordings: Mapping[str, ss.RecordingSpec]) -> Pan
                if getattr(axis, "limits", None) is not None]
     actions += [_decoration(decoration) for decoration in panel.decorations]
     frame = panel.frame
-    # A panel of one dataset says it once, as a project's own panels do.
-    # (A timeSeries and an image always say theirs.)
-    used = {artist.data for artist in panel.artists}
-    data = used.pop() if len(used) == 1 else None
-    if data is not None:
-        lines, scatters, stems = ([dataclasses.replace(artist, data=None) for artist in kind]
-                                  for kind in (lines, scatters, stems))
     return Panel(
-        id=panel.id, data=data, lines=lines, scatters=scatters, stems=stems, time_series=series, images=images,
-        actions=actions, x_axis=_axis(panel.x), y_axis=_axis(panel.y), title=panel.title, caption=panel.caption,
+        id=panel.id, data=data, artists=artists, actions=actions, x_axis=_axis(panel.x), y_axis=_axis(panel.y), title=panel.title, caption=panel.caption,
         height=panel.height, legend=panel.legend,
         frame=None if frame is None else (frame.left, frame.bottom, frame.width, frame.height))
 

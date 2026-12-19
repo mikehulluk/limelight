@@ -146,7 +146,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         id="both",
         title="Two channels",
         panels=[Panel(
-            time_series=[TimeSeriesArtist(data="rec", array="ch0", label="A"), TimeSeriesArtist(data="rec", array="ch1", label="B")],
+            artists=[TimeSeriesArtist(data="rec", array="ch0", label="A"), TimeSeriesArtist(data="rec", array="ch1", label="B")],
             data="rec",
             x_axis=AxisDataType.continuous(label="Sample"),
             y_axis=AxisDataType.continuous(label="Value"),

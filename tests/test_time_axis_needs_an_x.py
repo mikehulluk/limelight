@@ -20,7 +20,7 @@ def _package(tmp_path: Path, *, line_x: str = "", **x) -> dict:
     project = LimelightProject(title="Time axis", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 3.0]}, **x))
     project.add_figure(Figure.line(
-        id="fig", title="Fig", data="src", x=line_x, y=["y"],
+        id="fig", title="Fig", data="src", x=line_x, artists=["y"],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
     ))
     project.write(tmp_path / "pkg.llf")

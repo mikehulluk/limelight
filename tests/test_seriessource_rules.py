@@ -37,7 +37,7 @@ def _two_part_recording(folder: Path, *, second_start: str) -> Path:
 def _line_points(tmp_path: Path, ssrec: Path) -> list[tuple[float, float]]:
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(read_dataset(ssrec))
-    project.add_figure(Figure.line(id="f", title="f", data="p", x="", y=["y"]))
+    project.add_figure(Figure.line(id="f", title="f", data="p", x="", artists=["y"]))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
@@ -79,8 +79,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
 
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
-    project.add_figure(Figure.line(id="f", title="f", data="d", x="unused", y=[],
-                                   time_series=[TimeSeriesArtist(data="d", array="y")]))
+    project.add_figure(Figure.line(id="f", title="f", data="d", x="unused", artists=[TimeSeriesArtist(data="d", array="y")]))
     folder = project.write(tmp_path / "pkg.llf")
     csv = tmp_path / "d.csv"
     csv.write_text(csv.read_text().replace("2.0", "7.0"))

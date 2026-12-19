@@ -64,8 +64,7 @@ def _figure(waves: Path, *extra: object) -> Figure:
         title="Waves",
         panels=[
             Panel(
-                lines=[LineArtist("y", label="Wave")],
-                scatters=[ScatterArtist("y", data="marks", x="time", label="Marks")],
+                artists=[LineArtist("y", label="Wave"), ScatterArtist("y", data="marks", x="time", label="Marks")],
                 data="waves",
                 x="time",
             )
@@ -182,5 +181,5 @@ def test_a_figure_added_to_a_report_brings_its_datasets(tmp_path: Path) -> None:
 def test_a_line_figure_takes_its_x_axis_from_the_datasets_index(tmp_path: Path) -> None:
     package = read_dataset(_waves(tmp_path))
     report = LimelightProject(title="report", authors=["tests"])
-    spec = report.add_figure(Figure.line(id="line", title="Line", data=package, x="time", y=["y"]))
+    spec = report.add_figure(Figure.line(id="line", title="Line", data=package, x="time", artists=["y"]))
     assert spec.panels[0].x_axis.kind == "continuous" and spec.panels[0].data == "waves"

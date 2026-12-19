@@ -822,6 +822,9 @@ class CapturingAxes:
         # The control parameters this panel's `visible_when=` matches name,
         # by id: adding the figure adds them, and its package carries them.
         self.control_parameters: dict[str, Any] = {}
+        # Every artist recorded, in the order drawn: its kind and its place
+        # in that kind's list. The panel draws them in this order.
+        self._order: list[tuple[str, int]] = []
 
     def _recorded_artists(self) -> list[list[Any]]:
         return [self.lines, self.scatters, self.stems, [artist for artist, _ in self._series],
@@ -1120,6 +1123,7 @@ class CapturingAxes:
             fill_baseline=fill_baseline if captured_fill is not None else None,
         )
         self.lines.append(artist)
+        self._order.append(("line", len(self.lines) - 1))
         self._note_categories(x, y)
         self._plotted.append(_Plotted(x=x, y=y, artist=artist, mpl_line=line))
         uncaptured.report()
@@ -1244,6 +1248,7 @@ class CapturingAxes:
             missing_marker=None if show_missing else "none",
         )
         self._series.append((artist, ref))
+        self._order.append(("series", len(self._series) - 1))
         if dates is not None:
             self._note_x_dates(dates)
 
@@ -1387,6 +1392,7 @@ class CapturingAxes:
         self.dataset.add_written(key, Dataset(out.spec))
         artist = ImageArtist(data="", image=key, **style)
         self._images.append((artist, ("written", key), mappable))
+        self._order.append(("image", len(self._images) - 1))
 
     @staticmethod
     def _image_values(array: Any) -> np.ndarray:
@@ -1612,6 +1618,7 @@ class CapturingAxes:
         artist = ImageArtist(data="", image=name, colorbar=colorbar, color_label=color_label, **style)
         # Its colour bar is said here, not read from the preview.
         self._images.append((artist, ref, None))
+        self._order.append(("image", len(self._images) - 1))
         return drawn.mappable
 
     # -- stem -----------------------------------------------------------------
@@ -1688,6 +1695,7 @@ class CapturingAxes:
                 color=captured_color,
             )
         )
+        self._order.append(("stem", len(self.stems) - 1))
         self._note_categories(x, y)
         uncaptured.report()
         return StemContainer((markerline, stemlines, None), label=label)
@@ -1954,6 +1962,7 @@ class CapturingAxes:
             )
         )
         self._scatter_collections.append(collection)
+        self._order.append(("scatter", len(self.scatters) - 1))
         self._note_categories(x, y)
         uncaptured.report()
         return collection
@@ -2245,14 +2254,19 @@ class CapturingAxes:
             y_axis = AxisDataType.continuous(label=self.y_label, scale=self.y_scale, share_group=self.share_y,
                                              inverted=y_inverted)
 
+        by_kind = {
+            "line": [bound(line) for line in self.lines],
+            "scatter": [bound(self._with_colorbar(scatter, collection))
+                        for scatter, collection in zip(self.scatters, self._scatter_collections)],
+            "stem": [bound(stem) for stem in self.stems],
+            "series": [dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, written))
+                       for artist, ref in self._series],
+            "image": [dataclasses.replace(self._image_with_colorbar(artist, mappable),
+                                          data=self.dataset.series_dataset_id(ref, written))
+                      for artist, ref, mappable in self._images],
+        }
         return Panel(
-            lines=[bound(line) for line in self.lines],
-            scatters=[bound(self._with_colorbar(scatter, collection)) for scatter, collection in zip(self.scatters, self._scatter_collections)],
-            stems=[bound(stem) for stem in self.stems],
-            time_series=[dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, written)) for artist, ref in self._series],
-            images=[dataclasses.replace(self._image_with_colorbar(artist, mappable),
-                                        data=self.dataset.series_dataset_id(ref, written))
-                    for artist, ref, mappable in self._images],
+            artists=[by_kind[kind][index] for kind, index in self._order],
             actions=[resolved(action) for action in self.actions],
             data=data,
             title=self.title,

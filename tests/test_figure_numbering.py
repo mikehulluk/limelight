@@ -21,7 +21,7 @@ def _project() -> LimelightProject:
     project = LimelightProject(title="Numbering", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     for spec_id in ("prey", "predator"):
-        project.add_figure(Figure.line(id=spec_id, title=spec_id, data="src", x="x", y=["y"]))
+        project.add_figure(Figure.line(id=spec_id, title=spec_id, data="src", x="x", artists=["y"]))
     return project
 
 

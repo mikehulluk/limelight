@@ -843,16 +843,16 @@ def _optional_frame(value: Frame | None) -> str:
 class Panel:
     """One panel of a figure: the AxesSpec the manifest carries, in Python.
 
-    Every field of an `AxesSpec` is here. The artists are the panel's
-    `actions` of the `AddData` kind, one list per kind of artist, and
-    `actions` itself takes the rest - the limits and decorators the
-    `axes_action_*` helpers build. `data` and `x` are the dataset and the x
+    Every field of an `AxesSpec` is here. `artists` are the panel's
+    `actions` of the `AddData` kind, drawn in the order given, and `actions`
+    takes the rest - the limits and decorators the `axes_action_*` helpers
+    build. `data` and `x` are the dataset and the x
     column the artists on this panel plot against unless one names its own,
     so a panel says them once and a panel showing another dataset differs
     from its neighbours in that one line.
 
-    `lines` takes a shorthand as well as a LineArtist: an array name, or an
-    (array, label) pair.
+    `artists` takes a shorthand for a line as well as the artists: an array
+    name, or an (array, label) pair.
 
     Panels without a `frame` are stacked top to bottom in the order they are
     given, each `height` tall relative to the others (all 1 by default); a
@@ -863,12 +863,7 @@ class Panel:
     linked only when their `y_axis` names the same `share_group`.
     """
 
-    lines: Sequence["str | tuple[str, str] | LineArtist"] = ()
-    scatters: Sequence["ScatterArtist"] = ()
-    stems: Sequence["StemArtist"] = ()
-    time_series: Sequence["TimeSeriesArtist"] = ()
-    # Drawn first, under the panel's other artists.
-    images: Sequence["ImageArtist"] = ()
+    artists: Sequence["str | tuple[str, str] | Artist"] = ()
     # Limits and decorators: what an AxesAction can be besides AddData.
     actions: Sequence["AxesAction"] = ()
     x_axis: "AxisDataType | None" = None
@@ -885,16 +880,16 @@ class Panel:
     legend: bool | None = None
 
 
-def _to_lines(items: Sequence["str | tuple[str, str] | LineArtist"]) -> list["LineArtist"]:
-    lines: list[LineArtist] = []
-    for item in items:
-        if isinstance(item, LineArtist):
-            lines.append(item)
-        elif isinstance(item, tuple):
-            lines.append(LineArtist(array=item[0], label=item[1]))
-        else:
-            lines.append(LineArtist(array=item, label=item))
-    return lines
+def _to_artist(item: "str | tuple[str, str] | Artist") -> "Artist":
+    """An artist, from itself or a line's shorthand."""
+    if isinstance(item, tuple):
+        return LineArtist(array=item[0], label=item[1])
+    if isinstance(item, str):
+        return LineArtist(array=item, label=item)
+    if not isinstance(item, (LineArtist, ScatterArtist, StemArtist, TimeSeriesArtist, ImageArtist)):
+        raise TypeError(f"a panel's artist is a LineArtist, ScatterArtist, StemArtist, TimeSeriesArtist or "
+                        f"ImageArtist (or a line's array name), not {type(item).__name__}")
+    return item
 
 
 @dataclass
@@ -961,6 +956,10 @@ class StemArtist:
     baseline: float | None = None
     color: str | None = None
     visible_when: "TextControlParameterMatch | None" = None
+
+
+# What a panel draws, in its order.
+Artist = LineArtist | ScatterArtist | StemArtist | TimeSeriesArtist | ImageArtist
 
 
 @dataclass(frozen=True)
@@ -1204,127 +1203,134 @@ class FigureSpec:
         default_x = panel.x
         actions: list[str] = []
 
-        for image in panel.images:
-            payload = _record(
-                [
-                    ("id", _quote(image.id or f"{image.image}-image")),
-                    ("image", _quote(_column_ref(image.data, image.image))),
-                    ("label", _optional_display_text(image.label)),
-                    ("colormap", _optional_text(image.colormap)),
-                    ("vmin", _optional_double(image.vmin)),
-                    ("vmax", _optional_double(image.vmax)),
-                    ("scale", _optional_enum("ImageScale", IMAGE_SCALES, image.scale)),
-                    ("colorbar", _optional_bool(image.colorbar)),
-                    ("colorLabel", _optional_display_text(image.color_label)),
-                    ("interpolation", _optional_enum("ImageInterpolation", IMAGE_INTERPOLATIONS, image.interpolation)),
-                    ("aspect", _optional_enum("ImageAspect", IMAGE_ASPECTS, image.aspect)),
-                    ("alpha", _optional_double(image.alpha)),
-                    ("missingColor", _optional_text(image.missing_color)),
-                    ("visibleWhen", _optional_expr(
-                        "Limelight.TextControlParameterMatch",
-                        image.visible_when.render() if image.visible_when is not None else None,
-                    )),
-                ]
-            )
-            plot_artist = _constructor("Limelight.PlotArtist.image", payload)
-            actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
+        for item in panel.artists:
+            artist = _to_artist(item)
+            if isinstance(artist, ImageArtist):
+                image = artist
+                payload = _record(
+                    [
+                        ("id", _quote(image.id or f"{image.image}-image")),
+                        ("image", _quote(_column_ref(image.data, image.image))),
+                        ("label", _optional_display_text(image.label)),
+                        ("colormap", _optional_text(image.colormap)),
+                        ("vmin", _optional_double(image.vmin)),
+                        ("vmax", _optional_double(image.vmax)),
+                        ("scale", _optional_enum("ImageScale", IMAGE_SCALES, image.scale)),
+                        ("colorbar", _optional_bool(image.colorbar)),
+                        ("colorLabel", _optional_display_text(image.color_label)),
+                        ("interpolation", _optional_enum("ImageInterpolation", IMAGE_INTERPOLATIONS, image.interpolation)),
+                        ("aspect", _optional_enum("ImageAspect", IMAGE_ASPECTS, image.aspect)),
+                        ("alpha", _optional_double(image.alpha)),
+                        ("missingColor", _optional_text(image.missing_color)),
+                        ("visibleWhen", _optional_expr(
+                            "Limelight.TextControlParameterMatch",
+                            image.visible_when.render() if image.visible_when is not None else None,
+                        )),
+                    ]
+                )
+                plot_artist = _constructor("Limelight.PlotArtist.image", payload)
+                actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
-        for line in _to_lines(panel.lines):
-            artist_id = line.id or f"{line.array}-line"
-            data = line.data or default_data
-            x_column = line.x or default_x
-            x_override = _column_ref(data, x_column) if x_column else None
-            visible_when = line.visible_when.render() if line.visible_when is not None else None
-            payload = _record(
-                [
-                    ("id", _quote(artist_id)),
-                    ("y", _quote(_column_ref(data, line.array))),
-                    ("label", _optional_display_text(line.label)),
-                    ("alpha", _optional_double(line.alpha)),
-                    ("xOverride", _optional_text(x_override)),
-                    ("color", _optional_text(line.color)),
-                    ("linestyle", _optional_text(line.linestyle)),
-                    ("linewidth", _optional_double(line.linewidth)),
-                    ("drawStyle", _optional_enum("DrawStyle", DRAW_STYLES, line.draw_style)),
-                    ("missingMarker", _optional_enum("MissingMarker", MISSING_MARKERS, line.missing_marker)),
-                    ("marker", _optional_text(line.marker)),
-                    ("fillColor", _optional_text(line.fill_color)),
-                    ("fillAlpha", _optional_double(line.fill_alpha)),
-                    ("fillBaseline", _optional_double(line.fill_baseline)),
-                    ("visibleWhen", _optional_expr("Limelight.TextControlParameterMatch", visible_when)),
-                ]
-            )
-            plot_artist = _constructor("Limelight.PlotArtist.line", payload)
-            actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
+            elif isinstance(artist, LineArtist):
+                line = artist
+                artist_id = line.id or f"{line.array}-line"
+                data = line.data or default_data
+                x_column = line.x or default_x
+                x_override = _column_ref(data, x_column) if x_column else None
+                visible_when = line.visible_when.render() if line.visible_when is not None else None
+                payload = _record(
+                    [
+                        ("id", _quote(artist_id)),
+                        ("y", _quote(_column_ref(data, line.array))),
+                        ("label", _optional_display_text(line.label)),
+                        ("alpha", _optional_double(line.alpha)),
+                        ("xOverride", _optional_text(x_override)),
+                        ("color", _optional_text(line.color)),
+                        ("linestyle", _optional_text(line.linestyle)),
+                        ("linewidth", _optional_double(line.linewidth)),
+                        ("drawStyle", _optional_enum("DrawStyle", DRAW_STYLES, line.draw_style)),
+                        ("missingMarker", _optional_enum("MissingMarker", MISSING_MARKERS, line.missing_marker)),
+                        ("marker", _optional_text(line.marker)),
+                        ("fillColor", _optional_text(line.fill_color)),
+                        ("fillAlpha", _optional_double(line.fill_alpha)),
+                        ("fillBaseline", _optional_double(line.fill_baseline)),
+                        ("visibleWhen", _optional_expr("Limelight.TextControlParameterMatch", visible_when)),
+                    ]
+                )
+                plot_artist = _constructor("Limelight.PlotArtist.line", payload)
+                actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
-        for scatter in panel.scatters:
-            artist_id = scatter.id or f"{scatter.array}-points"
-            data = scatter.data or default_data
-            x_column = scatter.x or default_x
-            payload = _record(
-                [
-                    ("id", _quote(artist_id)),
-                    ("x", _quote(_column_ref(data, x_column))),
-                    ("y", _quote(_column_ref(data, scatter.array))),
-                    ("label", _optional_display_text(scatter.label)),
-                    ("colorBy", _optional_text(_column_ref(data, scatter.color_by) if scatter.color_by else None)),
-                    ("sizeBy", _optional_text(_column_ref(data, scatter.size_by) if scatter.size_by else None)),
-                    ("color", _optional_text(scatter.color)),
-                    ("marker", _optional_text(scatter.marker)),
-                    ("alpha", _optional_double(scatter.alpha)),
-                    ("size", _optional_double(scatter.size)),
-                    ("colorbar", _optional_bool(scatter.colorbar)),
-                    ("colorLabel", _optional_display_text(scatter.color_label)),
-                    ("edgeColor", _optional_text(scatter.edge_color)),
-                    ("edgeWidth", _optional_double(scatter.edge_width)),
-                    ("visibleWhen", _optional_expr(
-                        "Limelight.TextControlParameterMatch",
-                        scatter.visible_when.render() if scatter.visible_when is not None else None,
-                    )),
-                ]
-            )
-            plot_artist = _constructor("Limelight.PlotArtist.scatter", payload)
-            actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
+            elif isinstance(artist, ScatterArtist):
+                scatter = artist
+                artist_id = scatter.id or f"{scatter.array}-points"
+                data = scatter.data or default_data
+                x_column = scatter.x or default_x
+                payload = _record(
+                    [
+                        ("id", _quote(artist_id)),
+                        ("x", _quote(_column_ref(data, x_column))),
+                        ("y", _quote(_column_ref(data, scatter.array))),
+                        ("label", _optional_display_text(scatter.label)),
+                        ("colorBy", _optional_text(_column_ref(data, scatter.color_by) if scatter.color_by else None)),
+                        ("sizeBy", _optional_text(_column_ref(data, scatter.size_by) if scatter.size_by else None)),
+                        ("color", _optional_text(scatter.color)),
+                        ("marker", _optional_text(scatter.marker)),
+                        ("alpha", _optional_double(scatter.alpha)),
+                        ("size", _optional_double(scatter.size)),
+                        ("colorbar", _optional_bool(scatter.colorbar)),
+                        ("colorLabel", _optional_display_text(scatter.color_label)),
+                        ("edgeColor", _optional_text(scatter.edge_color)),
+                        ("edgeWidth", _optional_double(scatter.edge_width)),
+                        ("visibleWhen", _optional_expr(
+                            "Limelight.TextControlParameterMatch",
+                            scatter.visible_when.render() if scatter.visible_when is not None else None,
+                        )),
+                    ]
+                )
+                plot_artist = _constructor("Limelight.PlotArtist.scatter", payload)
+                actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
-        for stem in panel.stems:
-            artist_id = stem.id or f"{stem.array}-stem"
-            data = stem.data or default_data
-            x_column = stem.x or default_x
-            payload = _record(
-                [
-                    ("id", _quote(artist_id)),
-                    ("x", _quote(_column_ref(data, x_column))),
-                    ("y", _quote(_column_ref(data, stem.array))),
-                    ("label", _optional_display_text(stem.label)),
-                    ("baseline", _dhall_float(stem.baseline if stem.baseline is not None else 0.0)),
-                    ("color", _optional_text(stem.color)),
-                    ("visibleWhen", _optional_expr(
-                        "Limelight.TextControlParameterMatch",
-                        stem.visible_when.render() if stem.visible_when is not None else None,
-                    )),
-                ]
-            )
-            plot_artist = _constructor("Limelight.PlotArtist.stem", payload)
-            actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
+            elif isinstance(artist, StemArtist):
+                stem = artist
+                artist_id = stem.id or f"{stem.array}-stem"
+                data = stem.data or default_data
+                x_column = stem.x or default_x
+                payload = _record(
+                    [
+                        ("id", _quote(artist_id)),
+                        ("x", _quote(_column_ref(data, x_column))),
+                        ("y", _quote(_column_ref(data, stem.array))),
+                        ("label", _optional_display_text(stem.label)),
+                        ("baseline", _dhall_float(stem.baseline if stem.baseline is not None else 0.0)),
+                        ("color", _optional_text(stem.color)),
+                        ("visibleWhen", _optional_expr(
+                            "Limelight.TextControlParameterMatch",
+                            stem.visible_when.render() if stem.visible_when is not None else None,
+                        )),
+                    ]
+                )
+                plot_artist = _constructor("Limelight.PlotArtist.stem", payload)
+                actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
-        for time_series in panel.time_series:
-            artist_id = time_series.id or f"{time_series.array}-timeseries"
-            visible_when = time_series.visible_when.render() if time_series.visible_when is not None else None
-            payload = _record(
-                [
-                    ("id", _quote(artist_id)),
-                    ("series", _quote(_column_ref(time_series.data, time_series.array))),
-                    ("label", _optional_display_text(time_series.label)),
-                    ("targetBuckets", _optional_natural(time_series.target_buckets)),
-                    ("color", _optional_text(time_series.color)),
-                    ("fillColor", _optional_text(time_series.fill_color)),
-                    ("fillAlpha", _optional_double(time_series.fill_alpha)),
-                    ("missingMarker", _optional_enum("MissingMarker", MISSING_MARKERS, time_series.missing_marker)),
-                    ("visibleWhen", _optional_expr("Limelight.TextControlParameterMatch", visible_when)),
-                ]
-            )
-            plot_artist = _constructor("Limelight.PlotArtist.timeSeries", payload)
-            actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
+            else:
+                time_series = artist
+                artist_id = time_series.id or f"{time_series.array}-timeseries"
+                visible_when = time_series.visible_when.render() if time_series.visible_when is not None else None
+                payload = _record(
+                    [
+                        ("id", _quote(artist_id)),
+                        ("series", _quote(_column_ref(time_series.data, time_series.array))),
+                        ("label", _optional_display_text(time_series.label)),
+                        ("targetBuckets", _optional_natural(time_series.target_buckets)),
+                        ("color", _optional_text(time_series.color)),
+                        ("fillColor", _optional_text(time_series.fill_color)),
+                        ("fillAlpha", _optional_double(time_series.fill_alpha)),
+                        ("missingMarker", _optional_enum("MissingMarker", MISSING_MARKERS, time_series.missing_marker)),
+                        ("visibleWhen", _optional_expr("Limelight.TextControlParameterMatch", visible_when)),
+                    ]
+                )
+                plot_artist = _constructor("Limelight.PlotArtist.timeSeries", payload)
+                actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
         actions.extend(action.render() for action in panel.actions)
         return actions
@@ -2120,22 +2126,18 @@ class Figure:
         title: str,
         data: Any,
         x: str,
-        y: Sequence["str | tuple[str, str] | LineArtist"] = (),
+        artists: Sequence["str | tuple[str, str] | Artist"] = (),
         caption: str | None = None,
         x_axis: AxisDataType | None = None,
         y_axis: AxisDataType | None = None,
-        scatter: Sequence["ScatterArtist"] = (),
-        stem: Sequence["StemArtist"] = (),
-        time_series: Sequence["TimeSeriesArtist"] = (),
         actions: Sequence["AxesAction"] = (),
         forms: Sequence[FormSpec] = (),
-        map_specs: Sequence["MapSpec"] = (),
-        table_views: Sequence["TableViewSpec"] = (),
         size: FigureSize | None = None,
         datasets: Sequence[Any] = (),
     ) -> "Figure":
         """A figure of one panel, drawn from one dataset: `data` is its id, or
-        the dataset itself (or its `.ssrec` path), which the figure then draws from.
+        the dataset itself (or its `.ssrec` path), which the figure then draws
+        from. `artists` are the panel's, in their order (`Panel.artists`).
 
         With no `x_axis`, the dataset's x column says what kind it is: moments
         or dates get a timeSeries axis; anything else (elapsed time included)
@@ -2144,10 +2146,7 @@ class Figure:
         named = isinstance(data, str) and not data.endswith(".ssrec")  # a dataset's id
         given = [] if named else [as_dataset(data)]
         panel = Panel(
-            lines=list(y),
-            scatters=list(scatter),
-            stems=list(stem),
-            time_series=list(time_series),
+            artists=list(artists),
             actions=list(actions),
             x_axis=x_axis,
             y_axis=y_axis or AxisDataType.continuous(label="Value"),
@@ -2160,8 +2159,6 @@ class Figure:
             panels=[panel],
             caption=caption,
             size=size,
-            map_specs=map_specs,
-            table_views=table_views,
             forms=forms,
             datasets=[*given, *datasets],
         )

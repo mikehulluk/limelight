@@ -80,7 +80,7 @@ def test_imshow_is_an_image_placed_by_its_extent():
     spec, project = _captured(fig)
 
     [panel] = spec.panels
-    [artist] = panel.images
+    [artist] = panel.artists
     assert (artist.colormap, artist.vmin, artist.vmax, artist.interpolation, artist.alpha, artist.aspect) == (
         "magma", 0.0, 20.0, "nearest", 0.5, "auto")
     assert (artist.colorbar, artist.color_label) == (True, "Counts")
@@ -98,7 +98,7 @@ def test_imshow_by_default_is_upside_down_over_row_numbers():
     ax.imshow(np.zeros((2, 3)))
     spec, project = _captured(fig)
     [panel] = spec.panels
-    [artist] = panel.images
+    [artist] = panel.artists
     assert panel.y_axis.inverted is True
     assert (artist.colormap, artist.aspect, artist.colorbar) == ("viridis", "equal", False)
     opened, reader = _image_reader_of(project, artist)
@@ -110,7 +110,7 @@ def test_a_log_norm_is_a_log_scale_with_its_lower_end():
     fig, ax = mpl_subplots()
     ax.imshow(np.array([[1.0, 10.0], [100.0, 1000.0]]), norm=LogNorm())
     spec, _ = _captured(fig)
-    [artist] = spec.panels[0].images
+    [artist] = spec.panels[0].artists
     assert (artist.scale, artist.vmin, artist.vmax) == ("log", 1.0, 1000.0)
 
 
@@ -121,7 +121,7 @@ def test_pcolormesh_stores_its_edges_on_a_time_x_axis():
     ax.pcolormesh(times, frequencies, np.arange(30.0).reshape(3, 10), cmap="inferno")
     spec, project = _captured(fig)
     [panel] = spec.panels
-    [artist] = panel.images
+    [artist] = panel.artists
     assert panel.x_axis.kind == "timeSeries"
     assert (artist.colormap, artist.colorbar) == ("inferno", False)
     opened, reader = _image_reader_of(project, artist)
@@ -136,7 +136,7 @@ def test_pcolormesh_takes_centres_and_a_grid_of_them():
     x, y = np.meshgrid(np.array([0.0, 1.0, 3.0]), np.array([5.0, 6.0]))
     ax.pcolormesh(x, y, np.ones((2, 3)), shading="nearest")
     spec, project = _captured(fig)
-    [artist] = spec.panels[0].images
+    [artist] = spec.panels[0].artists
     opened, reader = _image_reader_of(project, artist)
     with opened:
         np.testing.assert_array_equal(reader.column_axis.centres(), [0.0, 1.0, 3.0])
@@ -179,7 +179,7 @@ def test_a_built_image_is_drawn_upright_with_its_colour_bar(tmp_path: Path):
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
     project.add_figure(Figure(id="cam", title="Camera", panels=[Panel(
-        images=[ImageArtist(data="camera", image="frame", colormap="gray", missing_color="red")],
+        artists=[ImageArtist(data="camera", image="frame", colormap="gray", missing_color="red")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.continuous(inverted=True),
     )]))
     figure = _render(project, tmp_path, "cam")
@@ -196,7 +196,7 @@ def test_uneven_cells_are_drawn_cell_by_cell(tmp_path: Path):
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
     project.add_figure(Figure(id="cam", title="Camera", panels=[Panel(
-        images=[ImageArtist(data="camera", image="frame", colorbar=False)],
+        artists=[ImageArtist(data="camera", image="frame", colorbar=False)],
     )]))
     figure = _render(project, tmp_path, "cam")
     [axes] = figure.axes
@@ -213,7 +213,7 @@ def _land(tmp_path: Path, colormap: str) -> LimelightProject:
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
     project.add_figure(Figure(id="land", title="Land", panels=[Panel(
-        images=[ImageArtist(data="land", image="cover", colormap=colormap)])]))
+        artists=[ImageArtist(data="land", image="cover", colormap=colormap)])]))
     return project
 
 
@@ -249,7 +249,7 @@ def test_a_captured_image_round_trips_through_a_figure_package(tmp_path: Path):
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure_package(written)
     [spec] = project.figures
-    [built] = spec.panels[0].images
+    [built] = spec.panels[0].artists
     assert (built.colormap, built.color_label) == ("cividis", "Level")
     figure = _render(project, tmp_path, "img")
     assert any(isinstance(child, AxesImage) for child in figure.axes[0].get_children())
@@ -265,7 +265,7 @@ def test_ax_image_draws_a_recordings_image_and_records_it(tmp_path: Path):
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(dataset)
     spec = project.add_figure(fig.configure(id="cam", title="Camera"))
-    [artist] = spec.panels[0].images
+    [artist] = spec.panels[0].artists
     assert (artist.data, artist.image, artist.colormap, artist.color_label) == ("camera", "frame", "plasma", "Light")
     figure = _render(project, tmp_path, "cam")
     assert figure.axes[1].get_ylabel() == "Light"
@@ -303,6 +303,6 @@ def test_an_image_beside_a_shared_datasets_series_is_found(tmp_path: Path):
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(signal)
     spec = project.add_figure(fig.configure(id="both", title="Both"))
-    [image] = spec.panels[0].images
+    [image] = spec.panels[0].artists
     assert image.data in {dataset.id for dataset in project.datasets}
     _render(project, tmp_path, "both")

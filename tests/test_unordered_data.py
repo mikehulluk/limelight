@@ -58,15 +58,14 @@ def test_a_table_without_x_has_none(tmp_path: Path) -> None:
 
 def test_a_phase_plot_follows_the_rows_of_a_table_without_x(tmp_path: Path) -> None:
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id="f", title="f", data=_orbit(), x="a", y=["b"]))
+    project.add_figure(Figure.line(id="f", title="f", data=_orbit(), x="a", artists=["b"]))
     [line] = _points(project, tmp_path / "pkg.llf", "f")
     assert line == _zipped(A, B)
 
 
 def test_a_scatter_puts_any_column_on_either_axis(tmp_path: Path) -> None:
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id="f", title="f", data=_orbit(), x="a", y=[],
-                                   scatter=[ScatterArtist(array="a", x="b")]))
+    project.add_figure(Figure.line(id="f", title="f", data=_orbit(), x="a", artists=[ScatterArtist(array="a", x="b")]))
     [scatter] = _points(project, tmp_path / "pkg.llf", "f")
     assert scatter == _zipped(B, A)
 
@@ -74,8 +73,7 @@ def test_a_scatter_puts_any_column_on_either_axis(tmp_path: Path) -> None:
 def test_a_table_with_x_may_be_drawn_along_another_column(tmp_path: Path) -> None:
     # The x column is a line's default x, never its only one.
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id="f", title="f", data=_orbit(x="t"), x="a", y=["b"],
-                                   scatter=[ScatterArtist(array="t", x="b")]))
+    project.add_figure(Figure.line(id="f", title="f", data=_orbit(x="t"), x="a", artists=["b", ScatterArtist(array="t", x="b")]))
     line, scatter = _points(project, tmp_path / "pkg.llf", "f")
     assert line == _zipped(A, B)
     assert scatter == _zipped(B, ANGLES)

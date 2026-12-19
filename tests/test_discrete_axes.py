@@ -34,7 +34,7 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
         title="Fig",
         data="a",
         x="t",
-        y=[LineArtist("event", data=dataset_id, label=dataset_id) for dataset_id in values],
+        artists=[LineArtist("event", data=dataset_id, label=dataset_id) for dataset_id in values],
         x_axis=AxisDataType.continuous(label="t"),
         y_axis=AxisDataType.discrete(label="Event", categories=categories),
     ))
@@ -134,7 +134,7 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
         id="fig",
         title="Fig",
         panels=[Panel(
-            stems=[StemArtist("event")], data="src", x="t",
+            artists=[StemArtist("event")], data="src", x="t",
             x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
         )],
     ))
@@ -149,7 +149,7 @@ def test_text_on_a_continuous_axis_is_refused_when_opened(tmp_path: Path) -> Non
     # Text that does not read as a number would be a point left out, unseen.
     project = LimelightProject(title="Text", authors=["Test"])
     data = csv_dataset(id="d", arrays={"t": [0.0, 1.0, 2.0], "y": ["1", "oops", "3"]})
-    project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", y=["y"]))
+    project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", artists=["y"]))
     with open_limelight(project.write(tmp_path / "text.llf")) as package:
         manifest = package.manifest_json()
         with pytest.raises(LimelightError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
@@ -161,7 +161,7 @@ def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> Non
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
     project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="t",
-        y=[LineArtist("event", linestyle="none", marker="x")],
+        artists=[LineArtist("event", linestyle="none", marker="x")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
     ))
     folder = tmp_path / "pkg.llf"
@@ -182,7 +182,7 @@ def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDa
         id="fig",
         title="Fig",
         panels=[
-            Panel(lines=[LineArtist("v", x="k", data=data)], data=data, x="k", x_axis=x_axis, y_axis=AxisDataType.continuous())
+            Panel(artists=[LineArtist("v", x="k", data=data)], data=data, x="k", x_axis=x_axis, y_axis=AxisDataType.continuous())
             for data, x_axis in (("top", top_axis), ("bottom", bottom_axis))
         ],
     ))
@@ -261,7 +261,7 @@ def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
         id="fig",
         title="Fig",
         panels=[Panel(
-            scatters=[ScatterArtist("event", x="t")], data="src", x="t",
+            artists=[ScatterArtist("event", x="t")], data="src", x="t",
             x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
         )],
     ))
@@ -276,7 +276,7 @@ def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
     project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="t",
-        y=[LineArtist("event", linestyle="none")],
+        artists=[LineArtist("event", linestyle="none")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
     ))
     folder = tmp_path / "pkg.llf"

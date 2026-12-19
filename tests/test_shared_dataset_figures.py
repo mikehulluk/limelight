@@ -85,7 +85,7 @@ def test_a_line_from_a_package_refers_to_it(tmp_path: Path) -> None:
     project = _report(simulation.path)
     spec = project.add_figure(fig)
     (panel,) = spec.panels
-    assert [(line.data, line.array, line.x) for line in panel.lines] == [
+    assert [(line.data, line.array, line.x) for line in panel.artists] == [
         ("simulation", "prey", "time"),
         ("simulation", "predator", "time"),
     ]
@@ -100,7 +100,7 @@ def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path:
     fig, ax = mpl_capture.subplots()
     ax.plot(simulation["prey"])
     project = _report(simulation.path)
-    (line,) = project.add_figure(fig.configure(id="alone", title="Alone")).panels[0].lines
+    (line,) = project.add_figure(fig.configure(id="alone", title="Alone")).panels[0].artists
     assert (line.data, line.array, line.x) == ("simulation", "prey", "time")
 
 
@@ -110,7 +110,7 @@ def test_a_regular_index_column_plots_against_its_index(tmp_path: Path) -> None:
     fig, ax = mpl_capture.subplots()
     ax.plot(monthly["v"])
     project = _report(monthly.path)
-    (line,) = project.add_figure(fig.configure(id="m", title="Monthly")).panels[0].lines
+    (line,) = project.add_figure(fig.configure(id="m", title="Monthly")).panels[0].artists
     assert (line.data, line.array, line.x) == ("monthly", "v", None)
     assert fig.dataset.columns == {}
     _written(project, tmp_path / "report.llf")
@@ -127,7 +127,7 @@ def test_an_hdf_dataset_is_plotted_as_a_line_or_a_series(tmp_path: Path) -> None
     ax.series(recording, "v")
     project = _report(recording.path)
     panel = project.add_figure(fig.configure(id="rec", title="Recording")).panels[0]
-    assert (panel.lines[0].data, panel.time_series[0].data) == ("recording", "recording")
+    assert [artist.data for artist in panel.artists] == ["recording", "recording"]
     assert [dataset.id for dataset in project.datasets] == ["recording"]
     _written(project, tmp_path / "report.llf")
 
@@ -139,7 +139,7 @@ def test_a_line_pairing_two_datasets_is_copied(tmp_path: Path) -> None:
     with pytest.warns(UserWarning, match="is copied into this figure"):
         ax.plot(first["prey"], second["prey"], label="Second against first")
     project = _report(first.path, second.path)
-    (line,) = project.add_figure(fig.configure(id="phase", title="Phase")).panels[0].lines
+    (line,) = project.add_figure(fig.configure(id="phase", title="Phase")).panels[0].artists
     assert line.data is None  # the figure's own dataset
     assert "phase-data" in [dataset.id for dataset in project.datasets]
     _written(project, tmp_path / "report.llf")
@@ -152,7 +152,7 @@ def test_two_packages_columns_of_one_name_get_their_own_artists(tmp_path: Path) 
     ax.plot(first["time"], first["prey"], label="First")
     ax.plot(second["time"], second["prey"], label="Second")
     project = _report(first.path, second.path)
-    lines = project.add_figure(fig.configure(id="both", title="Both")).panels[0].lines
+    lines = project.add_figure(fig.configure(id="both", title="Both")).panels[0].artists
     assert [line.id for line in lines] == [None, "second-prey-line"]
     _written(project, tmp_path / "report.llf")
 
@@ -162,7 +162,7 @@ def test_a_scatter_binds_its_colour_and_size_from_the_same_package(tmp_path: Pat
     fig, ax = mpl_capture.subplots()
     ax.scatter(simulation["prey"], simulation["predator"], c=simulation["weight"], s=simulation["weight"])
     project = _report(simulation.path)
-    (scatter,) = project.add_figure(fig.configure(id="dots", title="Dots")).panels[0].scatters
+    (scatter,) = project.add_figure(fig.configure(id="dots", title="Dots")).panels[0].artists
     assert (scatter.data, scatter.array, scatter.x, scatter.color_by, scatter.size_by) == (
         "simulation", "predator", "prey", "weight", "weight"
     )
@@ -175,7 +175,7 @@ def test_a_scatter_with_colour_computed_here_is_copied(tmp_path: Path) -> None:
     with pytest.warns(UserWarning, match="is copied into this figure"):
         ax.scatter(simulation["prey"], simulation["predator"], c=np.arange(N, dtype=float))
     project = _report(simulation.path)
-    (scatter,) = project.add_figure(fig.configure(id="dots", title="Dots")).panels[0].scatters
+    (scatter,) = project.add_figure(fig.configure(id="dots", title="Dots")).panels[0].artists
     assert scatter.data in (None, "dots-data")
     assert "dots-data" in [dataset.id for dataset in project.datasets]
     _written(project, tmp_path / "report.llf")
@@ -206,7 +206,7 @@ def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path)
     ax.plot(big["v"])
     project = _report(big.path)
     panel = project.add_figure(fig.configure(id="big-figure", title="Big")).panels[0]
-    assert panel.time_series == [] and panel.lines[0].data == "big"
+    assert [(type(artist).__name__, artist.data) for artist in panel.artists] == [("LineArtist", "big")]
     assert [dataset.id for dataset in project.datasets] == ["big"]
 
 
@@ -221,7 +221,7 @@ def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
     ax.plot(days["day"], days["v"])
     project = _report(days.path)
     panel = project.add_figure(fig.configure(id="daily", title="Daily")).panels[0]
-    assert (panel.lines[0].data, panel.lines[0].x) == ("days", "day")
+    assert (panel.artists[0].data, panel.artists[0].x) == ("days", "day")
     assert panel.x_axis.render() == panel.x_axis.render() and "timeSeries" in panel.x_axis.render()
     assert fig.dataset.columns == {}
 

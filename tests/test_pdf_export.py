@@ -514,7 +514,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
 
     project = LimelightProject(title="Window", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))
-    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
+    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     project.add_figure_view(id="fig-view", ref="fig")
     view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\nProse with $x^2$.\n\n{view}\n", base_dir=tmp_path)
