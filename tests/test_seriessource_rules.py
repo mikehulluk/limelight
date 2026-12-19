@@ -41,7 +41,7 @@ def _line_points(tmp_path: Path, ssrec: Path) -> list[tuple[float, float]]:
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
-        [artist] = runtime.figure_specs["f"]["axesSpecs"][0]["actions"]
+        [artist] = runtime.figures["f"].figure.panels[0].artists
         return runtime.plot_series(artist).points
 
 

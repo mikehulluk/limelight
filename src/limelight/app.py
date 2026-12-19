@@ -15,7 +15,6 @@ import pfig
 import seriessource as ss
 
 from .geometry import PageGeometry, StorySpacing, mm_to_px
-from . import refs
 from .datasets import (
     MAX_ARTIST_ROWS,
     TableData,
@@ -30,8 +29,6 @@ from .logging_config import configure_logging
 from .reader import LimelightError, LimelightPackage, open_limelight
 from .semantic import (
     figure_packages,
-    axis_categories,
-    axis_data_type_kind,
     control_parameter_data_type_kind,
     control_parameter_default_min_max,
     optional_field,
@@ -164,16 +161,16 @@ class CategoryAxis:
     is numbered when it first appears.
     """
 
-    def __init__(self, axis_spec: dict[str, Any]) -> None:
-        declared = axis_categories(axis_spec)
-        self.axis_label: str | None = axis_spec.get("label")
+    def __init__(self, axis: pfig.DiscreteAxis) -> None:
+        declared = list(axis.categories) if axis.categories else None
+        self.axis_label: str | None = axis.label
         self.categories: list[str] = list(declared) if declared is not None else []
         self.fixed = declared is not None
         self._index = {category: index for index, category in enumerate(self.categories)}
 
     @classmethod
-    def for_axis(cls, axis_spec: dict[str, Any]) -> "CategoryAxis | None":
-        return cls(axis_spec) if axis_data_type_kind(axis_spec) == "discrete" else None
+    def for_axis(cls, axis: pfig.Axis) -> "CategoryAxis | None":
+        return cls(axis) if isinstance(axis, pfig.DiscreteAxis) else None
 
     def coordinate(self, value: Any) -> float | None:
         if value is None or value == "":
@@ -348,7 +345,7 @@ class StoryFigureViewState:
     figure_view_id: str
     figure_id: str
     index: int | None = None
-    actions: tuple[dict[str, Any], ...] = ()
+    actions: tuple[pfig.Action, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -846,7 +843,7 @@ class LimelightRuntime:
 
     def plot_series(
         self,
-        artist: dict[str, Any],
+        artist: pfig.Line | pfig.Scatter | pfig.Stem,
         *,
         x_categories: CategoryAxis | None = None,
         y_categories: CategoryAxis | None = None,
@@ -856,15 +853,13 @@ class LimelightRuntime:
         category's number. A line breaks (a point of NaNs) where the table's
         part does not join the one before."""
         start_time = self.timing.start()
-        kind = refs.artist_kind(artist)
-        y_table, y_column = refs.parse_column_ref(artist["y"])
-        x_ref = artist["x"] if kind in ("scatter", "stem") else artist.get("xOverride")
-        size_ref = artist.get("sizeBy")
-        color_ref = artist.get("colorBy")
+        dataset_id, y_column = artist.data, artist.y
+        x_column = artist.x
+        size_column = getattr(artist, "size_by", None)
+        color_column = getattr(artist, "color_by", None)
         # One table of one dataset: the package was checked when opened.
-        named = [ref for ref in (x_ref, size_ref, color_ref) if ref is not None]
-        columns = [y_column, *(refs.parse_column_ref(ref)[1] for ref in named)]
-        data = self.table(y_table, columns, x=True, what=f"artist {artist.get('id')!r}: ")
+        named = [column for column in (x_column, size_column, color_column) if column is not None]
+        data = self.table(dataset_id, [y_column, *named], x=True, what=f"{dataset_id}['{y_column}']: ")
         spec_table = data.table
 
         def cells(name: str) -> list[Any]:
@@ -879,8 +874,7 @@ class LimelightRuntime:
 
         # x is a column the artist names (any column: a scatter or a phase
         # plot), or the table's x (positions for a table without one).
-        if x_ref is not None:
-            x_column = refs.parse_column_ref(x_ref)[1]
+        if x_column is not None:
             if x_categories is None:
                 x_values = data.coordinates(x_column)
             else:
@@ -892,19 +886,16 @@ class LimelightRuntime:
                 x_values = [_category_or_none(value) for value in x_values]
 
         size_values: list[float | None] | None = None
-        size_label: str | None = None
-        if size_ref is not None:
-            size_column = refs.parse_column_ref(size_ref)[1]
+        if size_column is not None:
             size_values = data.coordinates(size_column)
-            size_label = size_column
 
         color_values: list[Any | None] | None = None
         color_kind: str | None = None
         color_label: str | None = None
-        if color_ref is not None:
-            color_column = refs.parse_column_ref(color_ref)[1]
+        if color_column is not None:
             raw_color_values = cells(color_column)
-            color_label = artist.get("colorLabel") if artist.get("colorLabel") is not None else color_column
+            given_label = getattr(artist, "color_label", None)
+            color_label = given_label if given_label is not None else color_column
             if spec_table.columns[color_column].dtype in _NUMERIC_DTYPES:
                 color_kind = "continuous"
                 color_values = data.coordinates(color_column)
@@ -912,7 +903,7 @@ class LimelightRuntime:
                 color_kind = "categorical"
                 color_values = [str(value) if value is not None else None for value in raw_color_values]
 
-        breaks = set(data.breaks) if kind == "line" else set()
+        breaks = set(data.breaks) if isinstance(artist, pfig.Line) else set()
         points = []
         sizes = [] if size_values is not None else None
         colors = [] if color_values is not None else None
@@ -932,10 +923,10 @@ class LimelightRuntime:
                 if colors is not None:
                     colors.append(color_values[index])
         series = PlotSeries(
-            label=artist.get("label") or y_column,
+            label=artist.label or y_column,
             points=points,
             sizes=sizes,
-            size_label=size_label,
+            size_label=size_column,
             colors=colors,
             color_kind=color_kind,
             color_label=color_label,
@@ -944,7 +935,7 @@ class LimelightRuntime:
             "data.plot_series",
             start_time,
             [
-                ("dataset", y_table),
+                ("dataset", dataset_id),
                 ("y", y_column),
                 ("points", len(points)),
             ],
@@ -1156,7 +1147,7 @@ class LimelightRuntime:
             figure_view_id=figure_view["id"],
             figure_id=figure_view["ref"],
             index=self.figure_view_number(figure_view),
-            actions=tuple(figure_view["actions"]),
+            actions=self.views[figure_view["id"]][1].actions,
         )
 
 
@@ -1217,18 +1208,16 @@ def figure_controls(figure_spec: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def axis_label(axis_binding: dict[str, Any]) -> str:
-    label = axis_binding.get("label") or ""
-    data_type = axis_binding["dataType"]
-    unit = data_type.get("unit") if isinstance(data_type, dict) else None
+def axis_label(axis: pfig.Axis) -> str:
+    """An axis's label, with its unit (a continuous axis's) after it."""
+    label = axis.label or ""
+    unit = axis.unit if isinstance(axis, pfig.ContinuousAxis) else None
     return f"{label} ({unit})" if unit else label
 
 
-def axis_scale(axis_binding: dict[str, Any]) -> str:
-    data_type = axis_binding["dataType"]
-    if not isinstance(data_type, dict):
-        return "Linear"
-    return data_type.get("scale", "Linear")
+def axis_scale(axis: pfig.Axis) -> str:
+    """"log" or "linear"."""
+    return "log" if isinstance(axis, pfig.ContinuousAxis) and axis.scale == "log" else "linear"
 
 
 def _to_float(value: Any) -> float | None:

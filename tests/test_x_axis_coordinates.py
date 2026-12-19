@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
+import pfig
 import pytest
 import seriessource as ss
 
@@ -37,15 +38,15 @@ def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) ->
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
-        [artist] = runtime.figure_specs["f"]["axesSpecs"][0]["actions"]
-        series = runtime.plot_series(artist)
-    return series.points, manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
+        [panel] = runtime.figures["f"].figure.panels
+        series = runtime.plot_series(panel.artists[0])
+    return series.points, panel.x
 
 
 def test_a_range_of_moments_is_in_days_since_the_epoch(tmp_path: Path) -> None:
     points, axis = _points(tmp_path, x=ss.Range(_T0, "1 ms"))
 
-    assert axis == {"calendar": ""}
+    assert isinstance(axis, pfig.TimeAxis) and axis.calendar is None
     assert points[0][0] == pytest.approx(_T0_DAYS)
     assert points[2][0] - points[0][0] == pytest.approx(2 * 0.001 / 86_400)
 
@@ -53,7 +54,7 @@ def test_a_range_of_moments_is_in_days_since_the_epoch(tmp_path: Path) -> None:
 def test_elapsed_time_stays_in_its_unit(tmp_path: Path) -> None:
     points, axis = _points(tmp_path, x=ss.Range(0, 2500), x_column=ss.Column("time", "double", unit="us"))
 
-    assert axis == {"unit": "", "scale": "Linear"}
+    assert isinstance(axis, pfig.ContinuousAxis) and axis.unit is None and axis.scale is None
     assert [x for x, _ in points] == [0.0, 2500.0, 5000.0]
 
 

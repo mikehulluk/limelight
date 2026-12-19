@@ -94,16 +94,16 @@ def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
 
 
 def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
-    from limelight.figure_render import _actions_for_axes, _draw_plot_contents
+    from limelight.figure_render import _draw_plot_contents, actions_for_panel
 
     with open_limelight(_package_with_rect(tmp_path, x_lower=-50.0, x_upper=50.0, y_lower=-50.0, y_upper=50.0, label="box")) as package:
         manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
-        [view] = manifest["figureViews"]
-        [axes_spec] = runtime.figure_specs["fig"]["axesSpecs"]
+        [(_, view)] = runtime.views.values()
+        [axes_spec] = runtime.figures["fig"].figure.panels
 
         axes = Figure().add_subplot(111)
-        actions = _actions_for_axes(view["actions"], axes_spec["id"])
+        actions = actions_for_panel(view.actions, axes_spec.id)
         assert actions, "the view's action should be bound to the figure's axes"
         _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=actions)
 

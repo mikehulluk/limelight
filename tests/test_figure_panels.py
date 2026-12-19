@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pfig
 import pytest
 from matplotlib.figure import Figure
 
@@ -515,7 +516,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
         runtime = LimelightRuntime(package, package.manifest_json())
         rendered = Figure()
         render_figure_view(
-            runtime, rendered, "fig", figure_view_actions=manifest["figureViews"][0]["actions"]
+            runtime, rendered, "fig", figure_view_actions=runtime.views[figure_view["id"]][1].actions
         )
     top, middle, bottom = rendered.axes
     assert middle.get_ylim() == (0.0, 10.0)
@@ -564,11 +565,12 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     project_view = LimelightProject(title="v", authors=["Test"]).add_figure_view(
         FigureViewBuilder("bode", id="zoom").xlim(2.0, 50.0, panel=panel))
     view_actions = [
-        {"ref": action.ref, "action": {"xLower": 2.0, "xUpper": 50.0}} for action in project_view.actions
+        pfig.SetLimits(panel=action.ref, axis="x", range=pfig.NumberRange(lower=2.0, upper=50.0))
+        for action in project_view.actions
     ]
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
-        assert {spec["id"] for spec in manifest["figures"][0]["axesSpecs"]} >= {a["ref"] for a in view_actions}
+        assert {spec["id"] for spec in manifest["figures"][0]["axesSpecs"]} >= {a.panel for a in view_actions}
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, "bode", figure_view_actions=view_actions)
@@ -610,7 +612,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(
-            runtime, figure, "stack", figure_view_actions=[{"ref": top_id, "action": {"xLower": 1000, "xUpper": 2000}}]
+            runtime, figure, "stack", figure_view_actions=[pfig.SetLimits(panel=top_id, axis="x", range=pfig.NumberRange(lower=1000, upper=2000))]
         )
         for axes in figure.axes:
             assert axes.get_xlim() == pytest.approx((1000.0, 2000.0))

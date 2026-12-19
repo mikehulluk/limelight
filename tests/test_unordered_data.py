@@ -44,7 +44,7 @@ def _points(project: LimelightProject, folder: Path, figure_id: str) -> list[lis
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
-        actions = runtime.figure_specs[figure_id]["axesSpecs"][0]["actions"]
+        actions = runtime.figures[figure_id].figure.panels[0].artists
         return [runtime.plot_series(action).points for action in actions]
 
 
@@ -92,8 +92,8 @@ def test_captured_phase_plots_and_scatters_of_unordered_data(tmp_path: Path) -> 
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
-        [line], [scatter] = ([runtime.plot_series(action).points for action in axes["actions"]]
-                             for axes in runtime.figure_specs["f"]["axesSpecs"])
+        [line], [scatter] = ([runtime.plot_series(action).points for action in panel.artists]
+                             for panel in runtime.figures["f"].figure.panels)
     assert line == _zipped(A, B)
     assert scatter == _zipped(B, A)
 

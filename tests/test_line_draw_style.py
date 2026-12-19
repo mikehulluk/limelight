@@ -48,7 +48,7 @@ def _drawn_line(folder: Path):
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
-        [axes_spec] = runtime.figure_specs["fig"]["axesSpecs"]
+        [axes_spec] = runtime.figures["fig"].figure.panels
         axes = Figure().add_subplot(111)
         _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])
     [line] = axes.get_lines()
@@ -131,7 +131,7 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
 
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
-        [axes_spec] = runtime.figure_specs["fig"]["axesSpecs"]
+        [axes_spec] = runtime.figures["fig"].figure.panels
         axes = Figure().add_subplot(111)
         _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])
 

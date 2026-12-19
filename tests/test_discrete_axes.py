@@ -54,7 +54,7 @@ def _drawn_axes(folder: Path):
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
-        [axes_spec] = runtime.figure_specs["fig"]["axesSpecs"]
+        [axes_spec] = runtime.figures["fig"].figure.panels
         axes = Figure().add_subplot(111)
         _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])
     return axes
@@ -243,7 +243,7 @@ def test_a_category_axis_keeps_an_x_window_set_on_a_linked_panel(tmp_path: Path)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
-        first_spec, second_spec = runtime.figure_specs["fig"]["axesSpecs"]
+        first_spec, second_spec = runtime.figures["fig"].figure.panels
         figure = Figure()
         first, second = figure.add_subplot(211), figure.add_subplot(212)
         second.sharex(first)

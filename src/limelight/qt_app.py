@@ -156,6 +156,7 @@ from .pdf_export import (
     write_story_pdf,
 )
 from .qt_downloads import RemoteDataBar, SettingsDialog, fetch_remote_files
+import pfig
 import seriessource as ss
 
 from .datasets import table_rows
@@ -1209,7 +1210,7 @@ class StaticFigureViewRenderTask(QRunnable):
         runtime: LimelightRuntime,
         figure_id: str,
         figure_view_index: int | None,
-        figure_view_actions: Sequence[dict[str, Any]],
+        figure_view_actions: Sequence[pfig.Action],
         parameter_values: dict[str, Any],
         width: int,
         height: int,
@@ -1290,7 +1291,7 @@ def _static_figure_view_key(
     figure_id: str,
     *,
     figure_view_index: int | None = None,
-    figure_view_actions: Sequence[dict[str, Any]],
+    figure_view_actions: Sequence[pfig.Action],
     parameter_signature: tuple[tuple[str, str], ...],
     width: int,
     height: int,
@@ -1307,8 +1308,9 @@ def _static_figure_view_key(
     )
 
 
-def _figure_view_actions_signature(actions: Sequence[dict[str, Any]]) -> str:
-    return json.dumps(list(actions), sort_keys=True, separators=(",", ":"))
+def _figure_view_actions_signature(actions: Sequence[pfig.Action]) -> str:
+    # pfig's model is frozen dataclasses of tuples: its repr says it whole.
+    return repr(tuple(actions))
 
 
 def _shortcuts(standard: QKeySequence.StandardKey, *extras: str) -> list[QKeySequence]:
@@ -2800,7 +2802,7 @@ class LimelightWindow(QMainWindow):
         return (
             figure_spec_id,
             self.runtime.figure_view_number(figure_view),
-            tuple(figure_view["actions"]),
+            self.runtime.views[figure_view_id][1].actions,
         )
 
     def _show_selected_figure(self, item: QTreeWidgetItem) -> None:
@@ -2833,7 +2835,7 @@ class LimelightWindow(QMainWindow):
         self,
         figure_id: str,
         figure_view_index: int | None,
-        figure_view_actions: Sequence[dict[str, Any]],
+        figure_view_actions: Sequence[pfig.Action],
     ) -> None:
         self._open_or_focus_figure(
             figure_id,
@@ -2867,7 +2869,7 @@ class LimelightWindow(QMainWindow):
         figure_id: str,
         *,
         figure_view_index: int | None = None,
-        figure_view_actions: Sequence[dict[str, Any]] = (),
+        figure_view_actions: Sequence[pfig.Action] = (),
     ) -> None:
         if self.figure_view_title is None or self.figure_view_caption is None or self.figure_view_panel is None:
             return
@@ -2901,7 +2903,7 @@ class LimelightWindow(QMainWindow):
         figure_id: str,
         *,
         figure_view_index: int | None = None,
-        figure_view_actions: Sequence[dict[str, Any]] | None = None,
+        figure_view_actions: Sequence[pfig.Action] | None = None,
     ) -> None:
         resolved_index = figure_view_index
         figure_actions = tuple(
@@ -3479,7 +3481,7 @@ class FigureViewWindow(QMainWindow):
         figure_id: str,
         *,
         figure_view_index: int | None = None,
-        figure_view_actions: Sequence[dict[str, Any]] = (),
+        figure_view_actions: Sequence[pfig.Action] = (),
         on_closed: Callable[[str, int | None], None],
         on_parameter_changed: Callable[[], None] | None = None,
     ) -> None:
@@ -3536,7 +3538,7 @@ class FigureViewWindow(QMainWindow):
         self,
         *,
         figure_view_index: int | None = None,
-        figure_view_actions: Sequence[dict[str, Any]],
+        figure_view_actions: Sequence[pfig.Action],
     ) -> None:
         self.figure_view_index = figure_view_index
         title = self.runtime.figure_view_heading(self.figure_id, index=figure_view_index)
@@ -3571,7 +3573,7 @@ class StoryFigureViewPanel(QWidget):
         worker_pool: QThreadPool,
         on_parameter_changed: Callable[[], None] | None = None,
         on_popout_requested: Callable[
-            [str, int | None, Sequence[dict[str, Any]]],
+            [str, int | None, Sequence[pfig.Action]],
             None,
         ]
         | None = None,
@@ -3586,7 +3588,7 @@ class StoryFigureViewPanel(QWidget):
         self.on_render_state = on_render_state
         self.figure_id: str | None = None
         self.figure_view_index: int | None = None
-        self.figure_view_actions: tuple[dict[str, Any], ...] = ()
+        self.figure_view_actions: tuple[pfig.Action, ...] = ()
         self.mode = "static"
         self._active = True
         self._render_request_id = 0
@@ -3654,7 +3656,7 @@ class StoryFigureViewPanel(QWidget):
         figure_id: str,
         *,
         figure_view_index: int | None = None,
-        figure_view_actions: Sequence[dict[str, Any]],
+        figure_view_actions: Sequence[pfig.Action],
     ) -> None:
         self.figure_id = figure_id
         self.figure_view_index = figure_view_index
@@ -4163,7 +4165,7 @@ class StoryBlockPanel(QScrollArea):
         *,
         on_parameter_changed: Callable[[], None] | None = None,
         on_popout_requested: Callable[
-            [str, Sequence[str], Sequence[str], Sequence[dict[str, Any]]],
+            [str, Sequence[str], Sequence[str], Sequence[pfig.Action]],
             None,
         ]
         | None = None,
@@ -4661,7 +4663,7 @@ class InteractiveFigureViewPanel(QWidget):
         self.on_parameter_changed = on_parameter_changed
         self.figure_id: str | None = None
         self.figure_view_index: int | None = None
-        self.figure_view_actions: tuple[dict[str, Any], ...] = ()
+        self.figure_view_actions: tuple[pfig.Action, ...] = ()
         self.parameter_signature: tuple[tuple[str, str], ...] = ()
         self._zoom_syncs: list[Any] = []
         self._hover_points: list[HoverPoint] = []
@@ -4698,7 +4700,7 @@ class InteractiveFigureViewPanel(QWidget):
         figure_id: str | None,
         *,
         figure_view_index: int | None = None,
-        figure_view_actions: Sequence[dict[str, Any]] = (),
+        figure_view_actions: Sequence[pfig.Action] = (),
     ) -> None:
         next_figure_view_actions = tuple(figure_view_actions)
         if (
