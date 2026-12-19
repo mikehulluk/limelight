@@ -6,14 +6,14 @@ It plots the readings' dataset, read as every step reads a dataset
 
 from __future__ import annotations
 
-from common import READINGS_PACKAGE, SCATTER_PACKAGE
+from common import READINGS_PACKAGE
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     readings = read_dataset(READINGS_PACKAGE)
 
     fig, ax = mpl_subplots(figsize=(5, 4))
@@ -22,7 +22,7 @@ def main() -> None:
     ax.set_ylabel("Pressure (kPa)")
     fig.configure(id="scatter", title="Pressure against temperature")
     fig.view("scatter-all")
-    print(fig.write_pfig(SCATTER_PACKAGE))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

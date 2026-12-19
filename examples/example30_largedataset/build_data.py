@@ -11,11 +11,11 @@ from common import SERIES, SERIES_PACKAGE
 
 
 from limelight import SourceProvenance, hdf_column, hdf_dataset, write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     series = hdf_dataset(
         id="bigseries",
         hdf5_path=SERIES,
@@ -26,7 +26,7 @@ def main() -> None:
             release_date="2026-08-05",
         ),
     )
-    print(write_dataset(series, SERIES_PACKAGE, overwrite=True))
+    print(write_dataset(series, SERIES_PACKAGE))
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ from common import dataset_path
 from model import simulations
 
 from limelight import SourceProvenance, column, csv_dataset, summary_statistics, write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 TITLES = {
     "population-simulation": ("Population simulation", "Prey population", "Predator population"),
@@ -23,7 +23,7 @@ STATISTICS = ["min", "max", "mean", "sd"]
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     datasets = []
     runs = simulations()
     for dataset_id, (times, prey, predator) in runs.items():
@@ -59,7 +59,7 @@ def main() -> None:
         )
     )
     for dataset in datasets:
-        print(write_dataset(dataset, dataset_path(dataset.id), overwrite=True))
+        print(write_dataset(dataset, dataset_path(dataset.id)))
 
 
 if __name__ == "__main__":

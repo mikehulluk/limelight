@@ -7,16 +7,16 @@ as dates.
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 
 import pfig
 
 from limelight import Figure
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     fig = Figure.line(
         id="monthly-revenue-over-time",
         title="Monthly revenue",
@@ -37,7 +37,7 @@ def main() -> None:
         .vspan("2024-04-01", "2024-06-30", label="Q2")
         .shade(x=("2024-07-01", "2024-09-30"), y=(150.0, 170.0), label="Q3 target", color="#2a9d8f", alpha=0.25)
     )
-    print(fig.write_pfig(figure_package(fig.id)))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

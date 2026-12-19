@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 from signals import COMPONENT_FREQUENCIES_HZ
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     spectrum = read_dataset(dataset_path("input-signal-bode"))
     frequency = spectrum["frequency-hz"]
     fig, (magnitude, phase) = mpl_subplots(2, 1, sharex=True)
@@ -38,7 +38,7 @@ def main() -> None:
     for frequency_hz in COMPONENT_FREQUENCIES_HZ:
         for panel in (1, 2):
             markers.vline(frequency_hz, label=f"{frequency_hz:g} Hz", panel=panel)
-    print(fig.write_pfig(figure_package("input-bode")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

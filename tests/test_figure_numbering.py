@@ -30,7 +30,7 @@ def _project() -> LimelightProject:
 def _numbers(tmp_path: Path, project: LimelightProject) -> dict[str, int | None]:
     """Each figure view's number, as the runtime reading the written package gives it."""
 
-    project.write(tmp_path / "pkg.llf", overwrite=True)
+    project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest())
         return {view_id: runtime.figure_view_number(view_id) for view_id in runtime.views}

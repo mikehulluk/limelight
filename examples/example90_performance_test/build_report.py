@@ -6,12 +6,12 @@ the Scenario dropdown they all share.
 
 from __future__ import annotations
 
-from common import REPORT, dataset_path, figure_package
+from common import dataset_path, figure_package
 import perf
 from perf import CHAPTER_SIZE, FIGURE_COUNT, POINT_COUNT, SCENARIOS, chapter_view_id, dataset_id, detail_view_id
 
 from limelight import LimelightProject, PageGeometry
-from limelight.build import output_path, run_here
+from limelight.build import step
 
 
 def chapter_markdown(chapter_number: int, figure_ids: list[str], scenario_label: str) -> str:
@@ -94,7 +94,7 @@ limelight --debug-timing _build/examples/example90-performance-test.llf
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     project = LimelightProject(
         title="Performance test with linked 10k-point figures",
         subtitle="Synthetic stress package for Limelight rendering",
@@ -112,7 +112,7 @@ def main() -> None:
         project.add_figure_package(figure_package(perf.figure_id(figure_number)))
         figure_ids.append(perf.figure_id(figure_number))
     add_story(project, figure_ids)
-    print(project.write(output_path(REPORT), overwrite=True))
+    print(project.write(out))
 
 
 if __name__ == "__main__":

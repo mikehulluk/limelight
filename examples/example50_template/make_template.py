@@ -8,13 +8,15 @@ dataset `_build/data/logs.ssrec` every time (`env.Scan`).
 
 from __future__ import annotations
 
-import seriessource as ss
+import os
+from pathlib import Path
 
-from limelight.build import run_here
+import seriessource as ss
 
 
 def main() -> None:
-    run_here(__file__)
+    # Not a build step: run by hand, from anywhere, it writes beside itself.
+    os.chdir(Path(__file__).resolve().parent)
     template = ss.RecordingSpecTemplate(
         files=ss.Glob("raw/logs/run-*.csv"),
         updates="append",
@@ -30,7 +32,7 @@ def main() -> None:
             )
         ],
     )
-    template.save("logs.sstemplate")
+    template.save("logs.sstemplate", overwrite=True)
     print("logs.sstemplate")
 
 

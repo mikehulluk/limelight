@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pfig
 
-from limelight.build import output_path
+from limelight.build import step
 from limelight.writer import LimelightProject, PageGeometry
 
 HERE = Path(__file__).resolve().parent
@@ -46,9 +46,8 @@ def build_project() -> LimelightProject:
 
 
 def main() -> None:
-    # The path the build gives, else beside the story.
-    output = output_path(HERE / "_build" / "report.limelight")
-    build_project().write(output, overwrite=True)
+    output = step(__file__)
+    build_project().write(output)
     print(output)
 
 

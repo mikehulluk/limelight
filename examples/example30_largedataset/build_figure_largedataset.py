@@ -9,16 +9,16 @@ calendar axis.
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGE, SERIES_PACKAGE
+from common import SERIES_PACKAGE
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 POINT_COUNT = 50_000_000
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     series = read_dataset(SERIES_PACKAGE)
     fig, ax = mpl_subplots()
     ax.series(series, "y")
@@ -33,7 +33,7 @@ def main() -> None:
         ),
     )
     fig.view("largedataset-figure-view0")
-    print(fig.write_pfig(FIGURE_PACKAGE))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

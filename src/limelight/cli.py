@@ -177,6 +177,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
         "--out",
         help="Where to write: a .llf folder, or a .limelight zip (default: the folder's name as a .limelight zip)",
     )
+    # Only here: the writers replace what their build step made, but a bundle is a reader's copy, made by hand.
     bundle_parser.add_argument("--overwrite", action="store_true", help="Replace the output if it exists")
 
     login_parser = subparsers.add_parser(

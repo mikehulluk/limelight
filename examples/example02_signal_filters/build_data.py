@@ -6,11 +6,11 @@ from common import dataset_path
 from signals import build_bode, build_input_bode, build_signal
 
 from limelight import column, csv_dataset, write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     signal = build_signal()
     datasets = [
         csv_dataset(
@@ -31,7 +31,7 @@ def main() -> None:
         ),
     ]
     for dataset in datasets:
-        print(write_dataset(dataset, dataset_path(dataset.id), overwrite=True))
+        print(write_dataset(dataset, dataset_path(dataset.id)))
 
 
 if __name__ == "__main__":

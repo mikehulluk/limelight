@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from common import figure_package
 from figures import populations_figure, simulation
 from model import seasons
 
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     run = simulation("population-simulation")
     s = seasons(run["time"], run["prey"], run["predator"])
     fig = populations_figure(
@@ -29,7 +28,7 @@ def main() -> None:
         .vspan(*s.season_5_window, label="Season 5")
         .arrow(s.prey_peak_point, label="Prey peak", color="seagreen", label_offset=(8.0, 10.0))
         .arrow(s.predator_peak_point, label="Predator peak", color="firebrick", label_offset=(8.0, -14.0)))
-    print(fig.write_pfig(figure_package("populations-over-time")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

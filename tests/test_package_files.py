@@ -89,7 +89,7 @@ def test_a_failed_write_leaves_the_last_package(tmp_path: Path) -> None:
     project = _project(_h5(tmp_path / "rec.h5"))
     project.set_story_markdown("![](figure:missing)\n")
     with pytest.raises(Exception):
-        project.write(target, overwrite=True)
+        project.write(target)
     assert sorted(path.relative_to(target) for path in target.rglob("*")) == before
 
 

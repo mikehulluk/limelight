@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     package = read_dataset(dataset_path("uk-house-price-rent-inflation"))
     # The month-start dates as months: a monthly calendar axis.
     months = package["date"].astype("datetime64[M]")
@@ -27,7 +27,7 @@ def main() -> None:
             "observation is blank in the source and is stored as null."
         ),
     )
-    print(fig.write_pfig(figure_package("inflation-timeseries")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

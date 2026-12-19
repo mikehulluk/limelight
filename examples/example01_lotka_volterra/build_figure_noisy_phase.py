@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from common import figure_package
 from figures import simulation
 
 from limelight import mpl_subplots
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     noisy = simulation("noisy-population-simulation")
     deterministic = simulation("population-simulation")
     fig, ax = mpl_subplots()
@@ -28,7 +27,7 @@ def main() -> None:
         ),
     )
     fig.view("noisy-phase-plot-all")
-    print(fig.write_pfig(figure_package("noisy-phase-plot")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

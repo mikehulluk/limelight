@@ -7,14 +7,14 @@ the dataset, and the report's bundle copies the HDF5 file in, once.
 
 from __future__ import annotations
 
-from common import READINGS_PACKAGE, TRACE_PACKAGE
+from common import READINGS_PACKAGE
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     readings = read_dataset(READINGS_PACKAGE)
     fig, (top, bottom) = mpl_subplots(2, 1, sharex=True, figsize=(8, 5))
     top.series(readings, "temperature", color="#c0392b")
@@ -26,7 +26,7 @@ def main() -> None:
 
     fig.view("trace-day")
     fig.view("trace-morning").xlim(6 * 3600, 12 * 3600)
-    print(fig.write_pfig(TRACE_PACKAGE))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

@@ -1737,7 +1737,7 @@ class LimelightProject:
         stem = _slugify_image_stem(source.stem)
         return f"{self.image_package_prefix}/{stem}-{digest}{converted.suffix}"
 
-    def write(self, path: str | Path, *, overwrite: bool = False) -> Path:
+    def write(self, path: str | Path) -> Path:
         """Write the report; return `path`. Its name says the form:
 
         - `name.limelight`: one zip, always self-contained:
@@ -1747,9 +1747,9 @@ class LimelightProject:
           where they are; `LL bundle` copies them in.
 
         Each dataset is `datasets/<id>.ssrec` with its files beside it. Any
-        other name is refused. The package takes `path`'s place only once
-        written whole (`package_io.replacing`), so a failure leaves the last
-        one in place.
+        other name is refused. The package replaces what is at `path`, and
+        takes its place only once written whole (`package_io.replacing`), so
+        a failure leaves the last one in place.
 
         A project a reader would refuse - a figure that does not fit its
         data, a story that places a figure view the report does not have -
@@ -1761,7 +1761,7 @@ class LimelightProject:
         documents = self.figure_documents()
         self._check(documents)
         as_zip = target.name.endswith(ZIP_SUFFIXES)
-        with replacing(target, folder=not as_zip, overwrite=overwrite) as staged:
+        with replacing(target, folder=not as_zip) as staged:
             if not as_zip:
                 self._write_members(staged, documents, bundle=False)
             else:

@@ -30,7 +30,12 @@ def default_output(package_path: Path) -> Path:
 
 
 def bundle(package_path: str | Path, output: str | Path | None = None, *, overwrite: bool = False) -> Path:
-    """Bundle the `.llf` package folder at `package_path`; return where the result is."""
+    """Bundle the `.llf` package folder at `package_path`; return where the result is.
+
+    Unlike the writers, which replace what their build step made, this
+    refuses an existing `output` unless `overwrite`: what it writes is a
+    reader's copy, made by hand (`LL bundle --overwrite`), and the default
+    name is beside the folder, where a file of that name may be anyone's."""
     source_path = Path(package_path)
     if not source_path.name.endswith(FOLDER_SUFFIXES) or not source_path.is_dir():
         raise LimelightError(f"{source_path}: only a {', '.join('*' + s for s in FOLDER_SUFFIXES)} folder can be bundled")

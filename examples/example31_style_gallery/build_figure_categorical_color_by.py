@@ -6,16 +6,16 @@ equivalent to capture.
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 
 import pfig
 
 from limelight import Figure
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     fig = Figure.line(
         id="categorical-color-by",
         title="Categorical colorBy with markers",
@@ -38,7 +38,7 @@ def main() -> None:
         y_axis=pfig.ContinuousAxis(label="Temperature", unit="C"),
         datasets=[dataset_path("depth-measurements")],
     )
-    print(fig.write_pfig(figure_package("categorical-color-by")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

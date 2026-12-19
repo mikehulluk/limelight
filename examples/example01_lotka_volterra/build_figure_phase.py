@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from common import figure_package
 from figures import phase_figure, simulation
 from model import seasons
 
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     run = simulation("population-simulation")
     s = seasons(run["time"], run["prey"], run["predator"])
     fig = phase_figure(
@@ -22,7 +21,7 @@ def main() -> None:
     fig.view("phase-cycle").xlim(0.0, max(run["prey"]) * 1.05).ylim(0.0, max(run["predator"]) * 1.05)
     fig.view("phase-plot-all")
     fig.view("phase-season-5-extrema").shade(x=s.prey_range, y=s.predator_range, label="Season 5 extrema")
-    print(fig.write_pfig(figure_package("phase-plot")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

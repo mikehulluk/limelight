@@ -7,7 +7,7 @@ import numpy as np
 import pfig
 import seriessource as ss
 
-from limelight.build import output_path
+from limelight.build import step
 from limelight.bundle import bundle
 from limelight import manifest
 from limelight.datasets import load_spec
@@ -194,9 +194,9 @@ def write_package(output: Path) -> Path:
 
 
 def main() -> None:
-    # Written as a folder, without the writer, then zipped: to the path the build gives, else beside it.
+    # Written as a folder, without the writer, then zipped to the path the build gives.
+    output = step(__file__)
     folder = write_package(HERE / "_build" / "report.llf")
-    output = output_path(HERE / "_build" / "report.limelight")
     output = bundle(folder, output, overwrite=True)
     print(output)
 

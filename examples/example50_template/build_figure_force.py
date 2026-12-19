@@ -6,16 +6,16 @@ refers to that dataset and holds no data; the x is the dataset's time index.
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGE, LOGS_PACKAGE
+from common import LOGS_PACKAGE
 
 import pfig
 
 from limelight import Figure
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     fig = Figure.line(
         id="force",
         title="Force on the rig",
@@ -25,7 +25,7 @@ def main() -> None:
         caption="Each run loads the spring and releases it; a run logged since the last build is drawn after the others.",
         y_axis=pfig.ContinuousAxis(label="Force", unit="N"),
     )
-    print(fig.write_pfig(FIGURE_PACKAGE))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

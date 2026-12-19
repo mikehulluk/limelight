@@ -1,6 +1,6 @@
 """What the build steps of this example share: where things are.
 
-Every step runs from this folder (each calls `run_here(__file__)` first), so the
+Every step runs from this folder (each calls `step(__file__)` first), so the
 paths here are relative to it.
 """
 
@@ -14,7 +14,6 @@ sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 DATA = "_build/data"
 FIGURES = "_build/figures"
-REPORT = "_build/report.limelight"
 
 # The datasets the data step writes, each a dataset, by id.
 DATASETS = ["uk-house-price-rent-inflation", "bank-rate-history", "bank-rate-history-step", "uk-rpi-index"]

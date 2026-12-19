@@ -466,17 +466,16 @@ def read_dataset(path: str | os.PathLike[str]) -> Dataset:
     return Dataset(load_spec(path, confine="checked", what=str(path)), path=path)
 
 
-def write_dataset(dataset: Dataset | ss.RecordingSpec, path: str | os.PathLike[str], *, overwrite: bool = False) -> Path:
+def write_dataset(dataset: Dataset | ss.RecordingSpec, path: str | os.PathLike[str]) -> Path:
     """Saves `dataset` as the `.ssrec` `path`, for other build steps to read
     (`read_dataset`) and a report to add: the files the writer API wrote are
     copied beside it (`<stem>.csv`); a file the script named stays where it
-    is, named relative to `path`. Returns `path`."""
+    is, named relative to `path`. What is at `path` is replaced. Returns
+    `path`."""
     dataset = as_dataset(dataset)
     target = Path(path)
     if target.suffix != ".ssrec":
         raise ValueError(f"{target}: a dataset is saved as an .ssrec")
-    if target.exists() and not overwrite:
-        raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
     save_dataset(dataset.spec, target.parent, target.stem, bundle=False)
     return target
 

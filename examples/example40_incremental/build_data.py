@@ -24,11 +24,11 @@ from common import RAW, READINGS_PACKAGE, SERIES
 
 
 from limelight import hdf_column, hdf_dataset, write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     with open(RAW, newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     temperature = np.array([float(row["temperature_c"]) for row in rows])
@@ -56,7 +56,7 @@ def main() -> None:
         ],
         step="60 s",
     )
-    print(write_dataset(readings, READINGS_PACKAGE, overwrite=True))
+    print(write_dataset(readings, READINGS_PACKAGE))
 
 
 if __name__ == "__main__":

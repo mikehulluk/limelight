@@ -63,15 +63,10 @@ def test_opening_an_archive_exposes_its_datasets(tmp_path: Path) -> None:
     assert [row["value"] for row in rows] == [1.0, 2.0, 3.0]
 
 
-def test_writing_a_zip_refuses_to_overwrite_without_permission(tmp_path: Path) -> None:
+def test_writing_a_zip_again_replaces_it(tmp_path: Path) -> None:
     destination = tmp_path / "round-trip.limelight"
     build_project().write(destination)
-
-    with pytest.raises(FileExistsError):
-        build_project().write(destination)
-
-    # ...and replaces it when overwriting is allowed.
-    assert build_project().write(destination, overwrite=True).is_file()
+    assert build_project().write(destination).is_file()
 
 
 def test_opening_a_non_package_file_reports_a_clear_error(tmp_path: Path) -> None:
@@ -93,13 +88,13 @@ def test_a_folder_and_an_archive_open_alike(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("suffix", [".limelight", ".llf"])
-def test_overwrite_is_allowed_only_for_package_names(tmp_path: Path, suffix: str) -> None:
+def test_a_report_is_written_only_at_a_package_name(tmp_path: Path, suffix: str) -> None:
     project = build_project()
     target = tmp_path / f"pkg{suffix}"
     project.write(target)
-    project.write(target, overwrite=True)
+    project.write(target)
 
     plain = tmp_path / "pkg.data"
     plain.mkdir()
     with pytest.raises(ValueError, match="a report is named"):
-        project.write(plain, overwrite=True)
+        project.write(plain)

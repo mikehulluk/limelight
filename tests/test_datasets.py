@@ -196,9 +196,8 @@ def test_a_dataset_is_saved_as_an_ssrec(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="saved as an .ssrec"):
         write_dataset(_simulation(), tmp_path / "sim.csv")
     write_dataset(_simulation(), tmp_path / "sim.ssrec")
-    with pytest.raises(FileExistsError):
-        write_dataset(_simulation(), tmp_path / "sim.ssrec")
-    write_dataset(_simulation(), tmp_path / "sim.ssrec", overwrite=True)
+    # Written again, it replaces what is there.
+    write_dataset(_simulation(), tmp_path / "sim.ssrec")
 
 
 def test_an_unchecked_ssrec_is_refused(tmp_path: Path) -> None:

@@ -1,15 +1,18 @@
-"""For a report's build steps: each a script that writes one package.
+"""For a report's build steps: each a script that writes one thing - the
+datasets of a data step, a figure package, or the report - into the path
+the build gives it::
 
-A step works from its own folder, so the paths it names - and the local paths
-its packages record - are relative to that folder, which can then be moved or
-checked out elsewhere::
-
-    from limelight.build import output_path, run_here
+    from limelight.build import step
 
     def main() -> None:
-        run_here(__file__)
+        out = step(__file__)
         ...
-        print(project.write(output_path("_build/report.limelight"), overwrite=True))
+        print(fig.write_pfig(out))
+
+A step works from its own folder, so the paths it reads - and the local paths
+its packages record - are relative to that folder, which can then be moved or
+checked out elsewhere. `limelight.scons` gives the build's side: an SCons
+build whose steps pass each script its target.
 """
 
 from __future__ import annotations
@@ -20,22 +23,20 @@ import sys
 from pathlib import Path
 
 
-def run_here(script: str | Path) -> Path:
-    """Work from the folder `script` is in (pass `__file__`), wherever the
-    step was started from; return that folder."""
+def step(script: str | Path) -> Path:
+    """Start a build step: work from the folder `script` is in (pass
+    `__file__`), wherever the step was started from, and return the path to
+    write, the step's first argument (`limelight.scons` gives each step its
+    target; a data step its datasets' folder). Arguments after it are the
+    step's own (`sys.argv[2:]`)."""
 
     folder = Path(script).resolve().parent
+    if len(sys.argv) < 2:
+        raise SystemExit(f"{sys.argv[0]}: give the path to write, as the build does: "
+                         f"python {Path(script).name} <path>")
+    target = Path(sys.argv[1]).resolve()
     os.chdir(folder)
-    return folder
-
-
-def output_path(default: str | Path) -> str:
-    """Where the step writes: the path the build gives it as its one argument,
-    else `default`."""
-
-    if len(sys.argv) > 2:
-        raise SystemExit(f"{sys.argv[0]}: takes at most one argument, the path to write; got {sys.argv[1:]}")
-    return sys.argv[1] if len(sys.argv) == 2 else str(default)
+    return target
 
 
 def fresh_folder(path: str | Path) -> Path:

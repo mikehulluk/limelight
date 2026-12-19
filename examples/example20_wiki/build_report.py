@@ -7,16 +7,16 @@ own. The data step writes the GeoJSON; writing the report copies it in.
 
 from __future__ import annotations
 
-from common import COUNTRIES, REPORT, dataset_path
+from common import COUNTRIES, dataset_path
 
 import pfig
 
 from limelight import Figure, LimelightProject, PageGeometry
-from limelight.build import output_path, run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     project = LimelightProject(
         title="Wiki map skeleton",
         subtitle="Placeholder package for map example development",
@@ -50,7 +50,7 @@ def main() -> None:
     )
     project.add_figure(wiki_map)
     project.set_story_markdown_file("story.md")
-    print(project.write(output_path(REPORT), overwrite=True))
+    print(project.write(out))
 
 
 if __name__ == "__main__":

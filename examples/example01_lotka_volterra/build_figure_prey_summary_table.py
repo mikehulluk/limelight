@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 
 import pfig
 
 from limelight import Figure
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     fig = Figure(
         id="prey-summary-table",
         title="Prey population summary statistics",
@@ -25,7 +25,7 @@ def main() -> None:
         datasets=[dataset_path("prey-summary-stats")],
     )
     fig.view("prey-summary-table")
-    print(fig.write_pfig(figure_package("prey-summary-table")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

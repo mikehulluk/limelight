@@ -7,26 +7,39 @@ from pathlib import Path
 
 import pytest
 
-from limelight.build import output_path, run_here
+from limelight.build import step
 
 
-def test_a_step_works_from_its_own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_step_works_from_its_own_folder_and_writes_what_it_is_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(tmp_path)
-    step = tmp_path / "example" / "build_report.py"
-    step.parent.mkdir()
-    step.write_text("")
-    assert run_here(step) == step.parent
-    assert Path(os.getcwd()) == step.parent
+    script = tmp_path / "example" / "build_report.py"
+    script.parent.mkdir()
+    script.write_text("")
+    monkeypatch.setattr("sys.argv", ["build_report.py", "out/report.limelight", "7"])
+    # The target is resolved where the step was started, before it moves.
+    assert step(script) == tmp_path / "out" / "report.limelight"
+    assert Path(os.getcwd()) == script.parent
 
 
-def test_the_output_is_the_path_given_else_the_default(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_step_needs_its_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("sys.argv", ["build_report.py"])
-    assert output_path("_build/report.limelight") == "_build/report.limelight"
-    monkeypatch.setattr("sys.argv", ["build_report.py", "/out/report.limelight"])
-    assert output_path("_build/report.limelight") == "/out/report.limelight"
-    monkeypatch.setattr("sys.argv", ["build_report.py", "a", "b"])
-    with pytest.raises(SystemExit, match="at most one argument"):
-        output_path("_build/report.limelight")
+    with pytest.raises(SystemExit, match="give the path to write"):
+        step(tmp_path / "build_report.py")
+
+
+def test_the_scons_steps_pass_each_script_its_target() -> None:
+    environment = pytest.importorskip("SCons.Environment")
+
+    import limelight.scons
+
+    env = environment.Base()
+    limelight.scons.generate(env, out="#_build")
+    [figure] = env.Step("build_figure.py", "_build/figures/f.pfig")
+    assert str(figure.get_executor()) == "$RUN ${SOURCES[0]} ${TARGET.abspath}"
+    data = env.Data("build_data.py", ["a"])
+    assert data["a"].path == "_build/data/a.ssrec"
 
 
 def test_a_fresh_folder_is_empty(tmp_path: Path) -> None:

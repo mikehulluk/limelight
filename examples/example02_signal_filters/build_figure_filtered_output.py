@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 from signals import FILTER, FILTER_FORM, FILTERS
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     signal = read_dataset(dataset_path("composite-signal"))
     time = signal["time"]
     fig, ax = mpl_subplots(share_x="signal-time")
@@ -26,7 +26,7 @@ def main() -> None:
         caption="Use the dropdown to compare the selected filter output against the unfiltered signal.",
         forms=[FILTER_FORM],
     )
-    print(fig.write_pfig(figure_package("filtered-output")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

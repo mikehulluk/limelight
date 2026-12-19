@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 from prices import CHIPS, PLATFORMS
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     package = read_dataset(dataset_path("indexed-prices"))
     fig, ax = mpl_subplots(share_x="trading-days", figsize=(8, 4.5))
     for ticker in CHIPS + PLATFORMS:
@@ -24,7 +24,7 @@ def main() -> None:
         title="Growth since the first day",
         caption="Each close divided by the company's first close, times 100, on a log scale.",
     )
-    print(fig.write_pfig(figure_package("indexed-prices")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

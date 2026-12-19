@@ -6,13 +6,13 @@ from common import dataset_path
 from prices import datasets, read_prices
 
 from limelight import write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     for dataset in datasets(read_prices()):
-        print(write_dataset(dataset, dataset_path(dataset.id), overwrite=True))
+        print(write_dataset(dataset, dataset_path(dataset.id)))
 
 
 if __name__ == "__main__":

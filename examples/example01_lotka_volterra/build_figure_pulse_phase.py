@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from common import figure_package
 from figures import phase_figure
 
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     fig = phase_figure(
         "pulse-input-constant-state",
         id="pulse-phase-plot",
@@ -20,7 +19,7 @@ def main() -> None:
         ),
     )
     fig.view("pulse-phase-plot-all")
-    print(fig.write_pfig(figure_package("pulse-phase-plot")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

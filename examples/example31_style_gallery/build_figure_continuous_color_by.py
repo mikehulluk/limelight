@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     measurements = read_dataset(dataset_path("depth-measurements"))
     temperature = measurements["temperature-c"]
     fig, ax = mpl_subplots()
@@ -28,7 +28,7 @@ def main() -> None:
             "and its size encodes sample volume (with a size legend)."
         ),
     )
-    print(fig.write_pfig(figure_package("continuous-color-by")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

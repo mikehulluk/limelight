@@ -48,7 +48,7 @@ def _package(tmp_path: Path, *, dataset_id: str = "simulation", scale: float = 1
         },
         x="time",
     )
-    return write_dataset(source, tmp_path / (name or f"{dataset_id}.ssrec"), overwrite=True)
+    return write_dataset(source, tmp_path / (name or f"{dataset_id}.ssrec"))
 
 
 def _report(*dataset_packages: Path) -> LimelightProject:

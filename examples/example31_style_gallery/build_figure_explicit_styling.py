@@ -6,16 +6,16 @@ the report.
 
 from __future__ import annotations
 
-from common import HIGHLIGHT_REGION, dataset_path, figure_package
+from common import HIGHLIGHT_REGION, dataset_path
 
 import pfig
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     oscillations = read_dataset(dataset_path("damped-oscillations"))
     time = oscillations["time"]
     fig, ax = mpl_subplots()
@@ -40,7 +40,7 @@ def main() -> None:
             )
         ],
     )
-    print(fig.write_pfig(figure_package("explicit-styling")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from common import REGIONS, dataset_path
 import seriessource as ss
 
 from limelight import column, csv_dataset, write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 
@@ -94,10 +94,10 @@ def monthly_revenue():
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     depth, measurements = depth_measurements()
     for source in (damped_oscillations(), depth, region_mean_temperature(measurements), monthly_revenue()):
-        print(write_dataset(source, dataset_path(source.id), overwrite=True))
+        print(write_dataset(source, dataset_path(source.id)))
 
 
 if __name__ == "__main__":

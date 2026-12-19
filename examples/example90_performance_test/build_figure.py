@@ -10,22 +10,23 @@ from __future__ import annotations
 
 import sys
 
-from common import dataset_path, figure_package
+from common import dataset_path
 from perf import chapter_view_id, dataset_id, detail_view_id, draw_figure, figure_id
 
 from limelight import read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
-    figure_number = int(sys.argv[1])
+    out = step(__file__)
+    # The step's own argument, after the path to write.
+    figure_number = int(sys.argv[2])
     package = read_dataset(dataset_path(dataset_id(figure_number)))
     fig = draw_figure(figure_number, package)
     figure = figure_id(figure_number)
     fig.view(chapter_view_id(figure))
     fig.view(detail_view_id(figure))
-    print(fig.write_pfig(figure_package(figure)))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

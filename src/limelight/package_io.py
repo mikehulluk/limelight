@@ -40,7 +40,7 @@ def sha256_of_file(path: Path) -> str:
 
 
 @contextlib.contextmanager
-def replacing(target: Path, *, folder: bool, overwrite: bool) -> Iterator[Path]:
+def replacing(target: Path, *, folder: bool, overwrite: bool = True) -> Iterator[Path]:
     """Where to write what takes `target`'s place: a new folder (`folder`)
     or the path of a new file, beside `target`, so a folder's relative paths
     name what they will from `target`. It takes `target`'s place only once

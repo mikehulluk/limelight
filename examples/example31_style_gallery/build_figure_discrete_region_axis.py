@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     regions = read_dataset(dataset_path("region-mean-temperature"))
     fig, ax = mpl_subplots()
     ax.plot(regions["region"], regions["mean-temperature-c"], label="Mean temperature")
@@ -24,7 +24,7 @@ def main() -> None:
             "instead of a numeric coordinate."
         ),
     )
-    print(fig.write_pfig(figure_package("discrete-region-axis")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

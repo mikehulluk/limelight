@@ -9,14 +9,14 @@ dataset names them; the build proofs it with `LL pdf`.
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGES, READINGS_PACKAGE, REPORT
+from common import FIGURE_PACKAGES, READINGS_PACKAGE
 
 from limelight import LimelightProject
-from limelight.build import output_path, run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     project = LimelightProject(
         title="A day of readings",
         subtitle="Built one figure at a time",
@@ -26,7 +26,7 @@ def main() -> None:
     for package in FIGURE_PACKAGES:
         project.add_figure_package(package)
     project.set_story_markdown_file("story.md")
-    print(project.write(output_path(REPORT), overwrite=True))
+    print(project.write(out))
 
 
 if __name__ == "__main__":

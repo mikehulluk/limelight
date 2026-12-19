@@ -68,11 +68,21 @@ versions may break things.
   differs from the project's is still refused ("stale").
 - **Capture names its share groups after the figure** (`<figure>-share-1`,
   ...) in a report too, not only in a figure package.
-- **`fig.write_pfig` replaces** what is at its path (`overwrite=` is gone).
 - **A figure package's preview** is drawn from the figure's document, with
   no project written: `LimelightRuntime.from_parts(...)`;
   `LimelightProject.add_document(document, held, files)` adds a figure's
   document, which `add_figure_package` uses.
+- **Build steps.** The SCons steps (`Step`, `Data`, `Scan`, `Report`) are
+  limelight's: `import limelight.scons; limelight.scons.generate(env,
+  out="#_build")` (were in this repository's `SConstruct`). Every step is
+  given its target: `run_here(__file__)` and `output_path(default)` →
+  `out = step(__file__)`, which works from the script's folder and returns
+  the path to write (a data step's: its datasets' folder; a step's own
+  arguments follow, `sys.argv[2:]`).
+- **Writers replace what is there.** `project.write(path, overwrite=True)`
+  → `project.write(path)`; `write_dataset(..., overwrite=)` and
+  `fig.write_pfig(..., overwrite=)` likewise. `bundle()` and `LL bundle
+  --overwrite` keep theirs: a bundle is a reader's copy, made by hand.
 - Gone: `FigureSpec`, `carried_control_parameters`,
   `LimelightProject.figure_document` (`limelight.writer.figure_document`),
   `pfig_values.CALENDARS`.

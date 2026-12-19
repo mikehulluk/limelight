@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import numpy as np
 
-from common import SAMPLE_RATE, SIGNAL_DATASET, SPECTROGRAM_PACKAGE, START
+from common import SAMPLE_RATE, SIGNAL_DATASET, START
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 WINDOW = 256  # samples a window
 HOP = 128  # samples from one window to the next
@@ -39,7 +39,7 @@ def spectrogram(values: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     signal = read_dataset(SIGNAL_DATASET)
     times, frequencies, power = spectrogram(np.asarray(signal["voltage"], dtype=float))
 
@@ -60,7 +60,7 @@ def main() -> None:
     )
     fig.view("spectrogram")
     fig.view("spectrogram-burst").xlim("2026-03-01T09:00:16Z", "2026-03-01T09:00:23Z")
-    print(fig.write_pfig(SPECTROGRAM_PACKAGE))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

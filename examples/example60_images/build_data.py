@@ -26,7 +26,7 @@ from common import (
 import seriessource as ss
 
 from limelight import write_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def photo() -> None:
@@ -35,7 +35,7 @@ def photo() -> None:
         title="A photograph",
         images=[ss.Image("photo", ss.Array2D.image(RAW_PHOTO), dtype="natural", label="Brightness")],
     )
-    print(write_dataset(spec.checked(), PHOTO_DATASET, overwrite=True))
+    print(write_dataset(spec.checked(), PHOTO_DATASET))
 
 
 def signal() -> None:
@@ -58,11 +58,11 @@ def signal() -> None:
             start=START,
         )
         out.write("signal", {"voltage": values})
-    print(write_dataset(out.spec, SIGNAL_DATASET, overwrite=True))
+    print(write_dataset(out.spec, SIGNAL_DATASET))
 
 
 def main() -> None:
-    run_here(__file__)
+    step(__file__)
     photo()
     signal()
 

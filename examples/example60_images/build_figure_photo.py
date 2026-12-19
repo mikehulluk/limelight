@@ -9,14 +9,14 @@ package holds, and the colour bar comes with its label.
 
 from __future__ import annotations
 
-from common import PHOTO_DATASET, PHOTO_PACKAGE
+from common import PHOTO_DATASET
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     photo = read_dataset(PHOTO_DATASET)
     with photo.spec.open() as recording:
         pixels = recording.images["photo"].read()
@@ -30,7 +30,7 @@ def main() -> None:
         title="A photograph",
         caption="A greyscale PNG drawn with imshow: row 0 at the top, one cell a pixel.",
     )
-    print(fig.write_pfig(PHOTO_PACKAGE))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

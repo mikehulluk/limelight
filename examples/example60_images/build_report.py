@@ -6,14 +6,14 @@ refers to the signal's dataset, which the report adds first.
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGES, REPORT, SIGNAL_DATASET
+from common import FIGURE_PACKAGES, SIGNAL_DATASET
 
 from limelight import LimelightProject
-from limelight.build import output_path, run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     project = LimelightProject(
         title="Images",
         subtitle="A photograph, and a spectrogram over its signal",
@@ -23,7 +23,7 @@ def main() -> None:
     for package in FIGURE_PACKAGES:
         project.add_figure_package(package)
     project.set_story_markdown_file("story.md")
-    print(project.write(output_path(REPORT), overwrite=True))
+    print(project.write(out))
 
 
 if __name__ == "__main__":

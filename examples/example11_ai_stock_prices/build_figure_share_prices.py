@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from common import dataset_path, figure_package
+from common import dataset_path
 from prices import CHIPS, PLATFORMS
 
 from limelight import mpl_subplots, read_dataset
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     package = read_dataset(dataset_path("share-prices"))
     # Whole days on x make a calendar-day axis, shared with the other price figure.
     fig, (chips, platforms) = mpl_subplots(2, 1, sharex=True, share_x="trading-days", figsize=(8, 6))
@@ -26,7 +26,7 @@ def main() -> None:
         title="Daily closing share prices",
         caption="Daily closes in US dollars, adjusted for stock splits. TSMC is its New York-listed ADR.",
     )
-    print(fig.write_pfig(figure_package("share-prices")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

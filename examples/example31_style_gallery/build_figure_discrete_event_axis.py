@@ -6,17 +6,16 @@ figure package itself.
 
 from __future__ import annotations
 
-from common import figure_package
 
 from limelight import mpl_subplots
-from limelight.build import run_here
+from limelight.build import step
 
 # The rows of the discrete y-axis, from the bottom up; "audit" never happens.
 SCHEDULED_EVENTS = {"payment": range(0, 24), "interest": range(0, 24, 3), "review": [5, 17], "audit": []}
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     # Each kind of event gets a row, in the order declared here - "audit"
     # included, though nothing happens on it - as matplotlib's own categorical
     # axis holds them.
@@ -36,7 +35,7 @@ def main() -> None:
             "a declared category nothing draws keeps its row. The lines draw their markers alone."
         ),
     )
-    print(fig.write_pfig(figure_package("discrete-event-axis")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

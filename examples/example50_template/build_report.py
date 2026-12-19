@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from common import FIGURE_PACKAGE, LOGS_PACKAGE, REPORT
+from common import FIGURE_PACKAGE, LOGS_PACKAGE
 
 from limelight import LimelightProject
-from limelight.build import output_path, run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     project = LimelightProject(
         title="A rig's logs",
         subtitle="A dataset scanned from files that grow",
@@ -18,7 +18,7 @@ def main() -> None:
     project.add_dataset(LOGS_PACKAGE)
     project.add_figure_package(FIGURE_PACKAGE)
     project.set_story_markdown_file("story.md")
-    print(project.write(output_path(REPORT), overwrite=True))
+    print(project.write(out))
 
 
 if __name__ == "__main__":

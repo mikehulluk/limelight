@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from common import figure_package
 from figures import populations_figure, simulation
 
-from limelight.build import run_here
+from limelight.build import step
 
 
 def main() -> None:
-    run_here(__file__)
+    out = step(__file__)
     fig = populations_figure(
         "noisy-population-simulation",
         id="noisy-populations-over-time",
@@ -21,7 +20,7 @@ def main() -> None:
     )
     end = float(simulation("noisy-population-simulation")["time"][-1])
     fig.view("noisy-populations-all").xlim(0.0, end)
-    print(fig.write_pfig(figure_package("noisy-populations-over-time")))
+    print(fig.write_pfig(out))
 
 
 if __name__ == "__main__":

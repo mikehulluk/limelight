@@ -1,6 +1,6 @@
 """What the build steps of this example share: where things are.
 
-Every step runs from this folder (each calls `run_here(__file__)` first), so the
+Every step runs from this folder (each calls `step(__file__)` first), so the
 paths here are relative to it.
 """
 
@@ -16,7 +16,6 @@ from limelight import ControlParameter  # noqa: E402  (after the path above)
 
 DATA = "_build/data"
 FIGURES = "_build/figures"
-REPORT = "_build/report.limelight"
 
 # The datasets the data step writes, each a dataset, by id.
 DATASETS = ["damped-oscillations", "depth-measurements", "region-mean-temperature", "monthly-revenue"]

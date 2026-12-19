@@ -1,6 +1,6 @@
 """What the build steps of this example share: where things are.
 
-Every step runs from this folder (each calls `run_here(__file__)` first), so
+Every step runs from this folder (each calls `step(__file__)` first), so
 the paths here are relative to it. `raw/photo.png` is the example's one
 input: a small greyscale picture (made with numpy and Pillow, rings and a
 dark patch on a gradient).
@@ -21,7 +21,6 @@ SIGNAL_DATASET = "_build/data/signal.ssrec"
 PHOTO_PACKAGE = "_build/figures/photo.pfig"
 SPECTROGRAM_PACKAGE = "_build/figures/spectrogram.pfig"
 FIGURE_PACKAGES = [PHOTO_PACKAGE, SPECTROGRAM_PACKAGE]
-REPORT = "_build/report.limelight"
 
 # The signal: SAMPLE_RATE samples a second for SECONDS, from START.
 START = "2026-03-01T09:00:00Z"
