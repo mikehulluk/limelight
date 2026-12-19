@@ -9,7 +9,8 @@ import pytest
 from conftest import package_figure
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_controls
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, LimelightProject, Panel, SliderCtrlSpec
 
@@ -97,7 +98,7 @@ def test_a_slider_parameter_says_its_default_min_and_max() -> None:
     ],
 )
 def test_the_writer_refuses_a_parameter_by_the_rule_the_reader_checks(make, message: str) -> None:
-    with pytest.raises(LimelightError, match=message):
+    with pytest.raises(ValueError, match=message):
         make()
 
 

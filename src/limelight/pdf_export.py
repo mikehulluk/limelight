@@ -47,6 +47,7 @@ from .story_typst import (
     typst_text,
 )
 from .images import ImageConversionError, check_svg_is_safe
+from .errors import LimelightError
 from .typography import MATHS_FONTS
 
 logger = logging.getLogger(__name__)
@@ -86,7 +87,7 @@ DEFAULT_RASTERIZE_ABOVE_POINTS = 5000
 DEFAULT_RASTER_DPI = 300
 
 
-class PdfExportError(Exception):
+class PdfExportError(LimelightError):
     """Raised when a story could not be written to PDF."""
 
 

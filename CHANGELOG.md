@@ -9,6 +9,22 @@ versions may break things.
 
 ### Changed: one interface (old → new)
 
+- **One rule for errors** (`limelight.errors`). A bad argument to a builder
+  or an `add_*` method is a `ValueError` or `TypeError`, at the call; a bad
+  package, project or file, and anything found while writing or reading
+  one, is a `LimelightError`.
+  - `limelight.reader.LimelightError` → `limelight.errors.LimelightError`
+    (`limelight.LimelightError` as before); it is an `Exception`, no
+    longer a `RuntimeError`.
+  - `ImageConversionError`, `ImageWidthError`, `CrossReferenceError`,
+    `PdfExportError`, `SigningError` and `UpdateError` are
+    `LimelightError`s (were `Exception` or `RuntimeError`).
+  - `project.write` raises `LimelightError` (was `ValueError`) for what
+    a reader would refuse: a figure that does not fit its data, a story
+    placing a view there is not, an image it cannot package.
+  - `ControlParameter` raises `ValueError` (was `LimelightError`);
+    `csv_dataset` raises `ValueError` for values seriessource refuses.
+  - `metadata.MetadataError` is gone: `ValueError`.
 - **seriessource's new interfaces.** limelight follows seriessource's
   keyword-only constructors, `read`, `recording.column`, `data_sha256`,
   `load_template`, `downloads.*` and pfig's recordings as a list.

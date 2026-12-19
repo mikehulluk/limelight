@@ -159,7 +159,8 @@ from .settings import load_settings
 from . import updates
 from .manifest import FORMAT_VERSION as MANIFEST_FORMAT_VERSION, Manifest
 from .metadata import metadata_entries
-from .reader import PACKAGE_SUFFIXES, LimelightError, LimelightPackage, open_limelight
+from .errors import LimelightError
+from .reader import PACKAGE_SUFFIXES, LimelightPackage, open_limelight
 
 try:
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings

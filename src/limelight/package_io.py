@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 from typing import Iterator
 
-from .reader import LimelightError
+from .errors import LimelightError
 
 # A fixed time for every zip entry, so the same package zips to the same bytes.
 _ZIP_TIME = (1980, 1, 1, 0, 0, 0)

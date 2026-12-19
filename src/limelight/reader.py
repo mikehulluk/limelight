@@ -6,12 +6,10 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 
+from .errors import LimelightError
+
 if TYPE_CHECKING:
     from .manifest import Manifest
-
-
-class LimelightError(RuntimeError):
-    """Raised when a Limelight package cannot be opened or interpreted."""
 
 
 class PackageNotFoundError(LimelightError, FileNotFoundError):

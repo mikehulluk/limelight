@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from limelight.errors import LimelightError
+
 from conftest import view_of
 from limelight import array, cli, csv_dataset, Figure, LimelightProject
 from limelight.writer import FigureViewBuilder
@@ -78,9 +80,9 @@ def _project(story: str, tmp_path: Path) -> LimelightProject:
 
 def test_writing_a_story_that_names_a_figure_is_refused_and_leaves_the_old_report(tmp_path: Path) -> None:
     good = _project("@figure(f-view)\n", tmp_path).write(tmp_path / "r.llf")
-    with pytest.raises(ValueError, match="'f' is a figure"):
+    with pytest.raises(LimelightError, match="'f' is a figure"):
         _project("@figure(f)\n", tmp_path).write(tmp_path / "r.llf", overwrite=True)
-    with pytest.raises(ValueError, match="no figure view 'nonesuch'"):
+    with pytest.raises(LimelightError, match="no figure view 'nonesuch'"):
         _project("@figure(nonesuch)\n", tmp_path).write(tmp_path / "r.limelight")
     assert (good / "project.json").exists()
     assert not (tmp_path / "r.limelight").exists()

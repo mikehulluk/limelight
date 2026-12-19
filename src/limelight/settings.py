@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .reader import LimelightError
+from .errors import LimelightError
 
 SETTINGS_FILENAME = "limelight-setting.json"
 

@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from limelight.errors import LimelightError
+
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
 from limelight.reader import open_limelight
@@ -122,7 +124,7 @@ def test_a_row_limit_above_the_default_shows_every_row(tmp_path: Path) -> None:
 
 
 def test_a_zero_row_limit_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="rowLimit"):
+    with pytest.raises(LimelightError, match="rowLimit"):
         _package(tmp_path, row_limit=0)
 
 

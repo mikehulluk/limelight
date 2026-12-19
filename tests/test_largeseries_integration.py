@@ -17,7 +17,8 @@ import seriessource as ss
 
 from limelight import csv_dataset, Figure, hdf_dataset, semantic
 from limelight.datasets import MAX_ARTIST_ROWS
-from limelight.reader import LimelightError, LimelightPackage
+from limelight.errors import LimelightError
+from limelight.reader import LimelightPackage
 from limelight.writer import AxisDataType, LimelightProject, TimeSeriesArtist, hdf_array
 
 
@@ -87,7 +88,7 @@ def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> No
     ],
 )
 def test_timeseries_artist_bad_fill_is_refused_by_the_writer(tmp_path: Path, artist_fields: dict, message: str) -> None:
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(LimelightError, match=message):
         _hdf_package(tmp_path, **artist_fields)
 
 

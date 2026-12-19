@@ -10,7 +10,8 @@ import pytest
 
 from limelight import cli, csv_dataset, metadata
 from limelight.manifest import loads
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.writer import LimelightProject
 
@@ -49,7 +50,7 @@ def test_values_read_as_their_type(type_name: str, text: str, value: object) -> 
     ],
 )
 def test_values_that_do_not_read_are_refused(type_name: str, text: str) -> None:
-    with pytest.raises(metadata.MetadataError):
+    with pytest.raises(ValueError):
         metadata.parse_metadata_value(type_name, text)
 
 

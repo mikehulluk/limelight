@@ -7,7 +7,8 @@ import pytest
 import seriessource as ss
 
 from limelight import csv_dataset
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.semantic import verify_datasets
 from limelight.signing import (
     signature_from_json,

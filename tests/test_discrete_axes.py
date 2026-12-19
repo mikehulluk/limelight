@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pfig
 import pytest
+
+from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
 from limelight import csv_dataset, Figure as BuiltFigure
@@ -134,7 +136,7 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
             x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
         )],
     ))
-    with pytest.raises(ValueError, match="a stem artist cannot use a discrete y axis"):
+    with pytest.raises(LimelightError, match="a stem artist cannot use a discrete y axis"):
         project.write(tmp_path / "pkg.llf")
 
 
@@ -143,7 +145,7 @@ def test_text_on_a_continuous_axis_is_refused_when_written(tmp_path: Path) -> No
     project = LimelightProject(title="Text", authors=["Test"])
     data = csv_dataset(id="d", arrays={"t": [0.0, 1.0, 2.0], "y": ["1", "oops", "3"]})
     project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", artists=["y"]))
-    with pytest.raises(ValueError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
+    with pytest.raises(LimelightError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
         project.write(tmp_path / "text.llf")
 
 
@@ -200,7 +202,7 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
 
 def test_stacked_panels_with_different_categories_and_no_share_group_are_refused(tmp_path: Path) -> None:
     # x axes without a shareGroup are one group (pfig-format.md, 7), so they are alike.
-    with pytest.raises(ValueError, match="is not the same kind of axis"):
+    with pytest.raises(LimelightError, match="is not the same kind of axis"):
         _stacked_package(
             tmp_path, AxisDataType.discrete(categories=["a", "b"]), AxisDataType.discrete(categories=["b", "c"])
         )
@@ -268,7 +270,7 @@ def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
         artists=[LineArtist("event", linestyle="none")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
     ))
-    with pytest.raises(ValueError, match="no marker"):
+    with pytest.raises(LimelightError, match="no marker"):
         project.write(tmp_path / "pkg.llf")
 
 

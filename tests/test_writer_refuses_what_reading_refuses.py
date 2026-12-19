@@ -12,7 +12,8 @@ import pytest
 from limelight import AxisDataType, Figure, LimelightProject, Panel, TimeSeriesArtist, cli, csv_dataset, mpl_subplots
 from limelight.app import LimelightRuntime
 from limelight.figure_package import FigurePackageError
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 
 
 def _project_drawing_a_missing_column() -> LimelightProject:
@@ -24,7 +25,7 @@ def _project_drawing_a_missing_column() -> LimelightProject:
 
 @pytest.mark.parametrize("name", ["r.llf", "r.limelight"])
 def test_a_figure_drawing_a_column_its_dataset_has_not_is_refused_before_writing(tmp_path: Path, name: str) -> None:
-    with pytest.raises(ValueError, match="figure 'f'.*no column 'nope'"):
+    with pytest.raises(LimelightError, match="figure 'f'.*no column 'nope'"):
         _project_drawing_a_missing_column().write(tmp_path / name)
     assert not (tmp_path / name).exists()
 
@@ -127,5 +128,5 @@ def test_a_figure_with_views_of_its_own_is_not_placed_by_its_id(tmp_path: Path) 
     project.add_figure(figure)
     project.add_figure_view(figure.view(id="zoom").xlim(0.0, 0.5))
     project.set_story_markdown("@figure(f)\n", base_dir=tmp_path)
-    with pytest.raises(ValueError, match="'f' is a figure"):
+    with pytest.raises(LimelightError, match="'f' is a figure"):
         project.write(tmp_path / "r.llf")

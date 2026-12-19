@@ -33,7 +33,8 @@ from .pfig_values import plain
 from .pfig_values import ordered as _ordered
 from . import manifest
 from .manifest import FrontMatter, MetadataEntry
-from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, LimelightError, figure_document_path
+from .errors import LimelightError
+from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
 from .semantic import check_package
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
@@ -790,30 +791,28 @@ class ControlParameter:
     data_type: ControlParameterDataType
 
     def __post_init__(self) -> None:
-        from .reader import LimelightError
-
         kind = self.data_type.kind
         if kind == "discrete":
             values = [option.value for option in self.data_type.options]
             if not values:
-                raise LimelightError(f"Discrete control parameter {self.id!r} must declare at least one option")
+                raise ValueError(f"Discrete control parameter {self.id!r} must declare at least one option")
             repeated = sorted({value for value in values if values.count(value) > 1})
             if repeated:
-                raise LimelightError(f"Discrete control parameter {self.id!r} repeats option value {repeated[0]!r}")
+                raise ValueError(f"Discrete control parameter {self.id!r} repeats option value {repeated[0]!r}")
             default = self.data_type.default
             if default is not None and default not in values:
-                raise LimelightError(f"Discrete control parameter {self.id!r} default {default!r} is not an option")
+                raise ValueError(f"Discrete control parameter {self.id!r} default {default!r} is not an option")
             return
         if kind not in ("integer", "float"):
-            raise LimelightError(f"ControlParameter {self.id!r} is discrete, integer or float, not {kind!r}")
+            raise ValueError(f"ControlParameter {self.id!r} is discrete, integer or float, not {kind!r}")
         default, minimum, maximum = self.data_type.default, self.data_type.min, self.data_type.max
         if None in (default, minimum, maximum):
-            raise LimelightError(f"ControlParameter {self.id!r} needs a default, a min and a max: a slider steps "
+            raise ValueError(f"ControlParameter {self.id!r} needs a default, a min and a max: a slider steps "
                                  "between them")
         if minimum > maximum:
-            raise LimelightError(f"ControlParameter {self.id!r} min {minimum!r} is greater than max {maximum!r}")
+            raise ValueError(f"ControlParameter {self.id!r} min {minimum!r} is greater than max {maximum!r}")
         if not minimum <= default <= maximum:
-            raise LimelightError(f"ControlParameter {self.id!r} default {default!r} is outside min..max "
+            raise ValueError(f"ControlParameter {self.id!r} default {default!r} is outside min..max "
                                  f"({minimum!r}..{maximum!r})")
 
     @classmethod
@@ -2214,7 +2213,7 @@ class LimelightProject:
                     continue
                 existing_id = used_asset_paths.get(path)
                 if existing_id is not None:
-                    raise ValueError(f"ImageAsset {asset.id!r} and {existing_id!r} both use package path {path!r}")
+                    raise LimelightError(f"ImageAsset {asset.id!r} and {existing_id!r} both use package path {path!r}")
                 used_asset_paths[path] = asset.id
         markdown = rewrite_image_destinations(authored, packaged_paths.get)
 
@@ -2304,7 +2303,7 @@ class LimelightProject:
 
             asset_id = declared.id if declared is not None else _image_id_from_source(source)
             if asset_id in used_ids:
-                raise ValueError(
+                raise LimelightError(
                     f"Image id {asset_id!r} is used by more than one image; give one of them an "
                     "explicit id with add_image()"
                 )
@@ -2426,7 +2425,7 @@ class LimelightProject:
         figure_ids = {figure.id for figure in self._figures}
         for figure_id, view in self._figure_views:
             if figure_id not in figure_ids:
-                raise ValueError(f"view {view.id!r} is of figure {figure_id!r}, which this project has not")
+                raise LimelightError(f"view {view.id!r} is of figure {figure_id!r}, which this project has not")
         documents: dict[str, pfig.FigurePackage] = {}
         view_figures: dict[str, str] = {}
         for figure in self._figures:
@@ -2434,7 +2433,7 @@ class LimelightProject:
             for view in document.views:
                 other = view_figures.setdefault(view.id, figure.id)
                 if other != figure.id:
-                    raise ValueError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a figure "
+                    raise LimelightError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a figure "
                                      "with no view of its own has one named after it")
             documents[figure.id] = document
         return documents
@@ -2451,12 +2450,12 @@ class LimelightProject:
         for view in views:
             for action in view.actions:
                 if action.panel not in panels:
-                    raise ValueError(f"figure {figure_id!r}: view {view.id!r} names panel {action.panel!r}, which the "
+                    raise LimelightError(f"figure {figure_id!r}: view {view.id!r} names panel {action.panel!r}, which the "
                                      "figure has not")
         parameters = []
         for parameter_id in used_parameters(figure):
             if parameter_id not in self._control_parameters:
-                raise ValueError(f"figure {figure_id!r}: it names control parameter {parameter_id!r}, which there "
+                raise LimelightError(f"figure {figure_id!r}: it names control parameter {parameter_id!r}, which there "
                                  "is not")
             parameters.append(self._control_parameters[parameter_id])
         held = set(held)
@@ -2464,13 +2463,13 @@ class LimelightProject:
         for dataset_id in used_datasets(figure):
             dataset = self._datasets.get(dataset_id)
             if dataset is None:
-                raise ValueError(f"figure {figure_id!r}: it draws dataset {dataset_id!r}, which there is not")
+                raise LimelightError(f"figure {figure_id!r}: it draws dataset {dataset_id!r}, which there is not")
             datasets.append((pfig.HeldDataset if dataset_id in held else pfig.ReferencedDataset).of(dataset.spec))
         document = pfig.FigurePackage(figure=figure, views=views, parameters=parameters, datasets=datasets)
         try:
             pfig.dumps(document)
         except pfig.Error as error:
-            raise ValueError(f"figure {figure_id!r}: {error}") from None
+            raise LimelightError(f"figure {figure_id!r}: {error}") from None
         return document
 
     def _map_files(self) -> dict[str, bytes]:
@@ -2482,7 +2481,4 @@ class LimelightProject:
         same check, `semantic.check_package`: a figure that does not fit its
         data, a story placing a view there is not."""
         datasets = {dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()}
-        try:
-            check_package(self.manifest(), dict(documents), datasets, self.resolve_story().markdown)
-        except LimelightError as error:
-            raise ValueError(str(error)) from None
+        check_package(self.manifest(), dict(documents), datasets, self.resolve_story().markdown)

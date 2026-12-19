@@ -39,8 +39,9 @@ import pfig
 import seriessource as ss
 
 from .geometry import PageGeometry, StorySpacing
-from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
-from .reader import MANIFEST_NAME, LimelightError
+from .metadata import METADATA_TYPES, parse_metadata_value
+from .errors import LimelightError
+from .reader import MANIFEST_NAME
 from .signing import ALGORITHM, DocumentSignature
 from .typography import (
     GUARANTEED_SOURCES,
@@ -108,7 +109,7 @@ class MetadataEntry:
             raise ValueError(f"metadata type must be one of {', '.join(METADATA_TYPES)}, got {self.type!r}")
         try:
             parse_metadata_value(self.type, self.value)
-        except MetadataError as error:
+        except ValueError as error:
             raise ValueError(f"metadata {self.name!r}: {error}") from None
 
 
@@ -499,7 +500,7 @@ class _Rules:
             seen.add(entry.name)
             try:
                 parse_metadata_value(entry.type, entry.value)
-            except MetadataError as error:
+            except ValueError as error:
                 raise ManifestError(_join(path, "value"), f"metadata {entry.name!r}: {error}") from None
 
     def _paths(self) -> None:

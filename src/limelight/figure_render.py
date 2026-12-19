@@ -48,7 +48,7 @@ import seriessource as ss
 
 from .datasets import column_cells, column_coordinates
 from .date_axis import format_date_axis, format_month_ordinal_axis
-from .reader import LimelightError
+from .errors import LimelightError
 
 
 

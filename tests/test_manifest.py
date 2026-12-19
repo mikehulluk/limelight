@@ -13,7 +13,8 @@ import pytest
 from limelight import FrontMatter, ImageWidth, LimelightProject
 from limelight import manifest as project_manifest
 from limelight.manifest import ManifestError, dumps, loads
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 
 AWKWARD_TITLE = 'Results 😀 for "Q3" — cost ${total}\\n with \\ and \t tab \u2028'
 

@@ -14,6 +14,8 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
 )
 
+from .errors import LimelightError
+
 if TYPE_CHECKING:
     from .manifest import Manifest
     from .reader import LimelightPackage
@@ -21,7 +23,7 @@ if TYPE_CHECKING:
 ALGORITHM = "ed25519"
 
 
-class SigningError(RuntimeError):
+class SigningError(LimelightError):
     """Raised when a document cannot be signed or verified."""
 
 

@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 
 from limelight import csv_dataset
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
 from limelight.writer import LimelightProject
 

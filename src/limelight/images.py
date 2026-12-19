@@ -32,6 +32,8 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
+from .errors import LimelightError
+
 # Wide enough for the print column: A4 less its margins is roughly 180mm, which
 # at the 220 dpi figures are rasterised for is about 1560 pixels. The story
 # panel lays out at 900 and the rich text PDF fallback at 540, so one packaged
@@ -56,7 +58,7 @@ _UNSUPPORTED_SUFFIXES = {
 }
 
 
-class ImageConversionError(Exception):
+class ImageConversionError(LimelightError):
     """Raised when an image cannot be read or converted."""
 
 

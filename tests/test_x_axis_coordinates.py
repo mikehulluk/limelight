@@ -15,6 +15,8 @@ from pathlib import Path
 import numpy as np
 import pfig
 import pytest
+
+from limelight.errors import LimelightError
 import seriessource as ss
 
 from limelight import Figure, csv_dataset
@@ -90,6 +92,6 @@ def test_a_range_of_months_is_at_each_month_start(tmp_path: Path) -> None:
 
 
 def test_elapsed_time_on_a_time_axis_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="elapsed"):
+    with pytest.raises(LimelightError, match="elapsed"):
         _points(tmp_path, x=ss.Column("time", "double", unit="ms"), step=1, start=0,
                 x_axis=AxisDataType.time_series(label="Time"))

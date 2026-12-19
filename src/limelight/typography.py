@@ -26,7 +26,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable, Mapping
 
-from .reader import LimelightError
+from .errors import LimelightError
 
 if TYPE_CHECKING:
     from matplotlib.font_manager import FontProperties

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pfig
 import pytest
+
+from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
 from limelight import csv_dataset, Figure as BuiltFigure, hdf_dataset
@@ -289,7 +291,7 @@ def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: st
 
     names = {"FigureSize": FigureSize, "ImageWidth": ImageWidth, "Panel": Panel}
     kwargs = {key: (eval(value, names) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(LimelightError, match=message):
         _sized_package(tmp_path, **kwargs)
 
 

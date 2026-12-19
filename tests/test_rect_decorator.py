@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pfig
 import pytest
+
+from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
@@ -70,12 +72,12 @@ def test_a_rect_round_trips_and_validates(tmp_path: Path) -> None:
 
 
 def test_a_rect_with_no_height_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="equal bounds"):
+    with pytest.raises(LimelightError, match="equal bounds"):
         _package_with_rect(tmp_path, y_lower=5.0, y_upper=5.0)
 
 
 def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="color: 'not-a-colour' must be a colour"):
+    with pytest.raises(LimelightError, match="color: 'not-a-colour' must be a colour"):
         _package_with_rect(tmp_path, color="not-a-colour")
 
 

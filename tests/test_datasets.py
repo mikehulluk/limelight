@@ -17,7 +17,8 @@ import seriessource as ss
 
 from limelight import cli
 from limelight.datasets import column_of
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures, verify_datasets
 from limelight.writer import (
     LimelightProject,

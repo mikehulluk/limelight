@@ -14,6 +14,8 @@ matplotlib.use("Agg")
 import numpy as np
 import pfig
 import pytest
+
+from limelight.errors import LimelightError
 import seriessource as ss
 from matplotlib import pyplot
 from matplotlib.collections import QuadMesh
@@ -225,7 +227,7 @@ def test_a_category_image_takes_tab10_and_names_its_categories(tmp_path: Path):
 
 
 def test_a_category_image_with_a_continuous_colormap_is_refused(tmp_path: Path):
-    with pytest.raises(ValueError, match="tab10"):
+    with pytest.raises(LimelightError, match="tab10"):
         _land(tmp_path, "viridis").write(tmp_path / "report.llf")
 
 

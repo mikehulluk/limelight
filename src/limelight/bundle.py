@@ -19,7 +19,8 @@ from tempfile import TemporaryDirectory
 
 from .package_io import replace_with
 from .datasets import load_spec, save_dataset
-from .reader import FOLDER_SUFFIXES, ZIP_SUFFIXES, LimelightError, open_limelight
+from .errors import LimelightError
+from .reader import FOLDER_SUFFIXES, ZIP_SUFFIXES, open_limelight
 
 
 def default_output(package_path: Path) -> Path:

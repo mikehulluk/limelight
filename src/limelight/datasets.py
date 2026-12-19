@@ -40,7 +40,7 @@ import numpy as np
 import pfig
 import seriessource as ss
 
-from .reader import LimelightError
+from .errors import LimelightError
 
 # line, scatter and stem artists read their columns whole: above this many
 # rows a column is drawn as a timeSeries artist (lightspeed), or refused. The
@@ -218,7 +218,7 @@ def csv_dataset(
             out.write(id, {column.name: _write_values(column, spec.values)
                            for column, spec in zip(columns[isinstance(x, ss.Column):], specs.values())})
     except ss.Error as error:
-        raise LimelightError(f"dataset {id!r}: {error}") from error
+        raise ValueError(f"dataset {id!r}: {error}") from error
     return Dataset(out.spec, arrays=specs)
 
 

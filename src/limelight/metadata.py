@@ -32,12 +32,8 @@ _SEMVER = re.compile(
 )
 
 
-class MetadataError(ValueError):
-    """A metadata value that does not read as its declared type."""
-
-
 def parse_metadata_value(type_name: str, text: str) -> Any:
-    """The typed value a metadata entry's text stands for, or MetadataError.
+    """The typed value a metadata entry's text stands for, or ValueError.
 
     Numbers come back as Python numbers; a datetime, string and version come
     back as the text, since that is their JSON form too - the point of parsing
@@ -47,28 +43,28 @@ def parse_metadata_value(type_name: str, text: str) -> Any:
         try:
             return int(text.strip())
         except ValueError:
-            raise MetadataError(f"{text!r} is not an int") from None
+            raise ValueError(f"{text!r} is not an int") from None
     if type_name == "float":
         try:
             value = float(text.strip())
         except ValueError:
-            raise MetadataError(f"{text!r} is not a float") from None
+            raise ValueError(f"{text!r} is not a float") from None
         if value != value or value in (float("inf"), float("-inf")):
-            raise MetadataError(f"{text!r} is not a finite float")
+            raise ValueError(f"{text!r} is not a finite float")
         return value
     if type_name == "datetime":
         try:
             datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
         except ValueError:
-            raise MetadataError(f"{text!r} is not an ISO 8601 datetime") from None
+            raise ValueError(f"{text!r} is not an ISO 8601 datetime") from None
         return text.strip()
     if type_name == "string":
         return text
     if type_name == "version":
         if not _SEMVER.match(text.strip()):
-            raise MetadataError(f"{text!r} is not a semantic version (MAJOR.MINOR.PATCH[-pre][+build])")
+            raise ValueError(f"{text!r} is not a semantic version (MAJOR.MINOR.PATCH[-pre][+build])")
         return text.strip()
-    raise MetadataError(f"unknown metadata type {type_name!r}; expected one of {', '.join(METADATA_TYPES)}")
+    raise ValueError(f"unknown metadata type {type_name!r}; expected one of {', '.join(METADATA_TYPES)}")
 
 
 def metadata_entries(manifest: Any) -> list[dict[str, Any]]:

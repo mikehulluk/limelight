@@ -24,7 +24,8 @@ matplotlib.use("Agg")
 
 from limelight import Figure, hdf_dataset  # noqa: E402
 from limelight.app import LimelightRuntime  # noqa: E402
-from limelight.reader import LimelightError, open_limelight  # noqa: E402
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight  # noqa: E402
 from limelight.semantic import check_figures, verify_datasets  # noqa: E402
 from limelight import StatusCode  # noqa: E402
 from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402

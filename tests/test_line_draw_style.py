@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+
+from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
 from conftest import package_figure
@@ -83,7 +85,7 @@ def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
 
 
 def test_a_non_positive_linewidth_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="lineWidth: 0(\.0)? must be greater than 0"):
+    with pytest.raises(LimelightError, match="lineWidth: 0(\.0)? must be greater than 0"):
         _package_with_line(tmp_path, linewidth=0.0)
 
 

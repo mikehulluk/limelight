@@ -9,7 +9,7 @@ import seriessource as ss
 
 from .app import run_app
 from .logging_config import configure_logging
-from .reader import LimelightError
+from .errors import LimelightError
 
 logger = logging.getLogger("limelight.gui_cli")
 

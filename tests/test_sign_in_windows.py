@@ -214,7 +214,7 @@ def test_login_and_logout_with_a_keychain(https_server, capsys, monkeypatch) -> 
 
 
 def test_the_cli_says_to_log_in_on_a_401(tmp_path: Path, https_server, capsys) -> None:
-    from limelight.reader import LimelightError
+    from limelight.errors import LimelightError
 
     _site(https_server)
     spec = SimpleNamespace(urls=lambda: [_url()])

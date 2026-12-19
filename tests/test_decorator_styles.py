@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 import pfig
 import pytest
+
+from limelight.errors import LimelightError
 from matplotlib.collections import PathCollection
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
@@ -123,10 +125,10 @@ def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Pat
 
 
 def test_a_negative_scatter_edge_width_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="edgeWidth"):
+    with pytest.raises(LimelightError, match="edgeWidth"):
         _write(tmp_path, scatters=[ScatterArtist(array="y", edge_width=-1.0)])
 
 
 def test_a_horizontal_band_with_a_bad_alpha_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=r"decorations\[0\]\.alpha: 2(\.0)? must be within 0..1"):
+    with pytest.raises(LimelightError, match=r"decorations\[0\]\.alpha: 2(\.0)? must be within 0..1"):
         _write(tmp_path, lines=["y"], actions=[axes_action_add_y_axis_window_decorator(lower=0.0, upper=1.0, alpha=2.0)])

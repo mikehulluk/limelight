@@ -14,7 +14,8 @@ import seriessource as ss
 
 from limelight import Figure, read_dataset, write_dataset
 from limelight.app import LimelightRuntime
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.writer import LimelightProject, TimeSeriesArtist, csv_dataset
 
 

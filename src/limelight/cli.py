@@ -14,7 +14,8 @@ from .app import LimelightRuntime
 from .logging_config import configure_logging
 from .manifest import Manifest
 from .metadata import metadata_entries
-from .reader import LimelightError, LimelightPackage, PackageNotFoundError, open_limelight
+from .errors import LimelightError
+from .reader import LimelightPackage, PackageNotFoundError, open_limelight
 from .settings import load_settings
 from .signing import verify_manifest_signatures
 from .story_syntax import verify_code_tokens

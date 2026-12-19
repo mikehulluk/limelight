@@ -25,7 +25,8 @@ from .datasets import (
 )
 from .logging_config import configure_logging
 from .manifest import CodeTokens, FrontMatter, ImageAsset, Manifest
-from .reader import LimelightError, LimelightPackage, open_limelight
+from .errors import LimelightError
+from .reader import LimelightPackage, open_limelight
 from .story_markdown import (
     CAPTION_LABEL_CLASS,
     figure_caption_markup,

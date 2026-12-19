@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import pfig
 import seriessource as ss
 
-from .reader import LimelightError
+from .errors import LimelightError
 from .story_markdown import story_image_references, unknown_story_figure_views
 
 if TYPE_CHECKING:

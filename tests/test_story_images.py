@@ -9,7 +9,8 @@ from PIL import Image
 
 from limelight.app import LimelightRuntime
 from limelight.images import ImageConversionError
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.story_markdown import CrossReferenceError

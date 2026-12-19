@@ -47,7 +47,7 @@ import seriessource as ss
 from . import writer as _writer
 from .datasets import Dataset, _in_scratch, save_dataset
 from .package_io import PackageError
-from .reader import LimelightError
+from .errors import LimelightError
 from .semantic import check_figures
 from .writer import FigureContext, FigureViewBuilder
 

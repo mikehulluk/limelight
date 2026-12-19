@@ -35,6 +35,8 @@ from typing import Callable
 
 from packaging.version import InvalidVersion, Version
 
+from .errors import LimelightError
+
 DISTRIBUTION = "limelight-app"
 REPOSITORY = "mikehulluk/limelight"
 LATEST_RELEASE_URL = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
@@ -67,7 +69,7 @@ class Release:
     assets: dict[str, str] = field(default_factory=dict)  # file name -> download URL
 
 
-class UpdateError(Exception):
+class UpdateError(LimelightError):
     """Raised when a release could not be fetched or applied."""
 
 

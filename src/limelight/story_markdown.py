@@ -32,6 +32,7 @@ from mdit_py_plugins.attrs import attrs_plugin
 from mdit_py_plugins.dollarmath import dollarmath_plugin
 
 from .story_syntax import CodeToken, StyleOf, code_block_html, code_html, fence_info, tex_with_roles
+from .errors import LimelightError
 
 # Caption words a cross-reference may use as its link text. The builder
 # replaces the text of such a link with the number of whatever it points at.
@@ -324,7 +325,7 @@ def link_definition_labels(markdown: str) -> dict[str, str]:
     return {label: str(payload["href"]) for label, payload in references.items()}
 
 
-class ImageWidthError(Exception):
+class ImageWidthError(LimelightError):
     """Raised when an image width is not a width."""
 
 
@@ -369,7 +370,7 @@ def unparsed_attribute_text(markdown: str) -> list[str]:
     return found
 
 
-class CrossReferenceError(Exception):
+class CrossReferenceError(LimelightError):
     """Raised when a cross-reference does not name anything."""
 
 

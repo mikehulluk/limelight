@@ -18,7 +18,7 @@ from typing import Any
 _EXPORTS: dict[str, tuple[str, str | None]] = {
     # The report
     "LimelightProject": (".writer", "LimelightProject"),
-    "LimelightError": (".reader", "LimelightError"),
+    "LimelightError": (".errors", "LimelightError"),
     "MetadataEntry": (".manifest", "MetadataEntry"),
     "PageGeometry": (".geometry", "PageGeometry"),
     "StorySpacing": (".geometry", "StorySpacing"),

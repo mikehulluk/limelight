@@ -151,7 +151,8 @@ def test_a_code_tokens_file_is_checked(document: bytes, message: str) -> None:
 def test_code_tokens_are_written_declared_and_verified(tmp_path: Path) -> None:
     import json
 
-    from limelight.reader import LimelightError, open_limelight
+    from limelight.errors import LimelightError
+    from limelight.reader import open_limelight
     from limelight.semantic import check_figures
     from limelight.story_syntax import verify_code_tokens
 

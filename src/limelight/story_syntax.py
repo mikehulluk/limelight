@@ -344,7 +344,7 @@ def code_block_typst(code: str, tokens: list[CodeToken], style_of: StyleOf | Non
 def verify_code_tokens(package, manifest) -> None:
     """Every declared code tokens file is there and well formed; raises LimelightError if not."""
 
-    from .reader import LimelightError
+    from .errors import LimelightError
 
     for entry in manifest.code_tokens:
         context = f"CodeTokens {entry.id!r} ({entry.path})"

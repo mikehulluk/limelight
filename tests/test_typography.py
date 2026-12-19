@@ -12,7 +12,8 @@ import pytest
 from limelight.app import LimelightRuntime, story_typography_css
 from limelight import manifest as project_manifest
 from limelight.cli import main as cli_main
-from limelight.reader import LimelightError, open_limelight
+from limelight.errors import LimelightError
+from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.story_markdown import figure_caption_markup
 from limelight.typography import (
