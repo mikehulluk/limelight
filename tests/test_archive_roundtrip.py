@@ -15,7 +15,7 @@ import pytest
 from limelight import csv_dataset
 from limelight.reader import LimelightError, open_limelight
 from limelight.app import LimelightRuntime
-from limelight.writer import Index, LimelightProject
+from limelight.writer import LimelightProject
 
 
 def build_project() -> LimelightProject:
@@ -23,7 +23,6 @@ def build_project() -> LimelightProject:
     project.add_dataset(csv_dataset(
         id="prices",
         arrays={"value": [1, 2, 3]},
-        index=Index.no_index(),
     ))
     return project
 

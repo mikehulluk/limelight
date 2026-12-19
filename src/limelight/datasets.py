@@ -3,22 +3,23 @@
 A package names its datasets by the paths of their `.ssrec` files
 (`datasets = ["datasets/rig.ssrec"]` in `project.dhall`); each recording's
 `id` is the name figures refer to it by (`rig['force']`). seriessource
-reads, checks, writes and downloads them: this module is limelight's thin
-layer over it.
+reads, checks, writes, bundles and downloads them: this module is
+limelight's thin layer over it.
 
-- **Making one** (`csv_dataset`, `hdf_dataset`, `array`, `hdf_array`,
-  `Index`): a CSV is written first, with `ss.RecordingWriter`, into a
-  scratch folder for this process; an HDF5 file is described where it is.
-  Either way the result is a checked spec wrapped in a `Dataset`.
+- **Making one** (`csv_dataset`, `hdf_dataset`, `array`, `hdf_array`): a
+  CSV is written first, with `ss.RecordingWriter`, into a scratch folder
+  for this process; an HDF5 file is described where it is. Either way the
+  result is a checked spec wrapped in a `Dataset`. A table's `x` is one of
+  its columns, or an `ss.Range` (doc/seriessource.md, 7.2), or none.
 - **Sharing one** between build steps: `write_dataset(dataset, path)` saves
   `path` (an `.ssrec`) with the dataset's scratch files beside it, and
   `read_dataset(path)` loads it. A figure that plots a dataset read this way
   refers to it, by id and `dataSha256`, rather than holding a copy.
-- **Reading one**: `read_table` gives columns as seriessource's types, each
-  table's index as x in lightspeed's axis coordinates
-  (`lightspeed.axis_kind`), and where a line breaks (`joins_previous`).
-- **Packaging one**: `place` copies a spec's files beside its `.ssrec` in
-  a package, a growing file only up to the extent the spec checks.
+- **Reading one**: `read_table` gives columns as seriessource's types, the
+  table's x in lightspeed's axis coordinates (`lightspeed.axis_x`), and
+  where a line breaks (`joins_previous`).
+- **Packaging one**: `save_dataset` saves a spec in a package, its files
+  copied in by `ss.bundle`, which verifies every copy.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ import datetime as _datetime
 import itertools
 import math
 import os
+import re
 import shutil
 import tempfile
 import weakref
@@ -73,104 +75,6 @@ def _in_scratch(path: str | os.PathLike[str]) -> bool:
     return _scratch_folder is not None and Path(path).is_relative_to(_scratch_folder)
 
 
-# --- the index constructors ---------------------------------------------------
-
-
-class Index:
-    """The index of a dataset's table: what row n means. Each constructor
-    gives a seriessource index (section 7.2 of doc/seriessource.md)."""
-
-    @staticmethod
-    def no_index() -> ss.NoIndex:
-        """Rows by position: 0, 1, 2, ..."""
-        return ss.NoIndex()
-
-    @staticmethod
-    def regular_time(step: str, *, start: Any = None) -> ss.RegularTime:
-        """Row n at `start` + n × `step` (`"2500 us"`, `"1/3 s"`). `start` is a
-        moment (`"2026-12-18T09:00:00Z"`, or an aware `datetime`), drawn on a
-        UTC axis; left out, time is elapsed from `"0 <unit of step>"` and drawn
-        as numbers in that unit."""
-        return ss.RegularTime(start=_start(start, step), step=step)
-
-    @staticmethod
-    def regular_int(start: int = 0, step: int = 1, unit: str | None = None) -> ss.RegularInt:
-        return ss.RegularInt(start=start, step=step, unit=unit)
-
-    @staticmethod
-    def regular_float(start: float | str, step: float | str, unit: str | None = None) -> ss.RegularFloat:
-        """Row n at `start` + n × `step`. A float is taken exactly, as the
-        decimal it is."""
-        return ss.RegularFloat(start=_exact_decimal(start), step=_exact_decimal(step), unit=unit)
-
-    @staticmethod
-    def regular_calendar(start: str, step: int = 1, *, render_anchor: str | None = None,
-                         time_zone: str | None = None) -> ss.RegularCalendar:
-        """One row per calendar period from `start` (`"2024-01"` a month,
-        `"2024-01-15"` a day, `"2024-W03"`, `"2024-Q1"`, `"2024"`), `step`
-        periods apart."""
-        unit = _period_unit(start)
-        return ss.RegularCalendar(start=start, step=f"{step} {unit}", render_anchor=render_anchor, time_zone=time_zone)
-
-    @staticmethod
-    def irregular_index_time(coordinate_array: str, *, unit: str | None = None, start: Any = None,
-                             gap_over: str | None = None) -> ss.IrregularTime:
-        """Times from a column: `datetime`s, or numbers in `unit` counted from
-        `start` (a moment, or elapsed from `"0 <unit>"` when left out)."""
-        if unit is not None:
-            start = _start(start, f"1 {unit}")
-        elif start is not None:
-            raise ValueError("a column of datetimes holds its own times: give start= only with a unit")
-        return ss.IrregularTime(column=coordinate_array, unit=unit, start=start, gap_over=gap_over)
-
-    @staticmethod
-    def irregular_index_calendar(coordinate_array: str, *, unit: str | None = None,
-                                 render_anchor: str | None = None, time_zone: str | None = None) -> ss.IrregularCalendar:
-        """Periods from a column: `calendarPeriod` text, or `date`s with the
-        period `unit` they start."""
-        return ss.IrregularCalendar(column=coordinate_array, unit=unit, render_anchor=render_anchor, time_zone=time_zone)
-
-    @staticmethod
-    def irregular_index_array(coordinate_array: str, unit: str | None = None) -> ss.IrregularArray:
-        """Row n at the value of `coordinate_array` in row n, in any order."""
-        return ss.IrregularArray(column=coordinate_array, unit=unit)
-
-
-def _start(start: Any, step: str) -> str:
-    if start is None:
-        return f"0 {step.split()[-1]}"
-    if isinstance(start, _datetime.datetime):
-        if start.tzinfo is None:
-            raise ValueError(f"{start} has no time zone: give an aware datetime, or a moment ending Z")
-        utc = start.astimezone(_datetime.timezone.utc)
-        text = utc.strftime("%Y-%m-%dT%H:%M:%S")
-        if utc.microsecond:
-            text += f".{utc.microsecond:06d}".rstrip("0")
-        return text + "Z"
-    if isinstance(start, np.datetime64):
-        text = np.datetime_as_string(start.astype("datetime64[ns]"), unit="ns")
-        return text.rstrip("0").rstrip(".") + "Z"
-    return str(start)
-
-
-def _exact_decimal(value: float | str) -> str:
-    if isinstance(value, str):
-        return value
-    number = float(value)
-    if not math.isfinite(number):
-        raise ValueError(f"a regular float index needs finite numbers, not {value!r}")
-    text = format(Decimal(number), "f")
-    return text.rstrip("0").rstrip(".") if "." in text else text
-
-
-def _period_unit(start: str) -> str:
-    if "-W" in start:
-        return "week"
-    if "-Q" in start:
-        return "quarter"
-    return {1: "year", 2: "month", 3: "day"}.get(start.count("-") + 1, "day")
-
-
 # --- the writer API -----------------------------------------------------------
 
 
@@ -212,7 +116,8 @@ def array(
 
 
 def _is_missing(value: Any) -> bool:
-    return value is None or (isinstance(value, float) and math.isnan(value))
+    return value is None or (isinstance(value, float) and math.isnan(value)) or (
+        isinstance(value, np.datetime64) and np.isnat(value))
 
 
 def _infer_kind(values: Sequence[Any]) -> str:
@@ -228,6 +133,11 @@ def _infer_kind(values: Sequence[Any]) -> str:
         return "double"
     if all(isinstance(value, _datetime.date) and not isinstance(value, _datetime.datetime) for value in present):
         return "date"
+    if all(isinstance(value, _datetime.datetime) for value in present):
+        return "datetime"
+    if all(isinstance(value, np.datetime64) for value in present):
+        units = {np.datetime_data(value.dtype)[0] for value in present}
+        return "date" if units == {"D"} else "datetime"
     return "text"
 
 
@@ -237,6 +147,8 @@ def _write_values(column: ss.Column, values: Sequence[Any]) -> Any:
         return np.array([math.nan if value is None else value for value in values], dtype=np.float64)
     if column.dtype == "boolean" and not column.is_nullable:
         return np.array(values, dtype=bool)
+    if column.dtype in ("date", "datetime") and any(isinstance(value, np.datetime64) for value in values):
+        return np.array(values, dtype="datetime64[D]" if column.dtype == "date" else "datetime64[ns]")
     return list(values)
 
 
@@ -276,7 +188,8 @@ def csv_dataset(
     id: str,
     arrays: Mapping[str, ArraySpec | Sequence[Any]],
     title: str | None = None,
-    index: Any = None,
+    x: str | ss.Range | None = None,
+    x_column: ss.Column | None = None,
     provenance: Any = None,
     signers: Sequence[tuple[str, bytes]] = (),
 ) -> "Dataset":
@@ -284,8 +197,13 @@ def csv_dataset(
     `ss.RecordingWriter`, into this process's scratch folder) and checked:
     `project.add_dataset(...)` adds it, a `Figure` that draws from it names it
     in `datasets=`, and `write_dataset(...)` saves it for other build steps.
-    Every column has one length; `index` is an `Index` constructor's
-    (default `Index.no_index()`)."""
+    Every column has one length.
+
+    `x` is what the rows are ordered along (doc/seriessource.md, 7.2): the
+    name of one of `arrays`, whose values never decrease; or an `ss.Range`,
+    evenly spaced with nothing written, in the column `x_column` (default
+    `time`, of the type the range's start says; give `x_column` for a unit,
+    `ss.Column("time", "double", unit="us")`); or None, rows only."""
     specs = {name: spec if isinstance(spec, ArraySpec) else array(spec) for name, spec in arrays.items()}
     if not specs:
         raise ValueError(f"dataset {id!r} has no columns")
@@ -293,12 +211,17 @@ def csv_dataset(
     if len(lengths) != 1:
         raise ValueError(f"Dataset {id!r} arrays have different lengths: {sorted(lengths)}")
     columns = [spec.column(name) for name, spec in specs.items()]
+    if x_column is not None:
+        if not isinstance(x, ss.Range):
+            raise ValueError(f"dataset {id!r}: x_column is the column of a range x; x={x!r} is not an ss.Range")
+        columns.insert(0, x_column)
     path = scratch_path(id, ".csv")
     try:
         with ss.RecordingWriter(path, id=id, title=title, provenance=provenance_of(provenance),
                                 sign=signer_callables(signers) or None) as out:
-            out.table(id, time=index, columns=columns)
-            out.write(id, {column.name: _write_values(column, spec.values) for column, spec in zip(columns, specs.values())})
+            out.table(id, columns=columns, x=x, x_name=None if x_column is None else x_column.name)
+            out.write(id, {column.name: _write_values(column, spec.values)
+                           for column, spec in zip(columns[x_column is not None:], specs.values())})
     except ss.Error as error:
         raise LimelightError(f"dataset {id!r}: {error}") from error
     return Dataset(out.spec, arrays=specs)
@@ -369,7 +292,8 @@ def hdf_dataset(
     id: str,
     hdf5_path: str | os.PathLike[str] | None = None,
     y_arrays: Sequence[HdfArraySpec | tuple[str, str]],
-    index: Any = None,
+    x: str | ss.Range | None = None,
+    x_column: ss.Column | None = None,
     title: str | None = None,
     provenance: Any = None,
     signers: Sequence[tuple[str, bytes]] = (),
@@ -389,7 +313,8 @@ def hdf_dataset(
     then the file's, as `ss.Url` needs them.
 
     `status_codes` (`ss.StatusCode`) say what the codes in the arrays'
-    `status` datasets mean."""
+    `status` datasets mean. `x` and `x_column` are as `csv_dataset`'s: `x`
+    names one of `y_arrays`, or is an `ss.Range`."""
     arrays = [entry if isinstance(entry, HdfArraySpec) else hdf_array(*entry) for entry in y_arrays]
     if not arrays:
         raise ValueError(f"hdf dataset {id!r} has no arrays")
@@ -412,21 +337,50 @@ def hdf_dataset(
         columns = [ss.Column(spec.name, spec.dtype or _hdf_dtype(path, spec), label=spec.label, unit=spec.unit,
                              description=spec.description, nullable=spec.nullable, categories=spec.categories)
                    for spec in arrays]
+        files: dict[str, Any] = {spec.name: ss.Hdf5(path, spec.dataset, column=spec.column) for spec in arrays}
+        if isinstance(x, ss.Range):
+            column = x_column if x_column is not None else ss.Column("time", _range_type(x))
+            columns.insert(0, column)
+            files = {column.name: x, **files}
+            x = column.name
+        elif x_column is not None:
+            raise ValueError(f"hdf dataset {id!r}: x_column is the column of a range x; x={x!r} is not an ss.Range")
         part = ss.Part(
-            arrays={spec.name: ss.Hdf5(path, spec.dataset, column=spec.column) for spec in arrays},
+            arrays=files,
             status={spec.name: ss.Hdf5(path, spec.status, column=spec.status_column)
                     for spec in arrays if spec.status is not None} or None,
         )
-        spec = ss.RecordingSpec(id, [ss.Table(id, index if index is not None else ss.NoIndex(), columns, [part])],
-                                title=title, provenance=provenance_of(provenance),
-                                status_codes=list(status_codes) or None).checked()
+        spec = ss.RecordingSpec(id, [ss.Table(id, columns, [part], x=x)], title=title,
+                                provenance=provenance_of(provenance), status_codes=list(status_codes) or None).checked()
         if remote is not None:
-            spec = with_files(spec, {str(path): remote})
+            spec = _from_url(spec, remote)
         if signers:
             spec = replace(spec, signatures=[sign(spec.signing_digest()) for sign in signer_callables(signers)])
     except ss.Error as error:
         raise LimelightError(f"hdf dataset {id!r}: {error}") from error
     return Dataset(spec)
+
+
+def _range_type(x: ss.Range) -> str:
+    """The type of the column a range x is, as `RecordingWriter.table` gives it."""
+    if re.match(r"^\d{4}-\d{2}-\d{2}T", x.start):
+        return "datetime"
+    match = re.match(r"^\d+ (day|week|month|quarter|year)s?$", x.step)
+    if match:
+        return "date" if match.group(1) == "day" else "calendarPeriod"
+    return "double"
+
+
+def _from_url(spec: ss.RecordingSpec, remote: ss.Url) -> ss.RecordingSpec:
+    """The spec, checked against a local copy of `remote`, reading `remote` instead."""
+    tables = [replace(table, parts=[replace(part, arrays={name: array if isinstance(array, ss.Range)
+                                                          else replace(array, file=remote)
+                                                          for name, array in part.arrays.items()},
+                                            status={name: replace(array, file=remote)
+                                                    for name, array in part.status.items()} if part.status else None)
+                                    for part in table.parts])
+              for table in spec.tables]
+    return replace(spec, tables=tables)
 
 
 def _file_sha256(path: Path) -> str:
@@ -493,11 +447,6 @@ class Dataset:
             self._data_sha256 = self.spec.identity()
         return self._data_sha256
 
-    @property
-    def index(self) -> Any:
-        """The index of its first table."""
-        return self.spec.tables[0].index
-
     def __contains__(self, column: object) -> bool:
         return column in self.columns
 
@@ -562,14 +511,8 @@ def write_dataset(dataset: Dataset | ss.RecordingSpec, path: str | os.PathLike[s
         raise ValueError(f"{target}: a dataset is saved as an .ssrec")
     if target.exists() and not overwrite:
         raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    save_placed(dataset.spec, target, bundle=False)
+    save_dataset(dataset.spec, target.parent, target.stem, bundle=False)
     return target
-
-
-def save_placed(spec: ss.RecordingSpec, target: Path, *, bundle: bool) -> None:
-    """Saves `spec` as the `.ssrec` `target`, its files placed beside it (`place`)."""
-    place(spec, target.parent, target.stem, bundle=bundle).save(target)
 
 
 def require_checked(spec: ss.RecordingSpec, what: str) -> None:
@@ -585,86 +528,43 @@ def require_checked(spec: ss.RecordingSpec, what: str) -> None:
 # --- files --------------------------------------------------------------------
 
 
-def files_of(spec: ss.RecordingSpec) -> list[Any]:
-    """Every file its arrays name, once each, in order: `ss.Path`s and `ss.Url`s."""
-    found: dict[Any, None] = {}
-    for table in spec.tables:
-        for part in table.parts:
-            for _kind, _name, array in part.all_arrays():
-                found[array.file] = None
-    return list(found)
-
-
-def with_files(spec: ss.RecordingSpec, files: Mapping[str, Any]) -> ss.RecordingSpec:
-    """The spec with the files of the paths `files` maps replaced (by an
-    `ss.Path` or an `ss.Url`)."""
-
-    def moved(array: Any) -> Any:
-        if isinstance(array.file, ss.Path) and array.file.path in files:
-            new = files[array.file.path]
-            return replace(array, file=new if isinstance(new, ss.Url) else ss.Path(new))
-        return array
-
-    tables = []
-    for table in spec.tables:
-        parts = [replace(part, arrays={name: moved(a) for name, a in part.arrays.items()},
-                         status={name: moved(a) for name, a in part.status.items()} if part.status else None)
-                 for part in table.parts]
-        tables.append(replace(table, parts=parts))
-    return replace(spec, tables=tables)
-
-
-def _extent_end(spec: ss.RecordingSpec, path: str) -> int | None:
-    """The byte the spec's checks of `path` end at, if every array of it
-    reads a byte range (a CSV or raw file); None to copy it whole."""
-    ends = []
-    for table in spec.tables:
-        for part in table.parts:
-            for _kind, _name, array in part.all_arrays():
-                if isinstance(array.file, ss.Path) and array.file.path == path:
-                    byte_range = getattr(array, "byte_range", None)
-                    if byte_range is None:
-                        return None
-                    ends.append(byte_range[1])
-    return max(ends) if ends else None
-
-
-def copy_extent(source: Path, target: Path, end: int | None) -> None:
-    """Copies `source` to `target`, only up to byte `end` when given."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if end is None:
-        shutil.copyfile(source, target)
-        return
-    with source.open("rb") as reader, target.open("wb") as writer:
-        remaining = end
-        while remaining > 0:
-            chunk = reader.read(min(remaining, 1 << 20))
-            if not chunk:
-                raise LimelightError(f"{source} is shorter than the {end} bytes its dataset checks")
-            writer.write(chunk)
-            remaining -= len(chunk)
-
-
-def place(spec: ss.RecordingSpec, folder: Path, stem: str, *, bundle: bool,
-          within: Path | None = None) -> ss.RecordingSpec:
-    """The spec with its files beside `<folder>/<stem>.ssrec`: the writer
-    API's scratch files always, and with `bundle` every file on this
-    computer outside `within` (default `folder`), each copied only up to the
-    extent the spec checks. A file is named `<stem><suffix>`, or
-    `<stem>-<n><suffix>` when the spec has several. Files left where they
-    are stay as they are."""
+def save_dataset(spec: ss.RecordingSpec, folder: str | os.PathLike[str], stem: str, *,
+                 bundle: bool) -> ss.RecordingSpec:
+    """Saves `spec` as `<folder>/<stem>.ssrec` and returns the spec saved.
+    With `bundle`, or when it reads a file the writer API wrote to the
+    scratch folder, its files are copied beside it by `ss.bundle`, which
+    verifies every copy against the spec's checks before naming it: each
+    `<stem><suffix>`, or `<stem>-<n><suffix>` when it reads several.
+    Otherwise it names its files where they are. A `url` stays a url: a
+    spec reading urls and files that must be copied raises."""
     folder = Path(os.path.abspath(folder))
-    within = Path(os.path.abspath(within)) if within is not None else folder
-    local = [file.path for file in files_of(spec) if isinstance(file, ss.Path)
-             and (bundle or _in_scratch(file.path)) and not Path(file.path).is_relative_to(within)]
-    moves: dict[str, str] = {}
-    for number, path in enumerate(local):
-        suffix = Path(path).suffix
-        name = f"{stem}{suffix}" if len(local) == 1 else f"{stem}-{number}{suffix}"
-        target = folder / name
-        copy_extent(Path(path), target, _extent_end(spec, path))
-        moves[path] = str(target)
-    return with_files(spec, moves) if moves else spec
+    target = folder / f"{stem}.ssrec"
+    files = spec.files()
+    if not files or not (bundle or any(_in_scratch(path) for path in files)):
+        folder.mkdir(parents=True, exist_ok=True)
+        spec.save(target)
+        return spec
+    if spec.urls():
+        raise LimelightError(f"dataset {spec.id!r} reads urls and files on this computer, so it cannot be "
+                             "bundled: its files are copied in, its urls left where they are, one or the other")
+    staging = folder / f".{stem}.bundling"
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        try:
+            bundled = ss.bundle(spec, staging, stem)
+        except ss.Error as error:
+            raise LimelightError(f"dataset {spec.id!r}: {error}") from error
+        copies = bundled.files()
+        names = {copy: folder / (f"{stem}{Path(copy).suffix}" if len(copies) == 1 else
+                                 f"{stem}-{number}{Path(copy).suffix}")
+                 for number, copy in enumerate(copies)}
+        for copy, final in names.items():
+            os.replace(copy, final)
+        saved = bundled.relocated(names)
+        saved.save(target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return saved
 
 
 def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec:
@@ -688,12 +588,11 @@ def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec
 @dataclass
 class TableData:
     """Columns of one table, read whole: `values` and `status` by column (as
-    seriessource's types; status None for a column without), `x` the index
-    of each row in its axis's coordinates (`lightspeed.axis_kind(index)`:
-    days since 1970 for `utc` and `dates`, numbers in the start's unit for
-    `elapsed <unit>`, the numbers for `number`), and `breaks` the rows a
-    line does not join to the row before (where a part does not join the
-    part before, 7.3)."""
+    seriessource's types; status None for a column without), `x` each row's
+    place on the table's axis (`lightspeed.axis_x`: days since 1970 for `utc`
+    and `dates`, the numbers for `elapsed <unit>` and `number`, positions for
+    a table without x), and `breaks` the rows a line does not join to the
+    row before (where a part does not join the part before, 7.3)."""
 
     table: ss.Table
     rows: int
@@ -706,7 +605,19 @@ class TableData:
     def kind(self) -> str:
         import lightspeed
 
-        return lightspeed.axis_kind(self.table.index)
+        return lightspeed.axis_kind(self.table)
+
+    def coordinates(self, name: str) -> list[float | None]:
+        """Column `name` placed on an axis: the table's x column as lightspeed
+        places it (`x`, so read with `x=True`), any other as `column_coordinates`."""
+        if name == self.table.x:
+            assert self.x is not None, "read the table with x=True"
+            return [value if math.isfinite(value) else None for value in self.x.tolist()]
+        column = self.table.columns[name]
+        if column.time_zone is not None or column.render_anchor not in (None, "periodStart"):
+            raise LimelightError(f"column {name!r} places its periods by its time zone or render anchor, which only "
+                                 "the table's x column does: make it the table's x")
+        return column_coordinates(self.values[name])
 
 
 def table_of(spec: ss.RecordingSpec, columns: Sequence[str], what: str = "") -> ss.Table:
@@ -735,13 +646,13 @@ def table_rows(table: ss.Table) -> int:
 
 def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = False, limit: int | None = None,
                max_rows: int | None = None, what: str = "") -> TableData:
-    """Reads `columns` of one table of `spec` (and with `x`, its index), the
-    first `limit` rows or all; more than `max_rows` rows raises."""
+    """Reads `columns` of one table of `spec` (and with `x`, each row's place
+    on its axis), the first `limit` rows or all; more than `max_rows` rows
+    raises."""
+    import lightspeed
+
     table = table_of(spec, columns, what) if columns else spec.tables[0]
-    index = table.index
     want = list(dict.fromkeys(columns))
-    if x and index.column is not None and index.column not in want:
-        want.append(index.column)
     pieces: dict[str, list[np.ndarray]] = {name: [] for name in want}
     status_pieces: dict[str, list[np.ndarray]] = {name: [] for name in want}
     has_status: dict[str, bool] = {name: False for name in want}
@@ -749,8 +660,7 @@ def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = Fals
     breaks: list[int] = []
     rows = 0
     with spec.open() as recording:
-        reader = recording.table(table.name)
-        parts = list(reader.parts())
+        parts = list(recording.table(table.name).parts())
         total = sum(part.row_count for part in parts)
         if max_rows is not None and total > max_rows:
             raise LimelightError(
@@ -771,16 +681,14 @@ def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = Fals
                 else:
                     status_pieces[name].append(np.zeros(count, dtype=np.int64))
             if x:
-                values = pieces[index.column][-1] if index.column is not None else None
-                x_pieces.append(_part_x(index, part.index, count, values))
+                x_pieces.append(lightspeed.axis_x(part, 0, count))
             rows += count
     values = {name: _joined(pieces[name], table.columns[name]) for name in want}
     status = {name: (np.concatenate(status_pieces[name]) if has_status[name] else None) for name in want}
     for name in want:
         values[name] = blank_invalid(spec, values[name], status[name])
     x_values = (np.concatenate(x_pieces) if x_pieces else np.array([], dtype=float)) if x else None
-    return TableData(table=table, rows=rows, values={name: values[name] for name in want}, status=status,
-                     x=x_values, breaks=breaks)
+    return TableData(table=table, rows=rows, values=values, status=status, x=x_values, breaks=breaks)
 
 
 def _joined(pieces: list[np.ndarray], column: ss.Column) -> np.ndarray:
@@ -816,57 +724,26 @@ def blank_invalid(spec: ss.RecordingSpec, values: np.ndarray, codes: np.ndarray 
     return out
 
 
-def _part_x(index: Any, at: ss.PartIndex, count: int, column: np.ndarray | None) -> np.ndarray:
-    """A part's rows' x, as lightspeed places them on the index's axis."""
-    from lightspeed.recording import _calendar_days, _placement, _RegularCalendarX
-
-    kind = index.kind
-    x0, dx, zone = _placement(index, at)
-    if kind in ("regularTime", "regularInt", "regularFloat", "none"):
-        return x0 + np.arange(count, dtype=np.float64) * dx
-    if kind == "regularCalendar":
-        days = _RegularCalendarX(index, at, count).read_range(0, count)
-        return _calendar_x(days, zone)
-    if kind == "irregularCalendar":
-        assert column is not None
-        return _calendar_x(_calendar_days(column, index), zone)
-    assert column is not None
-    if kind == "irregularTime":
-        numbers = column.view(np.int64) if column.dtype.kind == "M" else column
-        return x0 + numbers.astype(np.float64) * dx
-    return column  # irregularArray: the values, which the artist places (column_coordinates)
-
-
-def _calendar_x(days: np.ndarray, zone: str | None) -> np.ndarray:
-    if zone is None:
-        return days.astype(np.float64)
-    from lightspeed.pieces import _local_days_to_utc
-
-    return np.asarray(_local_days_to_utc(days, zone), dtype=np.float64)
-
-
-_EPOCH_ORDINAL = _datetime.date(1970, 1, 1).toordinal()
-
-
 # The column types a continuous or time axis places, and a size reads: the
 # package is refused when opened if it places any other (semantic.py).
 COORDINATE_DTYPES = frozenset({"integer", "natural", "double", "boolean", "date", "datetime"})
 
 
 def column_coordinates(values: np.ndarray) -> list[float | None]:
-    """A column's values as x or y coordinates: numbers as floats, dates as
-    proleptic Gregorian day ordinals (`date.toordinal()`, which a CalendarDay
-    axis draws), date-times as ordinals with the time as a fraction of the
-    day; no value as None. Only the COORDINATE_DTYPES are placed."""
+    """A column's values as x or y coordinates, as lightspeed places them
+    (`lightspeed.axis_x`): numbers as floats, dates and date-times as days
+    since 1970-01-01 UTC (a date at its start); no value as None. Only the
+    COORDINATE_DTYPES are placed."""
     if values.dtype.kind in "iub":
         return [float(value) for value in values.tolist()]
     if values.dtype.kind == "f":
         return [value if math.isfinite(value) else None for value in values.tolist()]
     if values.dtype.kind == "M":
-        days = values.astype("datetime64[ns]").view(np.int64)
-        missing = days == np.iinfo(np.int64).min
-        ordinals = days / 86_400e9 + _EPOCH_ORDINAL
-        return [None if gone else float(value) for value, gone in zip(ordinals.tolist(), missing.tolist())]
+        unit, per_day = ("D", 1) if np.datetime_data(values.dtype)[0] == "D" else ("ns", 86_400e9)
+        counts = values.astype(f"datetime64[{unit}]").view(np.int64)
+        missing = counts == np.iinfo(np.int64).min
+        days = counts / per_day
+        return [None if gone else float(value) for value, gone in zip(days.tolist(), missing.tolist())]
     raise LimelightError(f"values of type {values.dtype} are not placed on an axis: only numbers, dates and times are")
 
 
@@ -908,7 +785,7 @@ def column_cells(values: np.ndarray, column: ss.Column) -> list[Any]:
 
 
 __all__ = [
-    "ArraySpec", "Dataset", "HdfArraySpec", "Index", "MAX_ARTIST_ROWS", "TableData", "array", "as_dataset",
+    "ArraySpec", "Dataset", "HdfArraySpec", "MAX_ARTIST_ROWS", "TableData", "array", "as_dataset",
     "column_cells", "column_of", "csv_dataset", "hdf_array", "hdf_dataset", "load_spec", "place", "python_values",
     "read_dataset", "read_table", "table_of", "write_dataset",
 ]

@@ -10,7 +10,7 @@ from __future__ import annotations
 from common import dataset_path
 from model import simulations
 
-from limelight import Index, SourceProvenance, array, csv_dataset, summary_statistics, write_dataset
+from limelight import SourceProvenance, array, csv_dataset, summary_statistics, write_dataset
 from limelight.build import run_here
 
 TITLES = {
@@ -32,7 +32,7 @@ def main() -> None:
             csv_dataset(
                 id=dataset_id,
                 title=title,
-                index=Index.irregular_index_array(coordinate_array="time", unit="cycles"),
+                x="time",
                 arrays={
                     "time": array(times, dtype="double", label="Time", unit="cycles"),
                     "prey": array(prey, dtype="double", label=prey_label),
@@ -52,7 +52,6 @@ def main() -> None:
         csv_dataset(
             id="prey-summary-stats",
             title="Prey population summary statistics",
-            index=Index.irregular_index_array(coordinate_array="statistic"),
             arrays={
                 "statistic": array(STATISTICS, dtype="category", label="Statistic"),
                 "prey": array([prey_stats[name] for name in STATISTICS], dtype="double", label="Prey population"),

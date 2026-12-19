@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from limelight import Index, array, csv_dataset
+from limelight import array, csv_dataset
 
 SOURCE_CSV = Path("raw/gov.uk - Private rent and house prices/fig1_hp.csv")
 BANK_RATE_CSV = Path("raw/bank of england interest rates/data.csv")
@@ -45,7 +45,6 @@ class InflationRow:
 @dataclass(frozen=True)
 class BankRateRow:
     date: str
-    calendar_day: int
     rate: float
 
 
@@ -54,7 +53,6 @@ class RpiRow:
     period: str
     period_kind: str
     date: str
-    calendar_day: int
     index_value: float
     yoy_change: float | None
 
@@ -75,10 +73,6 @@ def parse_month(value: str) -> tuple[int, int]:
 
 def month_ordinal(year: int, month: int) -> int:
     return (year - 1970) * 12 + (month - 1)
-
-
-def calendar_day(value: date) -> int:
-    return value.toordinal()
 
 
 def parse_calendar_day(value: str) -> date:
@@ -163,14 +157,13 @@ def read_bank_rate_history(path: Path = BANK_RATE_CSV) -> list[BankRateRow]:
             rows.append(
                 BankRateRow(
                     date=parsed_date.isoformat(),
-                    calendar_day=calendar_day(parsed_date),
                     rate=float(rate_text),
                 )
             )
 
     if not rows:
         raise ValueError(f"No data rows found in {path}")
-    return sorted(rows, key=lambda row: row.calendar_day)
+    return sorted(rows, key=lambda row: row.date)
 
 
 def bank_rate_step_rows(rows: list[BankRateRow]) -> list[BankRateRow]:
@@ -183,7 +176,6 @@ def bank_rate_step_rows(rows: list[BankRateRow]) -> list[BankRateRow]:
         stepped.append(
             BankRateRow(
                 date=row.date,
-                calendar_day=row.calendar_day,
                 rate=previous.rate,
             )
         )
@@ -214,7 +206,7 @@ def read_rpi_index(path: Path = RPI_CSV) -> list[RpiRow]:
     if not parsed_rows:
         raise ValueError(f"No RPI data rows found in {path}")
 
-    parsed_rows.sort(key=lambda row: calendar_day(row[2]))
+    parsed_rows.sort(key=lambda row: row[2])
     index_by_period = {period_key: index_value for _, _, _, period_key, index_value in parsed_rows}
     normalized_rows = []
     for period, period_kind, period_date, period_key, index_value in parsed_rows:
@@ -232,7 +224,6 @@ def read_rpi_index(path: Path = RPI_CSV) -> list[RpiRow]:
                 period=period,
                 period_kind=period_kind,
                 date=period_date.isoformat(),
-                calendar_day=calendar_day(period_date),
                 index_value=index_value,
                 yoy_change=yoy_change,
             )
@@ -284,7 +275,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     nullable=True,
                 ),
             },
-            index=Index.irregular_index_array(coordinate_array="month-ordinal"),
+            x="date",
         ),
         csv_dataset(
             id="bank-rate-history",
@@ -295,12 +286,6 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     dtype="date",
                     label="Date",
                     description="Normalized ISO date label for the Bank Rate CalendarDay",
-                ),
-                "calendar-day": array(
-                    [row.calendar_day for row in bank_rate_rows],
-                    dtype="natural",
-                    label="CalendarDay",
-                    description="Proleptic Gregorian CalendarDay ordinal from the normalized rate-change date",
                 ),
                 "rate": array(
                     [row.rate for row in bank_rate_rows],
@@ -316,7 +301,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     description="Marker area used by the example scatter artist",
                 ),
             },
-            index=Index.irregular_index_array(coordinate_array="calendar-day"),
+            x="date",
         ),
         csv_dataset(
             id="bank-rate-history-step",
@@ -328,12 +313,6 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     label="Date",
                     description="Normalized ISO date label for the Bank Rate CalendarDay",
                 ),
-                "calendar-day": array(
-                    [row.calendar_day for row in bank_rate_steps],
-                    dtype="natural",
-                    label="CalendarDay",
-                    description="Proleptic Gregorian CalendarDay ordinal used for step-line coordinates",
-                ),
                 "rate": array(
                     [row.rate for row in bank_rate_steps],
                     dtype="double",
@@ -342,7 +321,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     description="Bank of England Bank Rate, expanded into horizontal step segments",
                 ),
             },
-            index=Index.irregular_index_array(coordinate_array="calendar-day"),
+            x="date",
         ),
         csv_dataset(
             id="uk-rpi-index",
@@ -365,12 +344,6 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     dtype="date",
                     label="Date",
                     description="Normalized ISO period-start date for the RPI CalendarDay",
-                ),
-                "calendar-day": array(
-                    [row.calendar_day for row in rpi_rows],
-                    dtype="natural",
-                    label="CalendarDay",
-                    description="Proleptic Gregorian CalendarDay ordinal from the normalized RPI period",
                 ),
                 "rpi-index": array(
                     [row.index_value for row in rpi_rows],
@@ -403,6 +376,6 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     nullable=True,
                 ),
             },
-            index=Index.irregular_index_array(coordinate_array="calendar-day"),
+            x="date",
         ),
     ]

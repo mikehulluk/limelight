@@ -20,7 +20,6 @@ from limelight.datasets import column_of
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics, verify_datasets
 from limelight.writer import (
-    Index,
     LimelightProject,
     SourceProvenance,
     array,
@@ -49,7 +48,7 @@ def _simulation(*, title: str = "Population simulation", prey: list[float] = PRE
             "note": array(["a", None, "c,d", 'say "hi"', "e"], dtype="text"),
             "gap": array([1.5, None, 2.5, None, 3.5], dtype="double"),
         },
-        index=Index.irregular_index_array(coordinate_array="time", unit="cycles"),
+        x="time",
         provenance=SourceProvenance(origin="Synthetic"),
     )
 
@@ -67,7 +66,6 @@ def _hdf(path: Path):
         id="recording",
         hdf5_path=path,
         y_arrays=[hdf_array("v", "/v"), hdf_array("second", "/m", column=1)],
-        index=Index.regular_int(0, 1),
     )
 
 

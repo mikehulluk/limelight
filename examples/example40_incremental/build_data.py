@@ -22,7 +22,9 @@ import numpy as np
 
 from common import RAW, READINGS_PACKAGE, SERIES
 
-from limelight import Index, hdf_array, hdf_dataset, write_dataset
+import seriessource as ss
+
+from limelight import hdf_array, hdf_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -53,7 +55,8 @@ def main() -> None:
             hdf_array("temperature", "/temperature_c", label="Temperature", unit="°C"),
             hdf_array("pressure", "/pressure_kpa", label="Pressure", unit="kPa"),
         ],
-        index=Index.regular_time("60 s"),
+        x=ss.Range(0, 60),
+        x_column=ss.Column("time", "double", unit="s"),
     )
     print(write_dataset(readings, READINGS_PACKAGE, overwrite=True))
 

@@ -32,7 +32,6 @@ from .datasets import (
     blank_invalid,
     column_cells,
     column_coordinates,
-    python_values,
     read_table,
     table_of,
     table_rows,
@@ -152,10 +151,6 @@ class PlotSeries:
     colors: list[Any] | None = None
     color_kind: str | None = None
     color_label: str | None = None
-    # How x was made: from the table's index, the axis kind it is in
-    # (`lightspeed.axis_kind`: days since 1970 for "utc" and "dates"); None
-    # for a column's values (dates as day ordinals, see column_coordinates).
-    x_kind: str | None = None
 
 
 def _category_or_none(value: Any) -> str | None:
@@ -230,55 +225,6 @@ def _column_header(column: ss.Column) -> str:
     """A column as a table heads it: its label (else name) and unit."""
     header = column.label or column.name
     return f"{header} ({column.unit})" if column.unit else header
-
-
-def index_cells(spec: ss.RecordingSpec, table: ss.Table, count: int, *, first: int = 0) -> list[Any]:
-    """The index of rows `first` to `first + count` of a table with a regular
-    index (or none), as a table shows it: positions, numbers, elapsed time
-    in its unit, moments as ISO 8601 text, periods as theirs."""
-    from seriessource.timeindex import Period, parse_period
-
-    out: list[Any] = []
-    with spec.open() as recording:
-        for part in recording.table(table.name).parts():
-            start, end = part.positions
-            begin, stop = max(first, start), min(first + count, end)
-            if begin >= stop:
-                continue
-            rows = range(begin - start, stop - start)
-            at = part.index
-            if at.kind == "none":
-                out.extend(at.first + row for row in rows)
-            elif at.kind == "regularInt":
-                out.extend(int(at.first + row * at.step) for row in rows)
-            elif at.kind == "regularFloat":
-                out.extend(float(at.first + row * at.step) for row in rows)
-            elif at.kind == "regularTime" and at.clock:
-                out.extend(_moment_text(at.first + row * at.step) for row in rows)
-            elif at.kind == "regularTime":
-                unit = table.index.start.split()[-1] if table.index.start else "s"
-                scale = _seconds_in(unit)
-                out.extend(float((at.first + row * at.step) / scale) for row in rows)
-            else:  # regularCalendar
-                period = parse_period(at.first, "a period")
-                out.extend(str(Period(period.kind, period.ordinal + row * at.step)) for row in rows)
-    return out
-
-
-def _seconds_in(unit: str) -> Any:
-    from seriessource.timeindex import SECONDS
-
-    return SECONDS[unit]
-
-
-def _moment_text(seconds: Any) -> str:
-    """A moment (a Fraction of a second since 1970) as ISO 8601 UTC text."""
-    whole = int(seconds // 1)
-    nanoseconds = int((seconds - whole) * 1_000_000_000)
-    text = datetime.fromtimestamp(whole, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-    if nanoseconds:
-        text += f".{nanoseconds:09d}".rstrip("0")
-    return text + "Z"
 
 
 def _blanked(spec: ss.RecordingSpec, part: Any, name: str, start: int, end: int) -> Any:
@@ -919,7 +865,7 @@ class LimelightRuntime:
 
     def table(self, dataset_id: str, columns: Sequence[str], *, x: bool = False, what: str = "") -> TableData:
         """Columns of one table of a dataset, read whole (at most
-        `MAX_ARTIST_ROWS` rows), with its index's x when asked; read once."""
+        `MAX_ARTIST_ROWS` rows), with each row's x when asked; read once."""
         key = (dataset_id, tuple(columns), x)
         with self._tables_lock:
             found = self._tables.get(key)
@@ -955,9 +901,8 @@ class LimelightRuntime:
         column_formats: dict[str, str] | None = None,
     ) -> TablePreview:
         """The first `limit` rows of a dataset's columns (all of its first
-        table's, or `column`), for a table view. A regular index is shown as
-        an `index` column. A `url` file not downloaded leaves it without
-        rows, saying why (`unavailable`)."""
+        table's, or `column`), for a table view. A `url` file not downloaded
+        leaves it without rows, saying why (`unavailable`)."""
         spec = self.dataset(dataset_id)
         columns_filter = _normalize_columns_filter(column)
         if columns_filter is not None and len(columns_filter) == 1:
@@ -967,7 +912,6 @@ class LimelightRuntime:
         names = columns_filter if columns_filter is not None else spec.tables[0].columns.names()
         table = table_of(spec, names)
         schemas = [table.columns[name] for name in names]
-        with_index = columns_filter is None and (table.index.regular or isinstance(table.index, ss.NoIndex))
         unavailable: str | None = None
         try:
             data = read_table(spec, names, limit=limit)
@@ -978,14 +922,10 @@ class LimelightRuntime:
         if data is not None:
             cells = [_with_status_labels(column_cells(data.values[name], schema), data.status[name], spec)
                      for name, schema in zip(names, schemas)]
-            if with_index:
-                cells.insert(0, index_cells(spec, table, data.rows))
             rows = [list(row) for row in zip(*cells)]
-        columns = ["index", *names] if with_index else list(names)
-        kinds = (["numeric"] if with_index else []) + [
-            "numeric" if schema.dtype in _NUMERIC_DTYPES else "text" for schema in schemas
-        ]
-        headers = (["index"] if with_index else []) + [_column_header(schema) for schema in schemas]
+        columns = list(names)
+        kinds = ["numeric" if schema.dtype in _NUMERIC_DTYPES else "text" for schema in schemas]
+        headers = [_column_header(schema) for schema in schemas]
         column_formats = column_formats or {}
         return TablePreview(
             title=title,
@@ -1016,25 +956,20 @@ class LimelightRuntime:
 
     def export_table_csv(self, dataset_id: str, column: str | None, dest_path: str) -> None:
         """Writes a dataset's first table (or one column) as a CSV, a block of
-        rows at a time; a regular index is its first column."""
+        rows at a time."""
         spec = self.dataset(dataset_id)
         names = [column] if column is not None else spec.tables[0].columns.names()
         table = table_of(spec, names)
-        with_index = column is None and (table.index.regular or isinstance(table.index, ss.NoIndex))
         with open(dest_path, "w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
-            writer.writerow(["index", *names] if with_index else names)
-            done = 0
+            writer.writerow(names)
             with spec.open() as recording:
                 for part in recording.table(table.name).parts():
                     for start in range(0, part.row_count, _EXPORT_BLOCK_ROWS):
                         end = min(start + _EXPORT_BLOCK_ROWS, part.row_count)
                         cells = [column_cells(_blanked(spec, part, name, start, end), table.columns[name]) for name in names]
-                        if with_index:
-                            cells.insert(0, index_cells(spec, table, end - start, first=done))
                         for row in zip(*cells):
                             writer.writerow([_format_cell(value) for value in row])
-                        done += end - start
 
     def plot_series(
         self,
@@ -1056,7 +991,7 @@ class LimelightRuntime:
         # One table of one dataset: the package was checked when opened.
         named = [ref for ref in (x_ref, size_ref, color_ref) if ref is not None]
         columns = [y_column, *(refs.parse_column_ref(ref)[1] for ref in named)]
-        data = self.table(y_table, columns, x=x_ref is None, what=f"artist {artist.get('id')!r}: ")
+        data = self.table(y_table, columns, x=True, what=f"artist {artist.get('id')!r}: ")
         spec_table = data.table
 
         def cells(name: str) -> list[Any]:
@@ -1067,32 +1002,27 @@ class LimelightRuntime:
         if y_categories is not None:
             y_values = [_category_or_none(value) for value in cells(y_column)]
         else:
-            y_values = column_coordinates(data.values[y_column])
+            y_values = data.coordinates(y_column)
 
-        x_kind: str | None = None
+        # x is a column the artist names (any column: a scatter or a phase
+        # plot), or the table's x (positions for a table without one).
         if x_ref is not None:
             x_column = refs.parse_column_ref(x_ref)[1]
-            x_data = data.values[x_column]
+            if x_categories is None:
+                x_values = data.coordinates(x_column)
+            else:
+                x_values = [_category_or_none(value) for value in cells(x_column)]
         else:
-            x_kind = data.kind
             assert data.x is not None
-            x_data = data.x
-            if x_kind == "number" and isinstance(spec_table.index, ss.IrregularArray):
-                x_kind = None  # the column's own values, placed as any column is
-        if x_categories is None:
-            x_values = column_coordinates(x_data)
-        elif x_ref is not None:
-            x_values = [_category_or_none(value) for value in cells(x_column)]
-        else:
-            numbers = x_data.dtype.kind in "fiuM"
-            x_values = [_category_or_none(value)
-                        for value in (column_coordinates(x_data) if numbers else python_values(x_data))]
+            x_values = column_coordinates(data.x)
+            if x_categories is not None:
+                x_values = [_category_or_none(value) for value in x_values]
 
         size_values: list[float | None] | None = None
         size_label: str | None = None
         if size_ref is not None:
             size_column = refs.parse_column_ref(size_ref)[1]
-            size_values = column_coordinates(data.values[size_column])
+            size_values = data.coordinates(size_column)
             size_label = size_column
 
         color_values: list[Any | None] | None = None
@@ -1104,7 +1034,7 @@ class LimelightRuntime:
             color_label = artist.get("colorLabel") if artist.get("colorLabel") is not None else color_column
             if spec_table.columns[color_column].dtype in _NUMERIC_DTYPES:
                 color_kind = "continuous"
-                color_values = column_coordinates(data.values[color_column])
+                color_values = data.coordinates(color_column)
             else:
                 color_kind = "categorical"
                 color_values = [str(value) if value is not None else None for value in raw_color_values]
@@ -1136,7 +1066,6 @@ class LimelightRuntime:
             colors=colors,
             color_kind=color_kind,
             color_label=color_label,
-            x_kind=x_kind,
         )
         self.timing.log(
             "data.plot_series",

@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from common import SERIES, SERIES_PACKAGE
 
-from limelight import Index, SourceProvenance, hdf_array, hdf_dataset, write_dataset
+import seriessource as ss
+
+from limelight import SourceProvenance, hdf_array, hdf_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -19,7 +21,8 @@ def main() -> None:
         id="bigseries",
         hdf5_path=SERIES,
         y_arrays=[hdf_array("y", "/y")],
-        index=Index.regular_time("1/1000 s"),
+        x=ss.Range(0, "1/1000"),
+        x_column=ss.Column("time", "double", unit="s"),
         provenance=SourceProvenance(
             origin="Synthetic 50M-point series generated locally for testing the largeseries LOD cache.",
             release_date="2026-08-05",

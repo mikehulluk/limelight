@@ -27,7 +27,7 @@ from limelight.dhall_subset import (
     loads,
 )
 from limelight.reader import LimelightError, dhall_tool_path, open_limelight
-from limelight.writer import Index, LimelightProject
+from limelight.writer import LimelightProject
 from limelight.typography import SyntaxStyle, Typography
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +93,6 @@ def test_matches_dhall_to_json_on_written_package(tmp_path: Path) -> None:
     project.add_dataset(csv_dataset(
         id="readings",
         arrays={"value": [1.5, 2.0, 3.25], "count": [1, 2, 3]},
-        index=Index.no_index(),
     ))
     package_root = tmp_path / "pkg"
     project.write(package_root)

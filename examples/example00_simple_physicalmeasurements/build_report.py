@@ -257,11 +257,11 @@ def write_text(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8", newline="\n")
 
 
-def write_recording(path: Path, *, id: str, title: str, index: object, columns: list[ss.Column],
+def write_recording(path: Path, *, id: str, title: str, x: str | None, columns: list[ss.Column],
                     values: dict[str, list[object]], provenance: dict[str, str] | None = None) -> None:
     """One dataset: its CSV, and the .ssrec that reads it, beside it."""
     with ss.RecordingWriter(path, id=id, title=title, provenance=provenance) as out:
-        out.table(id, time=index, columns=columns)
+        out.table(id, columns=columns, x=x)
         out.write(id, {
             name: np.array(column, dtype="datetime64[D]") if name == "day" else np.array(column, dtype=float)
             for name, column in values.items()
@@ -284,7 +284,7 @@ def write_package(output: Path) -> Path:
         datasets / "raw-measurements.csv",
         id="raw-measurements",
         title="Raw measurements",
-        index=ss.NoIndex(),
+        x=None,
         columns=[
             ss.Column("day", "date", label="Day", description="Collection day"),
             ss.Column("voltage", "double", label="Voltage", unit="V", description="Measured battery voltage"),
@@ -298,9 +298,9 @@ def write_package(output: Path) -> Path:
         datasets / "daily-summary.csv",
         id="daily-summary",
         title="Daily summary",
-        # One row per day from 2026-08-01, which is what the figure's
+        # One row per day from 2026-08-01: the days are what the figure's
         # calendar axis draws against.
-        index=ss.RegularCalendar(start="2026-08-01", step="1 day", render_anchor="periodStart"),
+        x="day",
         columns=[
             ss.Column("day", "date", label="Day", description="Collection day"),
             ss.Column("mean-voltage", "double", label="Mean voltage", unit="V", description="Daily mean voltage"),

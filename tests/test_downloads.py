@@ -21,11 +21,10 @@ from seriessource import signin
 
 from limelight import Figure, cli, hdf_dataset
 from limelight.app import LimelightRuntime
-from limelight.datasets import files_of
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics, verify_datasets
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
-from limelight.writer import Index, LimelightProject, TimeSeriesArtist, hdf_array
+from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_array
 
 URL = "https://data.example.org/recordings/rec.h5"
 
@@ -45,7 +44,7 @@ def _h5(path: Path) -> Path:
 
 
 def _dataset(h5: Path, **kwargs):
-    return hdf_dataset(id="rec", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1),
+    return hdf_dataset(id="rec", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")],
                        url=URL, **kwargs)
 
 
@@ -73,7 +72,8 @@ def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path
         manifest = package.manifest_json()
         datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)
-    [file] = files_of(datasets["rec"])
+    assert datasets["rec"].files() == []
+    [file] = datasets["rec"].urls()
     assert file == _url(h5)
     # Checked like any array (15.2): the url's blocks were read from the local copy.
     assert datasets["rec"].tables[0].parts[0].known_count() == 1000
@@ -88,7 +88,7 @@ def test_a_url_without_a_local_copy_is_downloaded_once_to_be_checked(tmp_path: P
     h5 = _h5(tmp_path / "served.h5")
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
     url = _url(h5)
-    dataset = hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1),
+    dataset = hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")],
                           url=URL, sha256=url.sha256, size_bytes=url.size_bytes)
     assert len(https_server.requests_to("/recordings/rec.h5")) == 1
     assert url.downloaded() and dataset["v"][5] == 5.0

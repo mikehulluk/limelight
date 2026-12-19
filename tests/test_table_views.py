@@ -79,11 +79,24 @@ def test_headers_carry_the_label_and_unit_and_columns_keep_the_names(tmp_path: P
     assert preview.headers == ["Date", "Income (GBP)", "count"]
 
 
-def test_without_a_column_list_the_row_number_column_is_headed_by_name(tmp_path: Path) -> None:
+def test_without_a_column_list_every_column_is_shown_and_no_row_numbers(tmp_path: Path) -> None:
     _, _, preview = _preview(_package(tmp_path))
 
-    assert preview.columns[0] == "index"
-    assert preview.headers[0] == "index"
+    assert preview.columns == ["date", "amount", "count"]
+
+
+def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
+    import seriessource as ss
+
+    project = LimelightProject(title="Tables", authors=["Test"])
+    project.add_dataset(csv_dataset(id="monthly", arrays={"v": [1.0, 2.0, 3.0]},
+                                    x=ss.Range("2024-11", "1 month"), x_column=ss.Column("month", "calendarPeriod")))
+    project.add_figure(Figure(id="table", title="Monthly", table_views=[TableViewSpec(id="t", data="monthly")]))
+    project.write(tmp_path / "pkg")
+    _, _, preview = _preview(tmp_path / "pkg")
+
+    assert preview.columns == ["month", "v"]
+    assert [row[0] for row in preview.rows] == ["2024-11", "2024-12", "2025-01"]
 
 
 def test_row_limit_round_trips_and_caps_the_rows(tmp_path: Path) -> None:

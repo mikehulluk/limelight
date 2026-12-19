@@ -15,7 +15,7 @@ import seriessource as ss
 from limelight import Figure, hdf_dataset
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics, verify_datasets
-from limelight.writer import Index, LimelightProject, TimeSeriesArtist, hdf_array
+from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_array
 
 
 def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:
@@ -27,7 +27,7 @@ def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:
 
 
 def _dataset(h5: Path, arrays):
-    return hdf_dataset(id="rec", hdf5_path=h5, y_arrays=arrays, index=Index.regular_int(0, 1))
+    return hdf_dataset(id="rec", hdf5_path=h5, y_arrays=arrays)
 
 
 def test_a_column_of_a_2d_dataset_reads_as_that_column(tmp_path: Path) -> None:

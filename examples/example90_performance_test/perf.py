@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from limelight import CapturingFigure, ControlParameter, Dataset, FormSpec, Index, array, csv_dataset, mpl_subplots
+from limelight import CapturingFigure, ControlParameter, Dataset, FormSpec, array, csv_dataset, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -148,7 +148,6 @@ def source(figure_number: int):
             )
             for name, values in generated.items()
         },
-        index=Index.no_index(),
     )
 
 

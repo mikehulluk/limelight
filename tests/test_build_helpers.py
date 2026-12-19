@@ -47,7 +47,7 @@ def test_a_rollover_step_run_again_writes_the_same_files(tmp_path: Path) -> None
     def record() -> list[str]:
         folder = fresh_folder(tmp_path / "rig")
         with ss.RecordingWriter(folder, rollover=ss.EveryRows(5), name="rig-{n:03d}") as out:
-            out.table("t", time=ss.RegularTime(start="2026-12-18T09:00:00Z", step="1 s"), columns=[ss.Column("x", "double")])
+            out.table("t", x=ss.Range("2026-12-18T09:00:00Z", "1 s"), columns=[ss.Column("x", "double")])
             out.write("t", {"x": np.arange(12.0)})
         return sorted(item.name for item in folder.iterdir())
 
@@ -61,9 +61,10 @@ def _logs_template(folder: Path) -> Path:
     template = ss.RecordingSpecTemplate(
         files=ss.Glob(str(folder / "logs" / "run-*.csv")), updates="append", id="rig",
         tables=[ss.TableTemplate(
-            "t", index=ss.IrregularTime(column="time", unit="s", start="2026-12-18T09:00:00Z"),
-            columns=[ss.Column("time", "double"), ss.Column("force", "double", unit="N")],
-            part=ss.Part(arrays={"time": ss.CsvColumn(ss.FILE, "Time (s)"), "force": ss.CsvColumn(ss.FILE, "Force (N)")}),
+            "t", x="time",
+            columns=[ss.Column("time", "datetime"), ss.Column("force", "double", unit="N")],
+            part=ss.Part(arrays={"time": ss.Csv(ss.FILE, "Time (s)", unit="s", origin="2026-12-18T09:00:00Z"),
+                                 "force": ss.Csv(ss.FILE, "Force (N)")}),
         )],
     )
     template.save(folder / "logs.sstemplate")

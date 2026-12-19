@@ -16,7 +16,6 @@ from limelight import (
     ControlParameter,
     DropdownCtrlSpec,
     FormSpec,
-    Index,
     LimelightProject,
     LineArtist,
     TextControlParameterMatch,
@@ -194,14 +193,15 @@ def _panel(fig) -> object:
     return project.add_figure(fig).panels[0], project
 
 
-def test_whole_days_make_a_calendar_day_axis_of_day_ordinals():
+def test_whole_days_make_a_calendar_day_axis_of_a_date_column():
     for days in (DAYS, np.array(DAYS, dtype="datetime64[D]")):
         fig, ax = mpl_subplots()
         ax.plot(days, np.arange(20.0))
         panel, project = _panel(fig)
         assert panel.x_axis.calendar == "CalendarDay"
-        column = project.datasets[0].arrays[panel.lines[0].x]
-        assert column.values[0] == dt.date(2024, 1, 1).toordinal()
+        dataset = project.datasets[0]
+        assert dataset.dtype(panel.lines[0].x) == "date"
+        assert dataset[panel.lines[0].x][0] == np.datetime64("2024-01-01")
 
 
 def test_whole_months_make_a_monthly_axis_of_months_since_1970():
@@ -230,7 +230,6 @@ def _dated_package(tmp_path: Path):
     source = csv_dataset(
         id="dated",
         arrays={"date": array(DAYS, dtype="date"), "v": array([float(index) for index in range(20)], dtype="double")},
-        index=Index.no_index(),
     )
     return read_dataset(write_dataset(source, tmp_path / "dated.ssrec"))
 

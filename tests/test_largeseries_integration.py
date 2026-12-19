@@ -15,10 +15,10 @@ import seriessource as ss
 from limelight import csv_dataset, Figure, hdf_dataset, semantic
 from limelight.datasets import MAX_ARTIST_ROWS
 from limelight.reader import LimelightError, LimelightPackage
-from limelight.writer import AxisDataType, Index, LimelightProject, TimeSeriesArtist, hdf_array
+from limelight.writer import AxisDataType, LimelightProject, TimeSeriesArtist, hdf_array
 
 
-def _hdf_package(tmp_path: Path, rows: int = 1000, index=None, **artist_fields: object) -> Path:
+def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> Path:
     h5_path = tmp_path / "series.h5"
     with h5py.File(h5_path, "w") as handle:
         handle.create_dataset("/y", data=np.arange(rows, dtype=np.float64))
@@ -28,7 +28,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, index=None, **artist_fields: 
         id="bigseries",
         hdf5_path=h5_path,
         y_arrays=[hdf_array("value", "/y")],
-        index=index or Index.regular_time("1 ms"),
+        x=ss.Range(0, 1), x_column=ss.Column("time", "double", unit="ms"),
     ))
     project.add_figure(Figure.line(
         id="fig1",
@@ -127,9 +127,9 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
         semantic.validate_manifest_semantics(manifest, datasets)
 
 
-def _csv_timeseries_package(tmp_path: Path, index) -> Path:
+def _csv_timeseries_package(tmp_path: Path, x) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
-    project.add_dataset(csv_dataset(id="csvsrc", arrays={"y": [2.0, 4.0, 3.0]}, index=index))
+    project.add_dataset(csv_dataset(id="csvsrc", arrays={"y": [2.0, 4.0, 3.0]}, x=x))
     project.add_figure(Figure.line(
         id="fig2", title="CSV Fig", data="csvsrc", x="unused", y=[],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
@@ -140,13 +140,13 @@ def _csv_timeseries_package(tmp_path: Path, index) -> Path:
 
 
 def test_a_timeseries_artist_may_draw_a_csv_dataset(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_csv_timeseries_package(tmp_path, Index.regular_time("1 h", start="2026-08-01T00:00:00Z")))
+    manifest, datasets = _opened(_csv_timeseries_package(tmp_path, ss.Range("2026-08-01T00:00:00Z", "1 h")))
 
     semantic.validate_manifest_semantics(manifest, datasets)
 
 
-def test_a_timeseries_artist_may_draw_a_calendar_index(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_csv_timeseries_package(tmp_path, Index.regular_calendar("2024-01", render_anchor="periodStart")))
+def test_a_timeseries_artist_may_draw_a_range_of_months(tmp_path: Path) -> None:
+    manifest, datasets = _opened(_csv_timeseries_package(tmp_path, ss.Range("2024-01", "1 month")))
 
     semantic.validate_manifest_semantics(manifest, datasets)
 

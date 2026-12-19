@@ -18,10 +18,9 @@ import seriessource as ss
 
 from limelight import Figure, cli
 from limelight.bundle import bundle
-from limelight.datasets import files_of
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
-from limelight.writer import Index, LimelightProject, csv_dataset, hdf_array, hdf_dataset
+from limelight.writer import LimelightProject, csv_dataset, hdf_array, hdf_dataset
 
 N = 64
 URL = "https://data.example.org/rec.h5"
@@ -42,8 +41,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 def _project(path: Path, **source) -> LimelightProject:
     project = LimelightProject(title="files", authors=["Test"])
-    project.add_dataset(hdf_dataset(id="rec", hdf5_path=path, y_arrays=[hdf_array("v", "/v")],
-                                    index=Index.regular_int(0, 1), **source))
+    project.add_dataset(hdf_dataset(id="rec", hdf5_path=path, y_arrays=[hdf_array("v", "/v")], **source))
     return project
 
 
@@ -87,8 +85,8 @@ def test_the_retired_names_are_not_packages(tmp_path: Path, name: str) -> None:
 def test_a_folder_names_a_build_file_rather_than_holding_it(tmp_path: Path) -> None:
     package_path = _folder(tmp_path)
     assert sorted(item.name for item in (package_path / "datasets").iterdir()) == ["rec.ssrec"]
-    [file] = files_of(_rec(package_path))
-    assert Path(file.path).resolve() == (tmp_path / "data" / "rec.h5").resolve()
+    [file] = _rec(package_path).files()
+    assert Path(file).resolve() == (tmp_path / "data" / "rec.h5").resolve()
 
 
 def test_a_written_csv_is_held_in_the_folder(tmp_path: Path) -> None:
@@ -128,9 +126,10 @@ def test_an_unchecked_dataset_is_refused_when_the_package_opens(tmp_path: Path) 
     ssrec = package_path / "datasets" / "rec.ssrec"
     spec = ss.load(ssrec)
     unchecked = ss.RecordingSpec(spec.id, [
-        ss.Table(table.name, table.index, list(table.columns),
-                 [ss.Part(arrays={name: ss.Hdf5(array.file, array.dataset) for name, array in part.arrays.items()})
-                  for part in table.parts])
+        ss.Table(table.name, list(table.columns),
+                 [ss.Part(arrays={name: array if isinstance(array, ss.Range) else ss.Hdf5(array.file, array.dataset)
+                                  for name, array in part.arrays.items()})
+                  for part in table.parts], x=table.x)
         for table in spec.tables
     ])
     unchecked.save(ssrec)
@@ -232,14 +231,14 @@ def test_ll_bundle_refuses_a_changed_file(tmp_path: Path) -> None:
 def test_ll_bundle_leaves_url_files_remote(tmp_path: Path) -> None:
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
     project.add_dataset(hdf_dataset(
-        id="far", y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1),
+        id="far", y_arrays=[hdf_array("v", "/v")],
         hdf5_path=_h5(tmp_path / "remote.h5", offset=2.0), url=URL,
     ))
     bundled = bundle(project.write(tmp_path / "build" / "report.llf"))
     with open_limelight(bundled) as package:
         far = package.datasets()["far"]
-    [file] = files_of(far)
-    assert isinstance(file, ss.Url) and file.url == URL
+    [file] = far.urls()
+    assert far.files() == [] and file.url == URL
     with zipfile.ZipFile(bundled) as handle:
         assert "datasets/far.h5" not in handle.namelist()
 

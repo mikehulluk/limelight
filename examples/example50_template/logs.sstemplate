@@ -11,17 +11,11 @@
  "tables": [
   {
    "name": "force",
-   "index": {
-    "kind": "irregularTime",
-    "column": "time",
-    "unit": "s",
-    "start": "2026-12-18T09:00:00Z"
-   },
+   "x": "time",
    "columns": [
     {
      "name": "time",
-     "dtype": "double",
-     "unit": "s"
+     "dtype": "datetime"
     },
     {
      "name": "force",
@@ -38,7 +32,9 @@
        "kind": "pattern",
        "pattern": "{file}"
       },
-      "column": "Time (s)"
+      "column": "Time (s)",
+      "unit": "s",
+      "origin": "2026-12-18T09:00:00Z"
      },
      "force": {
       "kind": "csv",

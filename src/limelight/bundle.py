@@ -1,12 +1,14 @@
 """`LL bundle`: turn a `.llf` package folder into its self-contained
 `.limelight` zip (or another `.llf` folder).
 
-A folder's datasets may name files outside it (a build's working folder);
-every such file is copied in beside its `.ssrec`, only up to the extent the
-spec checks (a file still growing is copied as the spec knew it), and the
-spec saved again naming the copy. Its identity and signatures are over its
-values, which are the same. A `url` file stays a url: it is already portable.
-The result reads as a zip does: every dataset confined to the package.
+A folder's datasets may name files outside it (a build's working folder).
+Each dataset is bundled again from where its files are, by `ss.bundle`
+(`datasets.save_dataset`): every file copied in beside its `.ssrec`, only up
+to the extent the spec checks (a file still growing is copied as the spec
+knew it), and verified against the checks before it is named. Its identity
+and signatures are over its values, which are the same. A `url` file stays a
+url: it is already portable. The result reads as a zip does: every dataset
+confined to the package.
 """
 
 from __future__ import annotations
@@ -15,12 +17,9 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import seriessource as ss
-
 from .package_io import replace_with
-from .datasets import _extent_end, files_of, load_spec, place, with_files
+from .datasets import load_spec, save_dataset
 from .reader import FOLDER_SUFFIXES, ZIP_SUFFIXES, LimelightError, open_limelight
-from .semantic import verify_datasets
 
 
 def default_output(package_path: Path) -> Path:
@@ -46,44 +45,27 @@ def bundle(package_path: str | Path, output: str | Path | None = None, *, overwr
     if target.exists() and not overwrite:
         raise FileExistsError(f"{target} already exists")
 
+    root = source_path.resolve()
+    with open_limelight(source_path) as package:
+        manifest = package.manifest_json()
+    # Read where they are, so their relative paths name what they did.
+    specs = {relative: load_spec(root / relative, confine="checked", what=f"dataset {relative}")
+             for relative in manifest["datasets"]}
+    data = {root / relative for relative in specs} | {Path(path) for spec in specs.values() for path in spec.files()}
     with TemporaryDirectory(prefix="limelight-bundle-") as tmp:
         staged = Path(tmp) / "package"
-        shutil.copytree(source_path, staged)
-        root = source_path.resolve()
-        with open_limelight(source_path) as package:
-            manifest = package.manifest_json()
-        for relative in manifest["datasets"]:
-            # Read where it is, so its relative paths name what they did;
-            # its files inside the package are the staged copies.
-            spec = load_spec(root / relative, confine="checked", what=f"dataset {relative}")
-            inside = {
-                file.path: str(staged / Path(file.path).relative_to(root))
-                for file in files_of(spec)
-                if isinstance(file, ss.Path) and Path(file.path).is_relative_to(root)
-            }
-            for original, copy in inside.items():
-                # A file still growing is bundled as the spec knew it.
-                end = _extent_end(spec, original)
-                if end is not None:
-                    with open(copy, "r+b") as handle:
-                        handle.truncate(end)
-            spec = with_files(spec, inside) if inside else spec
+        for item in sorted(root.rglob("*")):
+            if item.is_file() and item not in data:
+                (staged / item.relative_to(root)).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(item, staged / item.relative_to(root))
+        for relative, spec in specs.items():
             path = staged / relative
-            place(spec, path.parent, path.name.removesuffix(".ssrec"), bundle=True, within=staged).save(path)
-        _check_bundled(staged)
+            save_dataset(spec, path.parent, path.name.removesuffix(".ssrec"), bundle=True)
+        with open_limelight(staged, confine=True) as package:  # as a zip's datasets are
+            package.checked()
 
         members: dict[str, Path | bytes] = {
             item.relative_to(staged).as_posix(): item for item in staged.rglob("*") if item.is_file()
         }
         replace_with(target, members, as_zip=as_zip, overwrite=overwrite)
     return target
-
-
-def _check_bundled(staged: Path) -> None:
-    """The staged package reads as a zip does (every dataset inside it), and
-    every file it holds is the one its dataset checks."""
-    with open_limelight(staged, confine=True) as package:  # as a zip's datasets are
-        _, datasets = package.checked()
-        # Every copy is read back against its checks, so a file that changed
-        # since the spec was made is refused here, not by whoever opens it.
-        verify_datasets(datasets)

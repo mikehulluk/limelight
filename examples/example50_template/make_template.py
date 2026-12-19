@@ -23,9 +23,10 @@ def main() -> None:
         tables=[
             ss.TableTemplate(
                 "force",
-                index=ss.IrregularTime(column="time", unit="s", start="2026-12-18T09:00:00Z"),
-                columns=[ss.Column("time", "double", unit="s"), ss.Column("force", "double", label="Force", unit="N")],
-                part=ss.Part(arrays={"time": ss.CsvColumn(ss.FILE, "Time (s)"), "force": ss.CsvColumn(ss.FILE, "Force (N)")}),
+                x="time",
+                columns=[ss.Column("time", "datetime"), ss.Column("force", "double", label="Force", unit="N")],
+                part=ss.Part(arrays={"time": ss.Csv(ss.FILE, "Time (s)", unit="s", origin="2026-12-18T09:00:00Z"),
+                                     "force": ss.Csv(ss.FILE, "Force (N)")}),
             )
         ],
     )

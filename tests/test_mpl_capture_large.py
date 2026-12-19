@@ -20,7 +20,7 @@ import pytest
 import seriessource as ss
 from matplotlib.figure import Figure
 
-from limelight import hdf_array, hdf_dataset, Index, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning
+from limelight import hdf_array, hdf_dataset, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
 from limelight.semantic import validate_manifest_semantics
@@ -70,7 +70,7 @@ def _only_dataset(project: LimelightProject):
 def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Path) -> None:
     source = hdf_dataset(
         id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v"), hdf_array("t", "/t")],
-        index=Index.irregular_index_array("t"),
+        x="t",
     )
     fig, (top, bottom) = mpl_subplots(2, 1, sharex=True)
     plot = top.series(source, "v", label="V", color="C1")
@@ -89,7 +89,7 @@ def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Pa
 
 
 def test_two_figures_plotting_one_dataset_add_it_once(tmp_path: Path) -> None:
-    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")])
     project = LimelightProject(title="T", authors=["Test"])
     for figure_id in ("a", "b"):
         fig, ax = mpl_subplots()
@@ -98,7 +98,7 @@ def test_two_figures_plotting_one_dataset_add_it_once(tmp_path: Path) -> None:
     assert [dataset.id for dataset in project.datasets] == ["rec"]
 
 
-def test_a_big_plot_with_exactly_equal_steps_is_a_series_on_a_float_index(tmp_path: Path) -> None:
+def test_a_big_plot_with_exactly_equal_steps_is_a_series_on_a_range_of_numbers(tmp_path: Path) -> None:
     x = np.arange(N) * 0.5
     fig, ax = mpl_subplots()
     [line] = ax.plot(x, np.sin(x / 40), "g", label="big", name="wave")
@@ -109,15 +109,15 @@ def test_a_big_plot_with_exactly_equal_steps_is_a_series_on_a_float_index(tmp_pa
     source = _only_dataset(project)
     assert source.id == "fig-data-wave"
     [table] = source.spec.tables
-    assert isinstance(table.index, ss.RegularFloat)
-    assert (float(table.index.start), float(table.index.step)) == (0.0, 0.5)
+    assert table.x == "x" and table.columns["x"].dtype == "double"
+    assert table.parts[0].arrays["x"] == ss.Range("0", "0.5")
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
 def test_a_big_plot_over_a_linspace_keeps_its_x(tmp_path: Path) -> None:
-    # linspace's steps differ in their last bits: 15.3 makes a regular index
-    # only of exactly equal steps, so x is kept as a column.
+    # linspace's steps differ in their last bits: 15.3 makes a range only of
+    # exactly equal steps, so x is a stored x column.
     x = np.linspace(0.0, 2.0, N)
     fig, ax = mpl_subplots()
     ax.plot(x, np.cos(x))
@@ -125,7 +125,7 @@ def test_a_big_plot_over_a_linspace_keeps_its_x(tmp_path: Path) -> None:
     project.add_figure(fig.configure(id="fig", title="Fig"))
     source = _only_dataset(project)
     [table] = source.spec.tables
-    assert isinstance(table.index, ss.IrregularArray) and table.index.column == "x"
+    assert table.x == "x" and not isinstance(table.parts[0].arrays["x"], ss.Range)
     assert np.array_equal(source["x"], x)
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
@@ -138,9 +138,8 @@ def test_a_big_plot_over_dates_is_a_series_on_a_time_axis(tmp_path: Path) -> Non
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
     [table] = _only_dataset(project).spec.tables
-    assert isinstance(table.index, ss.RegularTime)
-    assert table.index.step == "60000000000 ns"
-    assert lightspeed.axis_kind(table.index) == "utc"
+    assert table.parts[0].arrays["x"].step == "60000000000 ns"
+    assert lightspeed.axis_kind(table) == "utc"
     figure, manifest = _render(project, tmp_path, "fig")
     assert "calendar" in manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
@@ -155,7 +154,7 @@ def test_a_big_plot_over_irregular_dates_keeps_each_instant(tmp_path: Path) -> N
     project.add_figure(fig.configure(id="fig", title="Fig"))
     source = _only_dataset(project)
     [table] = source.spec.tables
-    assert isinstance(table.index, ss.IrregularTime) and table.columns["x"].dtype == "datetime"
+    assert table.x == "x" and table.columns["x"].dtype == "datetime"
     assert np.array_equal(source["x"], instants.astype("datetime64[ns]"))
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
@@ -176,8 +175,8 @@ def test_large_true_raises_for_points_that_cannot_be_a_series() -> None:
     _, ax = mpl_subplots()
     with pytest.raises(ValueError, match=r"large=True.*unsorted"):
         ax.plot(x, x, large=True)
-    with pytest.raises(ValueError, match=r"large=True.*calendar axis"):
-        ax.plot(np.arange("2024-01-01", "2024-01-11", dtype="datetime64[D]"), x, large=True)
+    with pytest.raises(ValueError, match=r"large=True.*monthly axis"):
+        ax.plot(np.arange("2024-01", "2024-11", dtype="datetime64[M]"), x, large=True)
     assert not ax.lines and not ax._series
 
 
@@ -195,9 +194,9 @@ def test_line_scatter_and_stem_refuse_more_than_a_million_rows(method: str, monk
         getattr(ax, method)(np.arange(11.0), np.arange(11.0), **({"large": False} if method == "plot" else {}))
 
 
-def _ssrec(tmp_path: Path, **index) -> ss.RecordingSpec:
+def _ssrec(tmp_path: Path, x: ss.Range = ss.Range("5", "0.25")) -> ss.RecordingSpec:
     with ss.RecordingWriter(tmp_path / "raw.h5", id="raw") as out:
-        out.table("raw", time=index.get("time", ss.RegularFloat("5", "0.25")), columns=[ss.Column("y", "double")])
+        out.table("raw", x=x, columns=[ss.Column("y", "double")])
         out.write("raw", {"y": np.random.default_rng(0).normal(size=N)})
     return out.spec
 
@@ -219,7 +218,7 @@ def test_plot_series_in_an_unmodified_lightspeed_script_is_captured(tmp_path: Pa
 
 
 def test_plot_series_over_a_moment_index_is_on_a_time_axis(tmp_path: Path) -> None:
-    spec = _ssrec(tmp_path, time=ss.RegularTime("2026-09-19T00:00:00Z", "1 ms"))
+    spec = _ssrec(tmp_path, ss.Range("2026-09-19T00:00:00Z", "1 ms"))
     fig, ax = mpl_subplots()
     lightspeed.plot_series(ax, spec)
     project = LimelightProject(title="T", authors=["Test"])
@@ -235,7 +234,7 @@ def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
         handle["/status"] = np.where(np.arange(N) % 100 == 0, 2, 0).astype("i1")
     codes = [ss.StatusCode(0, "valid", "ok"), ss.StatusCode(2, "absent", "dropout", marker="circle", color="#ff0000")]
     spec = hdf_dataset(
-        id="s", hdf5_path=path, index=Index.regular_int(0, 1), status_codes=codes,
+        id="s", hdf5_path=path, status_codes=codes,
         y_arrays=[hdf_array("y", "/y", status="/status")],
     ).spec
     fig, ax = mpl_subplots()
@@ -250,7 +249,7 @@ def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
 
 
 def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None:
-    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")])
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [0.0, 1.0])
     project = LimelightProject(title="T", authors=["Test"])
@@ -264,7 +263,7 @@ def test_a_regular_float_index_places_csv_rows(tmp_path: Path) -> None:
     from limelight import csv_dataset
     from limelight.datasets import read_table
 
-    dataset = csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}, index=Index.regular_float(1.5, 0.25))
+    dataset = csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}, x=ss.Range(1.5, 0.25))
     assert read_table(dataset.spec, ["y"], x=True).x.tolist() == [1.5, 1.75, 2.0]
     with pytest.raises(Exception, match="step"):
-        csv_dataset(id="e", arrays={"y": [1.0]}, index=Index.regular_float(0.0, 0.0))
+        csv_dataset(id="e", arrays={"y": [1.0]}, x=ss.Range(0.0, 0.0))

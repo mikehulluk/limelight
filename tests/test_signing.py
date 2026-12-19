@@ -17,7 +17,7 @@ from limelight.signing import (
     verify_document_signature,
     verify_manifest_signatures,
 )
-from limelight.writer import Index, LimelightProject
+from limelight.writer import LimelightProject
 
 
 def test_sign_and_verify_round_trip() -> None:
@@ -65,7 +65,6 @@ def _signed_package(tmp_path: Path) -> Path:
     project.add_dataset(csv_dataset(
         id="prices",
         arrays={"value": [1, 2, 3]},
-        index=Index.no_index(),
         signers=[("alice", private_key)],
     ))
     out_dir = tmp_path / "pkg"

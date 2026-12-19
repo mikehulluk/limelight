@@ -15,7 +15,7 @@ from . import mpl_capture
 from .mpl_capture import CapturingAxes, CapturingDataset, CapturingFigure, MplCaptureWarning
 from .mpl_capture import subplots as mpl_subplots
 from .figure_package import FigurePackageError, read_figure_package
-from .datasets import Dataset, Index, array, csv_dataset, hdf_array, hdf_dataset, read_dataset, write_dataset
+from .datasets import Dataset, array, csv_dataset, hdf_array, hdf_dataset, read_dataset, write_dataset
 from .typography import SyntaxStyle, TextStyle, Typography
 from .writer import (
     AxisDataType,
@@ -73,7 +73,6 @@ __all__ = [
     "hdf_dataset",
     "array",
     "hdf_array",
-    "Index",
     "AxisDataType",
     "SourceProvenance",
     "StatusCode",

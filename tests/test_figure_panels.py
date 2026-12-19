@@ -592,7 +592,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import numpy as np
 
     from limelight.qt_app import _render_figure_view_to_matplotlib_figure
-    from limelight.writer import Index, Panel, TimeSeriesArtist, hdf_array
+    from limelight.writer import Panel, TimeSeriesArtist, hdf_array
 
     h5 = tmp_path / "series.h5"
     with h5py.File(h5, "w") as handle:
@@ -600,7 +600,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
         handle["/b"] = np.cos(np.arange(5000) / 100.0)
     project = LimelightProject(title="Big", authors=["Test"])
     project.add_dataset(hdf_dataset(
-        id="big", hdf5_path=h5, y_arrays=[hdf_array("a", "/a"), hdf_array("b", "/b")], index=Index.regular_int(0, 1)
+        id="big", hdf5_path=h5, y_arrays=[hdf_array("a", "/a"), hdf_array("b", "/b")]
     ))
     project.add_figure(BuiltFigure(
         id="stack",

@@ -169,7 +169,7 @@ from .pdf_export import (
 from .qt_downloads import RemoteDataBar, SettingsDialog, fetch_remote_files
 import seriessource as ss
 
-from .datasets import column_cells, column_coordinates, files_of, table_rows
+from .datasets import column_cells, column_coordinates, table_rows
 from .date_axis import format_date_axis, format_month_ordinal_axis
 from .settings import load_settings
 from . import updates
@@ -1700,7 +1700,7 @@ def _reapply_x_windows(
         actions = _combined_axes_actions(axes_spec, _actions_for_axes(figure_view_actions, axes_spec["id"]))
         x_window, _ = _axes_action_windows(actions, axes_spec["xAxis"], axes_spec["yAxis"])
         if x_window is not None:
-            axes.set_xlim(*_plot_window(x_window, axes_spec["xAxis"]))
+            axes.set_xlim(*x_window)
 
 
 def _add_panels(figure: MatplotlibFigure, axes_specs: Sequence[dict[str, Any]]) -> list[Any]:
@@ -1985,7 +1985,7 @@ def _draw_plot_contents(
         if not series.points:
             continue
         artist_start_time = runtime.timing.start()
-        x_values = _plot_x_values([x for x, _ in series.points], x_axis_binding, series.x_kind)
+        x_values = [x for x, _ in series.points]
         y_values = [y for _, y in series.points]
         alpha = _to_float(artist.get("alpha"))
         y_name = artist.get("y") or ""
@@ -2079,7 +2079,7 @@ def _draw_plot_contents(
     # its limits, so it is the window of them all, not just of the panel that
     # labels the axis (fig.view().xlim() aims at the top one by default).
     if x_window is not None:
-        axes.set_xlim(*_plot_window(x_window, x_axis_binding))
+        axes.set_xlim(*x_window)
     if y_window is not None:
         axes.set_ylim(*y_window)
 
@@ -2532,7 +2532,6 @@ def _apply_vspan_decorator(axes: Any, axes_spec: dict[str, Any], vspan: dict[str
         limit_axis, marker_x = point
         if limit_axis != "x":
             raise TypeError(f"AxesDecoratorVSpan requires an x-axis AxisLimit: {vspan!r}")
-        marker_x = _plot_window((marker_x, marker_x), axes_spec["xAxis"])[0]
         panel_render.draw_vspan_decorator(
             axes,
             (marker_x, marker_x),
@@ -2547,7 +2546,7 @@ def _apply_vspan_decorator(axes: Any, axes_spec: dict[str, Any], vspan: dict[str
     if limit_axis != "x":
         raise TypeError(f"AxesDecoratorVSpan requires an x-axis AxisLimit: {vspan!r}")
     if raw_window is not None:
-        plot_window = _plot_window(raw_window, axes_spec["xAxis"])
+        plot_window = raw_window
         panel_render.draw_vspan_decorator(
             axes,
             plot_window,
@@ -2564,7 +2563,6 @@ def _apply_hspan_decorator(axes: Any, axes_spec: dict[str, Any], hspan: dict[str
         limit_axis, marker_y = point
         if limit_axis != "y":
             raise TypeError(f"AxesDecoratorHSpan requires a y-axis AxisLimit: {hspan!r}")
-        marker_y = _plot_window((marker_y, marker_y), axes_spec["yAxis"])[0]
         panel_render.draw_hspan_decorator(
             axes,
             (marker_y, marker_y),
@@ -2579,7 +2577,7 @@ def _apply_hspan_decorator(axes: Any, axes_spec: dict[str, Any], hspan: dict[str
     if limit_axis != "y":
         raise TypeError(f"AxesDecoratorHSpan requires a y-axis AxisLimit: {hspan!r}")
     if raw_window is not None:
-        plot_window = _plot_window(raw_window, axes_spec["yAxis"])
+        plot_window = raw_window
         panel_render.draw_hspan_decorator(
             axes,
             plot_window,
@@ -2604,8 +2602,7 @@ def _apply_rect_decorator(axes: Any, axes_spec: dict[str, Any], rect: dict[str, 
         raise TypeError(f"AxesDecoratorRect needs an x-axis xLimit and a y-axis yLimit: {rect!r}")
     if x_raw is None or y_raw is None:
         return
-    x_window = _plot_window(x_raw, axes_spec["xAxis"])
-    y_window = _plot_window(y_raw, axes_spec["yAxis"])
+    x_window, y_window = x_raw, y_raw
 
     panel_render.draw_rect_decorator(
         axes,
@@ -2678,11 +2675,10 @@ def _format_axis(axes: Any, axis_binding: dict[str, Any], orientation: str) -> N
 def _axis_is_utc(axis_binding: dict[str, Any]) -> bool:
     """A timeSeries axis whose coordinates are matplotlib date numbers.
 
-    That is every timeSeries axis except the two that draw period ordinals
-    (CalendarDay, monthOrdinal1970): the UTC limits, a table's index on a
-    clock or calendar (lightspeed.axis_kind) and a datetime column all land in
-    days since the epoch, and CalendarDay's ordinals are converted to it
-    before drawing (_plot_x_values), so the date formatter fits them too.
+    That is every timeSeries axis except monthOrdinal1970, which counts
+    months: the UTC limits, a table's x on a clock or calendar
+    (lightspeed.axis_x) and a date or datetime column (column_coordinates)
+    all land in days since 1970, as lightspeed's series do.
     """
     return axis_data_type_kind(axis_binding) == "timeSeries" and _axis_calendar(axis_binding) != "monthOrdinal1970"
 
@@ -4002,7 +3998,7 @@ class LimelightWindow(QMainWindow):
         layout.addWidget(tree)
 
         for dataset_id, spec in self.runtime.datasets.items():
-            files = [str(file) for file in files_of(spec)]
+            files = [*spec.files(), *(url.url for url in spec.urls())]
             dataset_item = QTreeWidgetItem([spec.title or dataset_id, "dataset", ", ".join(files), ""])
             dataset_item.setData(0, Qt.UserRole, ("table", dataset_id))
             tree.addTopLevelItem(dataset_item)
@@ -6278,25 +6274,6 @@ class InteractiveFigureViewPanel(QWidget):
         else:
             self.redraw()
 
-def _plot_x_values(values: Sequence[float], axis_binding: dict[str, Any], x_kind: str | None = None) -> list[float]:
-    """x as the axis draws it. A table's index is already in its axis kind's
-    coordinates (`lightspeed.axis_kind`: days since 1970 for dates), as a
-    lightspeed series on the same axes is; a column's dates are day
-    ordinals, which a CalendarDay axis draws as days since 1970 too."""
-    if x_kind is None and _axis_calendar(axis_binding) == "CalendarDay":
-        return [value if math.isnan(value) else _calendar_day_to_matplotlib(value) for value in values]
-    return list(values)
-
-
-def _plot_window(window: tuple[float, float], axis_binding: dict[str, Any]) -> tuple[float, float]:
-    if _axis_calendar(axis_binding) == "CalendarDay":
-        return (
-            _calendar_day_to_matplotlib(window[0]),
-            _calendar_day_to_matplotlib(window[1]),
-        )
-    return window
-
-
 def _hover_x_time(axis_binding: dict[str, Any]) -> str | None:
     if _axis_calendar(axis_binding) == "CalendarDay":
         return "day"
@@ -6312,17 +6289,12 @@ def _axis_calendar(axis_binding: dict[str, Any]) -> str | None:
     return data_type.get("calendar") or None
 
 
-def _calendar_day_to_matplotlib(value: float) -> float:
-    ordinal = round(value)
-    return float(mdates.date2num(date.fromordinal(ordinal)))
-
-
 def _time_limit_coordinate(value: Any, axis_binding: dict[str, Any]) -> float | None:
     parsed = _parse_time_limit(value)
     if parsed is None:
         return None
     if _axis_calendar(axis_binding) == "CalendarDay":
-        return float(parsed.date().toordinal())
+        return float(mdates.date2num(parsed.date()))
     if _axis_calendar(axis_binding) == "monthOrdinal1970":
         # Months since January 1970, with the day as a fraction of its month.
         days_in_month = calendar.monthrange(parsed.year, parsed.month)[1]
@@ -6373,8 +6345,8 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
     report = runtime.cache_progress
     progress = (lambda done, total: report(dataset_id, column, done, total)) if report is not None else None
     options: dict[str, Any] = {}
-    if artist.get("missingMarker") is not None:
-        options["missing_marker"] = artist["missingMarker"]
+    if artist.get("missingMarker") == "none":
+        options["show_missing"] = False
     try:
         return lightspeed.plot_series(
             axes,

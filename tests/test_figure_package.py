@@ -22,7 +22,6 @@ from matplotlib import pyplot
 import seriessource as ss
 
 from limelight import cli, mpl_capture
-from limelight.datasets import files_of
 from limelight.bundle import bundle
 from limelight.figure_package import (
     FigurePackageError,
@@ -35,7 +34,6 @@ from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
     FigureContext,
     FigureView,
-    Index,
     LimelightProject,
     PageGeometry,
     hdf_array,
@@ -77,7 +75,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 
 def _local_figure(data: str, figure_id: str = "rec") -> mpl_capture.CapturingFigure:
-    source = hdf_dataset(id=f"{figure_id}-src", hdf5_path=data, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id=f"{figure_id}-src", hdf5_path=data, y_arrays=[hdf_array("v", "/v")])
     fig, ax = mpl_capture.subplots()
     ax.series(source, "v")
     return fig.configure(id=figure_id, title="Recording")
@@ -272,9 +270,9 @@ def test_a_folder_package_names_a_scripts_file_where_it_is(tmp_path: Path) -> No
     package = _local_figure(str(data)).write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf")
     manifest = json.loads((package / "manifest.json").read_text())
     assert [entry["id"] for entry in manifest["datasets"]] == ["rec-src"]
-    [file] = files_of(ss.load(_ssrec_of(package, "rec-src")))
+    [file] = ss.load(_ssrec_of(package, "rec-src")).files()
     # Relative to the .ssrec (4.1), and loaded with confine="checked".
-    assert (_ssrec_of(package, "rec-src").parent / file.path).resolve() == data.resolve()
+    assert Path(file).resolve() == data.resolve()
     assert read_figure_package(package).datasets[0].id == "rec-src"
 
 

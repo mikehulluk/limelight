@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from limelight import Index, array, csv_dataset
+from limelight import array, csv_dataset
 
 COUNTRIES_GEOJSON = {
     "type": "FeatureCollection",
@@ -107,7 +107,6 @@ def places():
     return csv_dataset(
         id="wiki-places",
         title="Wiki places",
-        index=Index.no_index(),
         arrays={
             "name": array(
                 ["Greenwich", "British Library", "Edinburgh Castle", "Cardiff Castle"],

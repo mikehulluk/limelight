@@ -22,7 +22,6 @@ from limelight import mpl_capture
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
-    Index,
     LimelightProject,
     array,
     csv_dataset,
@@ -45,7 +44,7 @@ def _package(tmp_path: Path, *, dataset_id: str = "simulation", scale: float = 1
             "predator": array((np.cos(time) * scale + 3).tolist(), dtype="double"),
             "weight": array(np.linspace(1, 5, N).tolist(), dtype="double"),
         },
-        index=Index.irregular_index_array(coordinate_array="time", unit="cycles"),
+        x="time",
     )
     return write_dataset(source, tmp_path / (name or f"{dataset_id}.ssrec"), overwrite=True)
 
@@ -104,7 +103,7 @@ def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path:
 
 
 def test_a_regular_index_column_plots_against_its_index(tmp_path: Path) -> None:
-    source = csv_dataset(id="monthly", arrays={"v": array([1.0, 4.0, 2.0], dtype="double")}, index=Index.regular_int(0, 1))
+    source = csv_dataset(id="monthly", arrays={"v": array([1.0, 4.0, 2.0], dtype="double")})
     monthly = read_dataset(write_dataset(source, tmp_path / "monthly.ssrec"))
     fig, ax = mpl_capture.subplots()
     ax.plot(monthly["v"])
@@ -119,7 +118,7 @@ def test_an_hdf_dataset_is_plotted_as_a_line_or_a_series(tmp_path: Path) -> None
     h5 = tmp_path / "rec.h5"
     with h5py.File(h5, "w") as handle:
         handle["/v"] = np.arange(N, dtype=float)
-    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")])
     recording = read_dataset(write_dataset(source, tmp_path / "rec.ssrec"))
     fig, ax = mpl_capture.subplots()
     ax.plot(recording["v"])
@@ -213,7 +212,7 @@ def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
     source = csv_dataset(
         id="days",
         arrays={"day": array(["2024-01-01", "2024-01-02", "2024-01-03"], dtype="date"), "v": [1.0, 3.0, 2.0]},
-        index=Index.irregular_index_array(coordinate_array="day"),
+        x="day",
     )
     days = read_dataset(write_dataset(source, tmp_path / "days.ssrec"))
     fig, ax = mpl_capture.subplots()
@@ -330,7 +329,7 @@ def test_an_hdf_series_goes_through_a_figure_package_as_a_reference(tmp_path: Pa
     h5.parent.mkdir()
     with h5py.File(h5, "w") as handle:
         handle["/v"] = np.arange(N, dtype=float)
-    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")], index=Index.regular_int(0, 1))
+    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")])
     recording = read_dataset(write_dataset(source, tmp_path / "build" / "rec.ssrec"))
     fig, ax = mpl_capture.subplots()
     ax.series(recording, "v", label="Recording")

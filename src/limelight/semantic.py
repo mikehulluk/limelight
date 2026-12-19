@@ -411,7 +411,7 @@ class _SemanticValidator:
                 "columns one artist draws together are in one table",
             )
         table = spec.table_of(columns[0])
-        index_kind = lightspeed.axis_kind(table.index)
+        x_axis_kind = lightspeed.axis_kind(table)
         self._require_placeable(figure_id, axes_spec, artist, table, kind)
         if kind in ("line", "scatter", "stem"):
             rows = table_rows(table)
@@ -421,22 +421,23 @@ class _SemanticValidator:
                     f"draws dataset {dataset_id!r}, whose table {table.name!r} has {rows:,} rows: a {kind} artist "
                     f"reads at most {MAX_ARTIST_ROWS:,}; draw it with a timeSeries artist",
                 )
-        from_index = kind == "timeSeries" or (kind == "line" and artist.get("xOverride") is None)
-        if from_index and x_kind == "timeSeries":
-            # A line's x is its table's index; on a time axis that index has to
-            # put rows on a clock or a calendar. Elapsed time drawn there would
+        from_x = kind == "timeSeries" or (kind == "line" and artist.get("xOverride") is None)
+        if from_x and x_kind == "timeSeries":
+            # A line's x is its table's x; on a time axis that x has to put
+            # rows on a clock or a calendar. Elapsed time drawn there would
             # read as dates near 1970, and row numbers as nothing at all.
-            if isinstance(table.index, ss.NoIndex):
+            if table.x is None:
                 raise self._artist_error(
                     figure_id, axes_spec, artist,
-                    f"draws against a time axis, but dataset {dataset_id!r} has no index to take its x values from",
+                    f"draws against a time axis, but dataset {dataset_id!r} has no x column to take its x values "
+                    "from",
                 )
-            if index_kind.startswith("elapsed"):
+            if x_axis_kind.startswith("elapsed"):
                 raise self._artist_error(
                     figure_id, axes_spec, artist,
-                    f"draws against a timeSeries axis, but dataset {dataset_id!r} has a relative time index "
-                    f"({index_kind}); give the index a start that is a moment, or use a continuous axis with the "
-                    "time unit as its label",
+                    f"draws against a timeSeries axis, but dataset {dataset_id!r}'s x column {table.x!r} is "
+                    f"elapsed time ({x_axis_kind}); make it datetimes (a range from a moment), or use a continuous "
+                    "axis with the time unit as its label",
                 )
         if kind == "timeSeries" and artist["transform"] != "identity":
             raise self._artist_error(figure_id, axes_spec, artist, "has an unsupported transform; only identity is supported")
@@ -514,10 +515,8 @@ class _SemanticValidator:
             placed.append(("y", refs.parse_column_ref(artist["y"])[1]))
         if axis_data_type_kind(axes_spec["xAxis"]) != "discrete":
             x_ref = artist["x"] if kind in ("scatter", "stem") else artist.get("xOverride")
-            if x_ref is not None:
+            if x_ref is not None and refs.parse_column_ref(x_ref)[1] != table.x:
                 placed.append(("x", refs.parse_column_ref(x_ref)[1]))
-            elif isinstance(table.index, ss.IrregularArray):
-                placed.append(("the index", table.index.column))
         if artist.get("sizeBy") is not None:
             placed.append(("sizeBy", refs.parse_column_ref(artist["sizeBy"])[1]))
         for field, name in placed:

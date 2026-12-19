@@ -20,15 +20,15 @@ from limelight.writer import LimelightProject, TimeSeriesArtist, csv_dataset
 
 
 def _two_part_recording(folder: Path, *, second_start: str) -> Path:
-    """A regularTime table of two CSV parts, one second apart within each."""
+    """A table of two CSV parts, each with its own range of moments one second apart."""
     parts = []
     for number, start in enumerate(("2026-12-18T09:00:00Z", second_start)):
         with ss.RecordingWriter(folder / f"p{number}.csv", id="p") as out:
-            out.table("p", time=ss.RegularTime(start, "1 s"), columns=[ss.Column("y", "double")])
+            out.table("p", x=ss.Range(start, "1 s"), columns=[ss.Column("y", "double")])
             out.write("p", {"y": np.arange(3.0) + 10 * number})
         [part] = out.spec.tables[0].parts
-        parts.append(ss.Part(part.arrays, start=None if number == 0 else start, row_count=part.row_count))
-    table = ss.Table("p", ss.RegularTime("2026-12-18T09:00:00Z", "1 s"), [ss.Column("y", "double")], parts)
+        parts.append(part)
+    table = ss.Table("p", out.spec.tables[0].columns, parts, x="time")
     path = folder / "p.ssrec"
     ss.RecordingSpec("p", [table]).checked().save(path)
     return path

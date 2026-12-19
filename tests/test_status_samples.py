@@ -27,7 +27,7 @@ from limelight.app import LimelightRuntime  # noqa: E402
 from limelight.reader import LimelightError, open_limelight  # noqa: E402
 from limelight.semantic import validate_manifest_semantics, verify_datasets  # noqa: E402
 from limelight import StatusCode  # noqa: E402
-from limelight.writer import Index, LimelightProject, Panel, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402
+from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402
 
 N = 20_000
 VALID_CODE, BAD_READ, NOT_SCHEDULED, ROW_GAP = 0, 1, 2, 3
@@ -61,7 +61,6 @@ def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
     project.add_dataset(hdf_dataset(
         id="rec",
         hdf5_path=h5,
-        index=Index.regular_int(0, 1),
         status_codes=codes,
         y_arrays=[
             hdf_array(f"ch{j}", "/values", column=j, status=status_kw.get("status", "/status"), status_column=j)

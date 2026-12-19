@@ -34,7 +34,7 @@ from .geometry import (
     DEFAULT_PAGE_WIDTH_MM,
 )
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
-from .datasets import Dataset, HdfArraySpec, Index, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_placed, write_dataset  # noqa: F401 - the writer API
+from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
@@ -78,12 +78,13 @@ _RETIRED_SUFFIXES = (".local", ".llds", ".lldsf")
 
 def write_datasets(datasets: Iterable[Dataset], package_root: Path, *, bundle: bool) -> list[str]:
     """Writes each dataset as `datasets/<id>.ssrec` in `package_root`, its
-    files beside it (see `datasets.place`); returns their paths."""
+    files copied beside it, verified, with `bundle` (`datasets.save_dataset`);
+    returns their paths."""
     folder = package_root / DATASETS_FOLDER
     written = []
     for dataset in datasets:
         folder.mkdir(parents=True, exist_ok=True)
-        save_placed(dataset.spec, folder / f"{dataset.id}.ssrec", bundle=bundle)
+        save_dataset(dataset.spec, folder, dataset.id, bundle=bundle)
         written.append(dataset_path(dataset.id))
     return written
 
@@ -2240,9 +2241,9 @@ class Figure:
         """A figure of one panel, drawn from one dataset: `data` is its id, or
         the dataset itself (or its `.ssrec` path), which the figure then draws from.
 
-        With no `x_axis`, the dataset's index says what kind it is: an absolute
-        time index is calendar time and gets a timeSeries axis; anything else
-        (a relative time index included) is a number line.
+        With no `x_axis`, the dataset's x column says what kind it is: moments
+        or dates get a timeSeries axis; anything else (elapsed time included)
+        is a number line.
         """
         named = isinstance(data, str) and not data.endswith(".ssrec")  # a dataset's id
         given = [] if named else [as_dataset(data)]
@@ -2703,7 +2704,7 @@ class LimelightProject:
             [panel] = spec.panels
             x_axis = (
                 AxisDataType.time_series(label=panel.x)
-                if self._index_is_absolute_time(panel.data)
+                if self._x_is_absolute_time(panel.data)
                 else AxisDataType.continuous(label=panel.x)
             )
             spec = replace(spec, panels=[replace(panel, x_axis=x_axis)])
@@ -2836,14 +2837,18 @@ class LimelightProject:
                 f"dataset {dataset_id!r} is signed, so the columns {sorted(missing)} cannot be added to it; "
                 "give this figure a dataset_id of its own"
             )
+        x = existing.spec.tables[0].x
+        if x is not None and x not in existing.arrays:
+            raise ValueError(f"dataset {dataset_id!r}'s x is a range, so a captured figure cannot add columns to it; "
+                             "give this figure a dataset_id of its own")
         merged = {**existing.arrays, **{name: array(values) for name, values in missing.items()}}
         self._datasets[dataset_id] = csv_dataset(
-            id=dataset_id, arrays=merged, title=existing.title, index=existing.index, provenance=existing.spec.provenance
+            id=dataset_id, arrays=merged, title=existing.title, x=x, provenance=existing.spec.provenance
         )
 
-    def _index_is_absolute_time(self, dataset_id: str) -> bool:
+    def _x_is_absolute_time(self, dataset_id: str) -> bool:
         dataset = self._datasets.get(dataset_id)
-        return dataset is not None and lightspeed.axis_kind(dataset.spec.tables[0].index) == "utc"
+        return dataset is not None and lightspeed.axis_kind(dataset.spec.tables[0]) in ("utc", "dates")
 
     def render_project_dhall(self) -> str:
         """project.dhall: datasets are named by their `.ssrec`s, `datasets/<id>.ssrec`."""

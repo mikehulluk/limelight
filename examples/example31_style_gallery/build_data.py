@@ -12,7 +12,9 @@ import random
 
 from common import REGIONS, dataset_path
 
-from limelight import Index, array, csv_dataset, write_dataset
+import seriessource as ss
+
+from limelight import array, csv_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -35,7 +37,7 @@ def damped_oscillations():
         id="damped-oscillations",
         title="Damped oscillations",
         arrays={name: array(values, dtype="double") for name, values in signals.items()},
-        index=Index.irregular_index_array(coordinate_array="time", unit="s"),
+        x="time",
     )
 
 
@@ -55,7 +57,6 @@ def depth_measurements() -> tuple[object, dict[str, list]]:
             "sample-volume-ml": array(sample_volume_ml, dtype="double", label="Sample volume", unit="mL"),
             "region": array(region, dtype="category", label="Region"),
         },
-        index=Index.no_index(),
     )
     return source, {"region": region, "temperature-c": temperature_c}
 
@@ -76,7 +77,6 @@ def region_mean_temperature(measurements: dict[str, list]):
                 unit="C",
             ),
         },
-        index=Index.no_index(),
     )
 
 
@@ -87,7 +87,8 @@ def monthly_revenue():
         id="monthly-revenue",
         title="Monthly revenue",
         arrays={"revenue": array(revenue, dtype="double", label="Revenue", unit="USD")},
-        index=Index.regular_calendar("2024-01", render_anchor="periodStart"),
+        x=ss.Range("2024-01", "1 month"),
+        x_column=ss.Column("month", "calendarPeriod", label="Month"),
     )
 
 

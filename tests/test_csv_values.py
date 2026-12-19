@@ -9,7 +9,6 @@ import math
 from pathlib import Path
 
 from limelight import csv_dataset
-from limelight.datasets import files_of
 from limelight.writer import array
 
 AWKWARD = [0.1, 1.0 / 3.0, 1234567890.123456789, 1.6e9 + 0.000123, 2.0**-1074, 1e300, -0.0, 5e-324, 123456789012345.67]
@@ -20,8 +19,8 @@ def _dataset(values: list[float]):
 
 
 def _texts(values: list[float]) -> list[str]:
-    [file] = files_of(_dataset(values).spec)
-    rows = list(csv.reader(io.StringIO(Path(file.path).read_text(encoding="utf-8"), newline="")))
+    [file] = _dataset(values).spec.files()
+    rows = list(csv.reader(io.StringIO(Path(file).read_text(encoding="utf-8"), newline="")))
     assert rows[0] == ["x"]
     return [row[0] for row in rows[1:]]
 

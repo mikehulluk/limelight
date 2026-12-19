@@ -9,6 +9,21 @@ versions may break things.
 
 ### Changed
 
+- **A table's x is one of its columns.** `csv_dataset` and `hdf_dataset`
+  take `x=` (a column's name, or a `seriessource.Range` with `x_column=`
+  for its column) in place of `index=`; `Index` is gone. A table without x
+  is rows: a scatter or a line names the column it draws along, any column
+  (a phase plot), as before. A table view shows the x column as the column
+  it is, and no row numbers.
+- **One set of x coordinates**: lightspeed's (`lightspeed.axis_x`). A date
+  or datetime column is placed in days since 1970, as lightspeed places
+  them, never as day ordinals; capture writes dates as `date` and
+  `datetime` columns. `plot(large=True)` takes whole days. `ax.series`
+  and the lightspeed hook take `show_missing=` for `missing_marker=`.
+- **Writing a `.limelight`, and `LL bundle`, copy data with
+  `seriessource.bundle`**, which verifies every copy against its checks
+  before naming it: a file that changed is refused, nothing written.
+
 - **Datasets are seriessource recordings.** Each dataset is
   `datasets/<id>.ssrec` beside its files, and the manifest lists their paths
   (`datasets : List Text`, ids unique); the Dhall `Source` types are gone.

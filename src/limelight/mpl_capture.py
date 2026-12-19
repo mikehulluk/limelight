@@ -83,7 +83,7 @@ import lightspeed
 import seriessource as ss
 
 from . import panel_render, refs
-from .datasets import MAX_ARTIST_ROWS, Dataset, Index, as_dataset, column_of, scratch_path
+from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
 from .semantic import _VALID_LINESTYLES, _VALID_MARKERS
 from .writer import (
     AxisDataType,
@@ -308,7 +308,6 @@ def _date_numbers(values: Any) -> np.ndarray | None:
 # What dates plotted on x make the axis: whole days a calendar-day axis,
 # whole months (numpy's datetime64[M]) a monthly one, instants a UTC one.
 _CALENDARS = {"day": "CalendarDay", "month": "monthOrdinal1970", "instant": None}
-_EPOCH_ORDINAL = _datetime.date(1970, 1, 1).toordinal()
 
 
 def _date_kind(values: Any) -> str | None:
@@ -326,18 +325,22 @@ def _date_kind(values: Any) -> str | None:
     return None
 
 
-def _calendar_values(values: Any, kind: str) -> list[int | None]:
-    """Day or month dates as the numbers their calendar axis draws: proleptic
-    Gregorian day ordinals (date.toordinal), or months since January 1970."""
+def _date_column(values: Any, kind: str) -> np.ndarray:
+    """Dates of `kind` as the column a dataset holds them in: days as
+    `datetime64[D]` (a `date` column), instants as `datetime64[ns]` (a
+    `datetime` column), both placed in days since 1970 as lightspeed places
+    them; months as months since January 1970, which a monthly calendar
+    axis draws evenly spaced."""
 
-    array = np.asarray(values)
     if kind == "month":
-        months = array.astype("datetime64[M]")
-        return [None if np.isnat(value) else int(value.astype(np.int64)) for value in months]
-    if array.dtype.kind == "M":
-        days = array.astype("datetime64[D]")
-        return [None if np.isnat(value) else int(value.astype(np.int64)) + _EPOCH_ORDINAL for value in days]
-    return [None if value is None else value.toordinal() for value in array.flat]
+        months = np.asarray(values).astype("datetime64[M]")
+        return [None if np.isnat(value) else int(value.astype(np.int64)) for value in months]  # type: ignore[return-value]
+    if kind == "day":
+        array = np.asarray(values)
+        if array.dtype.kind == "M":
+            return array.astype("datetime64[D]")
+        return np.array([np.datetime64("NaT") if value is None else value for value in array.flat], dtype="datetime64[D]")
+    return _date_ns(values).view("datetime64[ns]")
 
 
 def _date_ns(values: Any) -> np.ndarray | None:
@@ -373,14 +376,15 @@ class _XWindow:
     style: dict[str, Any]
 
 
-def _is_time(spec: ss.RecordingSpec, column: str) -> bool:
-    """Whether a column's table puts its rows at moments: a time axis."""
-    return lightspeed.axis_kind(spec.table_of(column).index) == "utc"
+def _series_dates(spec: ss.RecordingSpec, column: str) -> str | None:
+    """The kind of dates a column's table places its rows at (`_date_kind`'s
+    "instant" or "day"), from lightspeed's axis kind; None for numbers."""
+    return {"utc": "instant", "dates": "day"}.get(lightspeed.axis_kind(spec.table_of(column)))
 
 
 def _only_column(spec: ss.RecordingSpec) -> str:
-    """The column `plot_series(ax, spec)` draws when given none: the one that is not an index column."""
-    names = [column.name for table in spec.tables for column in table.columns if column.name != table.index.column]
+    """The column `plot_series(ax, spec)` draws when given none: the one that is not an x column."""
+    names = [column.name for table in spec.tables for column in table.columns if column.name != table.x]
     if len(names) != 1:
         raise ValueError(f"recording {spec.id!r} has {len(names)} columns: name the one to plot")
     return names[0]
@@ -506,9 +510,9 @@ class CapturingDataset:
         self._by_identity: dict[int, str] = {}
         self._counter = itertools.count()
         self._indices: dict[int, np.ndarray] = {}
-        # Dates captured as date numbers, by the identity of the array the
-        # script passed; the original is kept so its id stays its own.
-        self._as_date_numbers: dict[int, tuple[Any, Any, str]] = {}
+        # Dates captured as a dataset holds them, by the identity of the array
+        # the script passed; the original is kept so its id stays its own.
+        self._as_dates: dict[int, tuple[Any, Any, str]] = {}
         # Datasets read from a file (`read_dataset`) whose columns artists
         # are bound to, by id, with the columns used: none of their data is
         # captured here, and the project must have added them.
@@ -564,20 +568,20 @@ class CapturingDataset:
         return column
 
     def register_dates(self, values: Any, *, name: str | None = None) -> tuple[str, str] | None:
-        """Registers `values`, if they are dates, as their axis draws them -
-        day ordinals, months since 1970, or date numbers (see `_date_kind`) -
-        and returns the column and the kind of date (None if not dates). The
-        same array object always comes back as the same column."""
+        """Registers `values`, if they are dates, as a dataset holds them
+        (`_date_column`), and returns the column and the kind of date (None
+        if not dates). The same array object always comes back as the same
+        column."""
 
-        cached = self._as_date_numbers.get(id(values))
+        cached = self._as_dates.get(id(values))
         if cached is not None:
             return self.register(cached[1], name=name), cached[2]
         kind = _date_kind(values)
         if kind is None:
             return None
-        numbers = _date_numbers(values) if kind == "instant" else _calendar_values(values, kind)
-        self._as_date_numbers[id(values)] = (values, numbers, kind)
-        return self.register(numbers, name=name), kind
+        column = _date_column(values, kind)
+        self._as_dates[id(values)] = (values, column, kind)
+        return self.register(column, name=name), kind
 
     def series_key(self, name: str | None) -> str:
         key = name or f"series{next(self._series_counter)}"
@@ -700,8 +704,9 @@ class _Binding:
 
 
 class _PreviewIndex(np.ndarray):
-    """0, 1, 2, ...: the x a regular-index package column is drawn against in
-    the preview; the artist itself plots against its dataset's index."""
+    """0, 1, 2, ...: the x a dataset's column is drawn against in the preview
+    when its table has no x it can draw (`_package_x`); the artist itself
+    plots against the table's x."""
 
     def __new__(cls, values: np.ndarray) -> "_PreviewIndex":
         return np.asarray(values).view(cls)
@@ -828,7 +833,7 @@ class CapturingAxes:
             self.dataset.use_package_column(package, column)
         x_column = x_found[1] if x_found is not None else None
         if x_found is not None and package.dtype(x_column) in ("date", "datetime"):
-            # A dataset's date column reads as day ordinals: a calendar-day axis.
+            # Days make a calendar-day axis, instants a UTC one.
             self._note_x_dates("day" if package.dtype(x_column) == "date" else "instant")
         suffix = {"line": "line", "scatter": "points", "stem": "stem"}[kind]
         return _Binding(
@@ -841,15 +846,16 @@ class CapturingAxes:
 
     def _package_x(self, y: Any) -> Any:
         """The x a dataset's column is drawn against when the script gives
-        none: its table's index column (an irregularArray), or (any other
-        index, which hands out no x column) 0, 1, 2, ... for the preview only."""
+        none: its table's x column, or (a table without one, or of periods)
+        0, 1, 2, ... for the preview only, the artist drawing against the
+        table's x."""
         found = self.dataset.package_column(y)
         if found is None:
             return None
         package, column = found
-        index = package.spec.table_of(column).index
-        if isinstance(index, ss.IrregularArray) and index.column in package:
-            return package[index.column]
+        table = package.spec.table_of(column)
+        if table.x is not None and table.x_column.dtype != "calendarPeriod":
+            return package[table.x]
         return _PreviewIndex(np.arange(len(y), dtype=float))
 
     def _note_categories(self, x: Any, y: Any) -> None:
@@ -965,15 +971,15 @@ class CapturingAxes:
         # A dataset's column is drawn from the dataset's own data, never
         # written out again as a large series.
         from_package = self.dataset.package_column(y) is not None
-        # Days and months are drawn on a calendar axis, which a large series' time index is not.
-        calendar_dates = x is not None and _date_kind(x) in ("day", "month")
+        # Months are drawn evenly spaced on a monthly axis, where lightspeed places days.
+        months = x is not None and _date_kind(x) == "month"
         if large and from_package:
             raise ValueError("plot(large=True): a dataset's column is drawn from the dataset, not written again "
                              "as a large series; draw it with ax.series(dataset, column)")
-        if large and calendar_dates:
-            raise ValueError("plot(large=True): days and months are drawn on a calendar axis, which a large "
-                             "series' time index is not")
-        if not from_package and not calendar_dates and (large or (large is None and len(y) >= LARGE_SERIES_POINTS)):
+        if large and months:
+            raise ValueError("plot(large=True): whole months are drawn evenly spaced on a monthly axis, which a "
+                             "large series is not; give the dates as days (dates.astype('datetime64[D]'))")
+        if not from_package and not months and (large or (large is None and len(y) >= LARGE_SERIES_POINTS)):
             line = self._plot_large(
                 x, y, fmt, kwargs, name=name, explicit=bool(large), fill=fill_color is not None or fill_alpha is not None
             )
@@ -1093,7 +1099,7 @@ class CapturingAxes:
         fill_color: str | None = None,
         fill_alpha: float | None = None,
         target_buckets: int | None = None,
-        missing_marker: str | None = None,
+        show_missing: bool = True,
     ) -> Any:
         """Plots `column` of a dataset (a `Dataset` the script made or read,
         a seriessource `RecordingSpec`, or an `.ssrec` path) as a large
@@ -1101,13 +1107,14 @@ class CapturingAxes:
         through the same code the app uses, and recorded as a
         `TimeSeriesArtist`. Adding the figure adds a dataset the script made
         to the project; one read from a file (`read_dataset`) the project
-        must have added. Returns the preview's `lightspeed.SeriesPlot`."""
+        must have added. Missing rows are marked unless `show_missing=False`.
+        Returns the preview's `lightspeed.SeriesPlot`."""
 
         dataset = as_dataset(dataset)
         if column not in dataset.columns:
             raise ValueError(f"dataset {dataset.id!r} has no column {column!r}; it has {', '.join(dataset.columns)}")
         style = dict(label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha, target_buckets=target_buckets)
-        zoom = self._draw_series(dataset.spec, column, missing_marker=missing_marker, **style)
+        zoom = self._draw_series(dataset.spec, column, show_missing=show_missing, **style)
         if self._added_as is not None:
             _warn(f"series: figure {self._added_as!r} was already added to a project, so this draws in the preview only")
             return zoom
@@ -1121,7 +1128,7 @@ class CapturingAxes:
         else:
             self.dataset.add_declared(dataset)
             ref = ("declared", dataset.id)
-        self._record_series(ref, column, missing_marker=missing_marker, time=_is_time(dataset.spec, column), **style)
+        self._record_series(ref, column, show_missing=show_missing, dates=_series_dates(dataset.spec, column), **style)
         return zoom
 
     def __lightspeed_plot_series__(
@@ -1134,7 +1141,7 @@ class CapturingAxes:
         fill_color: str | None = None,
         fill_alpha: float | None = None,
         target_buckets: int | None = None,
-        missing_marker: str = "cross",
+        show_missing: bool = True,
         **preview_only: Any,
     ) -> Any:
         """`lightspeed.plot_series(ax, spec, column, ...)` on this panel:
@@ -1144,7 +1151,7 @@ class CapturingAxes:
 
         zoom = lightspeed.plot_series(
             self.mpl_axes, spec, column, label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha,
-            target_buckets=target_buckets, missing_marker=missing_marker, **preview_only,
+            target_buckets=target_buckets, show_missing=show_missing, **preview_only,
         )
         if self._added_as is not None:
             _warn(f"plot_series: figure {self._added_as!r} was already added to a project, so this draws in the preview only")
@@ -1156,15 +1163,15 @@ class CapturingAxes:
         self._record_series(
             ("declared", dataset.id), column, label=label, color=_capturable_color(color) if color is not None else None,
             fill_color=_capturable_color(fill_color) if fill_color is not None else None, fill_alpha=fill_alpha,
-            target_buckets=target_buckets, missing_marker=missing_marker, time=_is_time(spec, column),
+            target_buckets=target_buckets, show_missing=show_missing, dates=_series_dates(spec, column),
         )
         return zoom
 
-    def _draw_series(self, spec: ss.RecordingSpec, column: str, *, missing_marker: str | None, **style: Any) -> Any:
-        if _is_time(spec, column):
+    def _draw_series(self, spec: ss.RecordingSpec, column: str, *, show_missing: bool, **style: Any) -> Any:
+        if _series_dates(spec, column) is not None:
             self.mpl_axes.xaxis_date()
         try:
-            return lightspeed.plot_series(self.mpl_axes, spec, column, missing_marker=missing_marker or "cross", **style)
+            return lightspeed.plot_series(self.mpl_axes, spec, column, show_missing=show_missing, **style)
         except ss.NotDownloaded as error:
             _warn(
                 f"series: dataset {spec.id!r} reads a url file not downloaded, so the preview leaves it out; the "
@@ -1182,8 +1189,8 @@ class CapturingAxes:
         fill_color: str | None,
         fill_alpha: float | None,
         target_buckets: int | None,
-        missing_marker: str | None,
-        time: bool,
+        show_missing: bool,
+        dates: str | None,
     ) -> None:
         artist = TimeSeriesArtist(
             data="",
@@ -1193,33 +1200,33 @@ class CapturingAxes:
             color=color,
             fill_color=fill_color,
             fill_alpha=fill_alpha,
-            missing_marker=missing_marker,
+            missing_marker=None if show_missing else "none",
         )
         self._series.append((artist, ref))
-        if time:
-            self.x_time = True
+        if dates is not None:
+            self._note_x_dates(dates)
 
     def _plot_large(
         self, x: Any, y: Any, fmt: str | None, kwargs: dict[str, Any], *, name: str | None, explicit: bool, fill: bool
     ) -> Any:
         """A `plot()` line drawn as a large series instead, written with
-        `RecordingWriter` (15.3): dates as a `datetime` column, or
-        `regularTime` with an exact "N ns" step; numbers as `regularFloat`
-        only when every step is exactly equal, else `irregularArray` over
-        the x column. For points that cannot be one: with `large=True`
-        (`explicit`) ValueError, else None (with a warning), and the
-        points are drawn as a line."""
+        `RecordingWriter` (15.3): its x a range where every step is exactly
+        equal (or none was given), else a stored x column, of dates (`date`),
+        instants (`datetime`) or numbers. For points that cannot be one:
+        with `large=True` (`explicit`) ValueError, else None (with a
+        warning), and the points are drawn as a line."""
 
         def cannot(reason: str) -> None:
             if explicit:
                 raise ValueError(f"plot(large=True): these points cannot be a large series ({reason})")
             _warn(f"plot: these points cannot be a large series ({reason}), so they are drawn as a plain line")
 
+        kind = _date_kind(x) if x is not None else None
         try:
             y_values = np.asarray(y, dtype=float)
-            # Dates as integer nanoseconds, so their spacing is compared exactly.
-            dates = _date_ns(x) if x is not None else None
-            x_values = dates if dates is not None else (None if x is None else np.asarray(x, dtype=float))
+            # Dates as whole days or integer nanoseconds, so their spacing is compared exactly.
+            dates = _date_column(x, kind) if kind is not None else None
+            x_values = (None if x is None else np.asarray(x, dtype=float)) if dates is None else dates.view(np.int64)
         except (TypeError, ValueError):
             y_values = None
         if y_values is None or y_values.ndim != 1 or (x_values is not None and x_values.shape != y_values.shape):
@@ -1247,36 +1254,32 @@ class CapturingAxes:
         key = self.dataset.series_key(name)
         path = self.dataset.build_path(key)
         steps = np.diff(x_values) if x_values is not None and len(x_values) > 1 else None
-        # A regular index only where every step is exactly equal (15.3).
+        # A range only where every step is exactly equal (15.3).
         uniform = x_values is None or (steps is not None and steps[0] > 0 and bool(np.all(steps == steps[0])))
         columns = [ss.Column("y", "double")]
         arrays: dict[str, Any] = {"y": y_values}
-        if dates is not None and uniform:
-            index: Any = Index.regular_time(f"{int(steps[0])} ns", start=np.datetime64(int(dates[0]), "ns"))
-        elif dates is not None:
-            columns.insert(0, ss.Column("x", "datetime"))
-            arrays["x"] = dates.astype("datetime64[ns]")
-            index = ss.IrregularTime("x")
+        if x_values is None:
+            x_spec: Any = ss.Range(0, 1)
         elif uniform:
-            index = Index.regular_float(0 if x_values is None else float(x_values[0]),
-                                        1 if steps is None else float(steps[0]))
+            unit = "day" if kind == "day" else "ns"
+            x_spec = ss.Range(dates[0], f"{int(steps[0])} {unit}") if dates is not None else ss.Range(x_values[0], steps[0])
         else:
-            columns.insert(0, ss.Column("x", "double"))
-            arrays["x"] = x_values
-            index = ss.IrregularArray("x")
+            columns.insert(0, ss.Column("x", {"day": "date", "instant": "datetime"}.get(kind, "double")))
+            arrays["x"] = dates if dates is not None else x_values
+            x_spec = "x"
         try:
             with ss.RecordingWriter(path, id=key) as out:
-                out.table(key, time=index, columns=columns)
+                out.table(key, columns=columns, x=x_spec, x_name="x" if isinstance(x_spec, ss.Range) else None)
                 out.write(key, arrays)
         except (ss.Error, ValueError) as error:
             return cannot(str(error))
         source = Dataset(out.spec)
 
-        zoom = self._draw_series(source.spec, "y", missing_marker=None, label=label, color=color)
+        zoom = self._draw_series(source.spec, "y", show_missing=True, label=label, color=color)
         self.dataset.add_written(key, source)
         self._record_series(
             ("written", key), "y", label=label, color=_capturable_color(color) if color is not None else None,
-            fill_color=None, fill_alpha=None, target_buckets=None, missing_marker=None, time=dates is not None,
+            fill_color=None, fill_alpha=None, target_buckets=None, show_missing=True, dates=kind,
         )
         uncaptured.report()
         return zoom.lines[0]
