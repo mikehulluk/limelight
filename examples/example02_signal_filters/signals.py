@@ -50,7 +50,7 @@ FILTER = ControlParameter.discrete(
     options=[(config.id, config.label) for config in FILTERS],
     default=FILTERS[0].id,
 )
-FILTER_FORM = FormSpec(controls=[FILTER.dropdown(id="filter-design-control", label="Filter")])
+FILTER_FORM = FormSpec(controls=[FILTER.dropdown(label="Filter")])
 # The slider on the signal-components figure.
 REFERENCE_LINE_ALPHA = ControlParameter.float(
     id="reference-line-alpha", label="Reference line opacity", default=0.3, min=0.0, max=1.0

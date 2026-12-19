@@ -493,9 +493,8 @@ def _optional_enum(dhall_type: str, choices: set[str], value: str | None) -> str
 class AxisDataType:
     """An axis of a panel: the manifest's AxisSpec, with its dataType inside it.
 
-    `label`, `share_group` and `id` are the AxisSpec's own; `kind`, `unit`,
-    `calendar`, `scale` and `categories` are the AxisDataType it carries. An
-    `id` left unset is named after the figure and the panel's place in it.
+    `label` and `share_group` are the AxisSpec's own; `kind`, `unit`,
+    `calendar`, `scale` and `categories` are the AxisDataType it carries.
     """
 
     kind: str
@@ -504,7 +503,6 @@ class AxisDataType:
     calendar: str | None = None
     share_group: str | None = None
     scale: str = "Linear"
-    id: str | None = None
     categories: tuple[str, ...] | None = None
     # True draws the axis from high to low (an image's row 0 at the top).
     inverted: bool | None = None
@@ -517,10 +515,9 @@ class AxisDataType:
         unit: str | None = None,
         share_group: str | None = None,
         scale: str = "Linear",
-        id: str | None = None,
         inverted: bool | None = None,
     ) -> "AxisDataType":
-        return cls("continuous", label=label, unit=unit, share_group=share_group, scale=scale, id=id,
+        return cls("continuous", label=label, unit=unit, share_group=share_group, scale=scale,
                    inverted=inverted)
 
     @classmethod
@@ -530,7 +527,6 @@ class AxisDataType:
         label: str | None = None,
         unit: str | None = None,
         share_group: str | None = None,
-        id: str | None = None,
         categories: Sequence[str] | None = None,
         inverted: bool | None = None,
     ) -> "AxisDataType":
@@ -544,7 +540,7 @@ class AxisDataType:
             duplicates = sorted(category for category, count in Counter(categories).items() if count > 1)
             if duplicates:
                 raise ValueError(f"A discrete axis's categories repeat {duplicates!r}")
-        return cls("discrete", label=label, unit=unit, share_group=share_group, id=id, categories=categories,
+        return cls("discrete", label=label, unit=unit, share_group=share_group, categories=categories,
                    inverted=inverted)
 
     @classmethod
@@ -554,10 +550,9 @@ class AxisDataType:
         label: str | None = None,
         calendar: str | None = None,
         share_group: str | None = None,
-        id: str | None = None,
         inverted: bool | None = None,
     ) -> "AxisDataType":
-        return cls("timeSeries", label=label, calendar=calendar, share_group=share_group, id=id, inverted=inverted)
+        return cls("timeSeries", label=label, calendar=calendar, share_group=share_group, inverted=inverted)
 
     def render(self) -> str:
         if self.kind == "continuous":
@@ -578,10 +573,9 @@ class AxisDataType:
         raise ValueError(f"Unsupported axis data type {self.kind!r}")
 
 
-def _axis_spec(default_id: str, axis_data_type: AxisDataType) -> str:
+def _axis_spec(axis_data_type: AxisDataType) -> str:
     return _record(
         [
-            ("id", _quote(axis_data_type.id or default_id)),
             ("label", _optional_display_text(axis_data_type.label)),
             ("shareGroup", _optional_axis_group_id(axis_data_type.share_group)),
             ("inverted", _optional_bool(axis_data_type.inverted)),
@@ -743,7 +737,6 @@ def _file_sha256(path: Path) -> str:
 class LineArtist:
     array: str
     label: str | None = None
-    id: str | None = None
     data: str | None = None
     alpha: float | None = None
     x: str | None = None
@@ -769,7 +762,6 @@ class LineArtist:
 class ScatterArtist:
     array: str
     label: str | None = None
-    id: str | None = None
     data: str | None = None
     x: str | None = None
     color_by: str | None = None
@@ -896,7 +888,6 @@ def _to_artist(item: "str | tuple[str, str] | Artist") -> "Artist":
 class TimeSeriesArtist:
     data: str
     array: str
-    id: str | None = None
     label: str | None = None
     target_buckets: int | None = None
     color: str | None = None
@@ -930,7 +921,6 @@ class ImageArtist:
     data: str
     image: str
     label: str | None = None
-    id: str | None = None
     colormap: str | None = None
     vmin: float | None = None
     vmax: float | None = None
@@ -950,7 +940,6 @@ class ImageArtist:
 class StemArtist:
     array: str
     label: str | None = None
-    id: str | None = None
     data: str | None = None
     x: str | None = None
     baseline: float | None = None
@@ -1052,15 +1041,15 @@ class ControlParameter:
         return cls(id=id, label=label, data_type=ControlParameterDataType(
             "float", default=builtins.float(default), min=builtins.float(min), max=builtins.float(max)))
 
-    def dropdown(self, *, id: str | None = None, label: str | None = None) -> "DropdownCtrlSpec":
+    def dropdown(self, *, label: str | None = None) -> "DropdownCtrlSpec":
         """A dropdown that sets this parameter, for a figure's form. The figure
-        brings the parameter with it; `id` is `<parameter id>-control` unless given."""
-        return DropdownCtrlSpec(id=id or f"{self.id}-control", control_parameter=self.id, label=label, parameter=self)
+        brings the parameter with it."""
+        return DropdownCtrlSpec(control_parameter=self.id, label=label, parameter=self)
 
-    def slider(self, *, id: str | None = None, label: str | None = None) -> "SliderCtrlSpec":
+    def slider(self, *, label: str | None = None) -> "SliderCtrlSpec":
         """A slider that sets this parameter, for a figure's form. The figure
-        brings the parameter with it; `id` is `<parameter id>-control` unless given."""
-        return SliderCtrlSpec(id=id or f"{self.id}-control", control_parameter=self.id, label=label, parameter=self)
+        brings the parameter with it."""
+        return SliderCtrlSpec(control_parameter=self.id, label=label, parameter=self)
 
     def when(self, value: str) -> "TextControlParameterMatch":
         """The match `visible_when=` takes: shown while this parameter is `value`.
@@ -1097,7 +1086,6 @@ class TextControlParameterMatch:
 
 @dataclass(frozen=True)
 class DropdownCtrlSpec:
-    id: str
     control_parameter: str
     label: str | None = None
     # The parameter itself, when the control came from `ControlParameter.dropdown`:
@@ -1107,7 +1095,6 @@ class DropdownCtrlSpec:
     def render(self) -> str:
         payload = _record(
             [
-                ("id", _quote(self.id)),
                 ("controlParameter", _quote(self.control_parameter)),
                 ("label", _optional_display_text(self.label)),
             ]
@@ -1117,7 +1104,6 @@ class DropdownCtrlSpec:
 
 @dataclass(frozen=True)
 class SliderCtrlSpec:
-    id: str
     control_parameter: str
     label: str | None = None
     # The parameter itself, when the control came from `ControlParameter.slider`:
@@ -1127,7 +1113,6 @@ class SliderCtrlSpec:
     def render(self) -> str:
         payload = _record(
             [
-                ("id", _quote(self.id)),
                 ("controlParameter", _quote(self.control_parameter)),
                 ("label", _optional_display_text(self.label)),
             ]
@@ -1141,18 +1126,16 @@ class FormSpec:
 
     `controls` are the dropdowns and sliders that edit the project's control
     parameters. A figure can carry more than one form - a group per thing
-    being controlled - and each has its own `title`, `caption` and `id`.
+    being controlled - and each has its own `title` and `caption`.
     """
 
     controls: Sequence[DropdownCtrlSpec | SliderCtrlSpec] = ()
     title: str | None = None
     caption: str | None = None
-    id: str | None = None
 
-    def render(self, *, default_id: str) -> str:
+    def render(self) -> str:
         return _record(
             [
-                ("id", _quote(self.id or default_id)),
                 ("title", _optional_display_text(self.title)),
                 ("caption", _optional_display_text(self.caption)),
                 ("controls", _list([control.render() for control in self.controls], "Limelight.FormCtrlSpec")),
@@ -1209,7 +1192,6 @@ class FigureSpec:
                 image = artist
                 payload = _record(
                     [
-                        ("id", _quote(image.id or f"{image.image}-image")),
                         ("image", _quote(_column_ref(image.data, image.image))),
                         ("label", _optional_display_text(image.label)),
                         ("colormap", _optional_text(image.colormap)),
@@ -1233,14 +1215,12 @@ class FigureSpec:
 
             elif isinstance(artist, LineArtist):
                 line = artist
-                artist_id = line.id or f"{line.array}-line"
                 data = line.data or default_data
                 x_column = line.x or default_x
                 x_override = _column_ref(data, x_column) if x_column else None
                 visible_when = line.visible_when.render() if line.visible_when is not None else None
                 payload = _record(
                     [
-                        ("id", _quote(artist_id)),
                         ("y", _quote(_column_ref(data, line.array))),
                         ("label", _optional_display_text(line.label)),
                         ("alpha", _optional_double(line.alpha)),
@@ -1262,12 +1242,10 @@ class FigureSpec:
 
             elif isinstance(artist, ScatterArtist):
                 scatter = artist
-                artist_id = scatter.id or f"{scatter.array}-points"
                 data = scatter.data or default_data
                 x_column = scatter.x or default_x
                 payload = _record(
                     [
-                        ("id", _quote(artist_id)),
                         ("x", _quote(_column_ref(data, x_column))),
                         ("y", _quote(_column_ref(data, scatter.array))),
                         ("label", _optional_display_text(scatter.label)),
@@ -1292,12 +1270,10 @@ class FigureSpec:
 
             elif isinstance(artist, StemArtist):
                 stem = artist
-                artist_id = stem.id or f"{stem.array}-stem"
                 data = stem.data or default_data
                 x_column = stem.x or default_x
                 payload = _record(
                     [
-                        ("id", _quote(artist_id)),
                         ("x", _quote(_column_ref(data, x_column))),
                         ("y", _quote(_column_ref(data, stem.array))),
                         ("label", _optional_display_text(stem.label)),
@@ -1314,11 +1290,9 @@ class FigureSpec:
 
             else:
                 time_series = artist
-                artist_id = time_series.id or f"{time_series.array}-timeseries"
                 visible_when = time_series.visible_when.render() if time_series.visible_when is not None else None
                 payload = _record(
                     [
-                        ("id", _quote(artist_id)),
                         ("series", _quote(_column_ref(time_series.data, time_series.array))),
                         ("label", _optional_display_text(time_series.label)),
                         ("targetBuckets", _optional_natural(time_series.target_buckets)),
@@ -1338,7 +1312,6 @@ class FigureSpec:
     def _render_panel(self, panel: Panel, *, number: int) -> str:
         """One panel as an AxesSpec. `number` is its place in the figure, from 1."""
 
-        suffix = "" if number == 1 else str(number)
         panel_id = panel.id or panel_axes_id(self.id, number)
         x_axis = panel.x_axis or AxisDataType.continuous(label=panel.x)
         y_axis = panel.y_axis or AxisDataType.continuous(label="Value")
@@ -1350,8 +1323,8 @@ class FigureSpec:
                 ("legend", _optional_bool(panel.legend)),
                 ("title", _optional_display_text(panel.title)),
                 ("caption", _optional_display_text(panel.caption)),
-                ("xAxis", _axis_spec(f"{self.id}-x{suffix}-axis", x_axis)),
-                ("yAxis", _axis_spec(f"{self.id}-y{suffix}-axis", y_axis)),
+                ("xAxis", _axis_spec(x_axis)),
+                ("yAxis", _axis_spec(y_axis)),
                 ("actions", _list(self._artist_actions(panel), "Limelight.AxesAction")),
             ]
         )
@@ -1361,10 +1334,7 @@ class FigureSpec:
             self._render_panel(panel, number=number) for number, panel in enumerate(self.panels, start=1)
         ]
 
-        form_specs = [
-            form.render(default_id=f"{self.id}-controls{'' if number == 1 else number}")
-            for number, form in enumerate(self.forms, start=1)
-        ]
+        form_specs = [form.render() for form in self.forms]
 
         return _record(
             [
@@ -1414,7 +1384,6 @@ def map_action_set_limits(
 
 def map_action_add_dataset_scatter(
     *,
-    id: str,
     data: str,
     longitude: str,
     latitude: str,
@@ -1424,7 +1393,6 @@ def map_action_add_dataset_scatter(
 ) -> MapAction:
     scatter = _record(
         [
-            ("id", _quote(id)),
             ("longitude", _quote(_column_ref(data, longitude))),
             ("latitude", _quote(_column_ref(data, latitude))),
             ("label", _optional_display_text(label)),
@@ -1487,7 +1455,6 @@ def map_files(figures: Iterable["FigureSpec"]) -> dict[str, bytes]:
 
 @dataclass(frozen=True)
 class MapSpec:
-    id: str
     actions: list[MapAction]
     title: str | None = None
     caption: str | None = None
@@ -1496,7 +1463,6 @@ class MapSpec:
     def render(self) -> str:
         return _record(
             [
-                ("id", _quote(self.id)),
                 ("frame", _optional_frame(self.frame)),
                 ("title", _optional_display_text(self.title)),
                 ("caption", _optional_display_text(self.caption)),
@@ -1580,7 +1546,6 @@ class CellStyleRule:
 
 @dataclass(frozen=True)
 class TableViewSpec:
-    id: str
     data: str
     columns: list[str] | None = None
     title: str | None = None
@@ -1595,7 +1560,6 @@ class TableViewSpec:
     def render(self) -> str:
         return _record(
             [
-                ("id", _quote(self.id)),
                 ("frame", _optional_frame(self.frame)),
                 ("title", _optional_display_text(self.title)),
                 ("caption", _optional_display_text(self.caption)),
@@ -2075,7 +2039,7 @@ class Figure:
     report adds it with `project.add_figure(fig)`, which adds its datasets too.
 
         summary = read_dataset("_build/data/summary.ssrec")
-        fig = Figure(id="summary", title="Summary", table_views=[TableViewSpec(id="t", data=summary.id)],
+        fig = Figure(id="summary", title="Summary", table_views=[TableViewSpec(data=summary.id)],
                      datasets=[summary])
         fig.write_pfig("_build/figures/summary.pfig")
 

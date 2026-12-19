@@ -116,7 +116,7 @@ def test_a_filled_line_shades_down_to_its_baseline_and_carries_the_legend_label(
 
 
 def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Path) -> None:
-    figure, _ = _render(tmp_path, scatters=[ScatterArtist(array="y"), ScatterArtist(array="y", id="plain", edge_width=0.0, edge_color="black")])
+    figure, _ = _render(tmp_path, scatters=[ScatterArtist(array="y"), ScatterArtist(array="y", edge_width=0.0, edge_color="black")])
     [axes] = figure.axes
     default, plain = [collection for collection in axes.collections if isinstance(collection, PathCollection)]
     assert tuple(default.get_edgecolor()[0]) == to_rgba("white")

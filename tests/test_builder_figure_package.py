@@ -158,8 +158,7 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
         title="Places",
         map_specs=[
             MapSpec(
-                id="places-map-spec",
-                actions=[map_action_add_dataset_scatter(id="points", data="places", longitude="lon", latitude="lat")],
+                actions=[map_action_add_dataset_scatter(data="places", longitude="lon", latitude="lat")],
             )
         ],
     )

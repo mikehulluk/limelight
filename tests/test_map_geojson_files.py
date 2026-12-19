@@ -17,7 +17,7 @@ def _figure(*files: Path) -> Figure:
     return Figure(
         id="map",
         title="Map",
-        map_specs=[MapSpec(id="m", actions=[map_action_add_geojson_layer(file=file) for file in files])],
+        map_specs=[MapSpec(actions=[map_action_add_geojson_layer(file=file) for file in files])],
     )
 
 

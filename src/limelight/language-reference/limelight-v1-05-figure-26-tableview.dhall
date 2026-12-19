@@ -57,8 +57,7 @@ let CellStyleRule =
 -- leaves the viewer's default (2000), which a table printed in full, such as
 -- an appendix, raises to its row count.
 let TableViewSpec =
-      { id : Core.Id
-      , frame : Optional Types.Frame
+      { frame : Optional Types.Frame
       , title : Optional Core.DisplayText
       , caption : Optional Core.DisplayText
       , data : Text

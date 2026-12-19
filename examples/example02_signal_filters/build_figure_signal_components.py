@@ -30,7 +30,7 @@ def main() -> None:
         caption="The input is the sum of low-, mid-, and high-frequency sinusoids.",
         forms=[
             FormSpec(
-                controls=[REFERENCE_LINE_ALPHA.slider(id="reference-line-alpha-control", label="Reference line opacity")]
+                controls=[REFERENCE_LINE_ALPHA.slider(label="Reference line opacity")]
             )
         ],
     )

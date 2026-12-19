@@ -17,8 +17,7 @@ let MapLimit =
 -- longitude/latitude/colorBy/sizeBy are `table_id['column_name']` refs - see
 -- limelight-v1-05-figure-12-figurespec-plotartists.dhall for the grammar.
 let MapDatasetScatter =
-      { id : Core.Id
-      , longitude : Text
+      { longitude : Text
       , latitude : Text
       , label : Optional Core.DisplayText
       , colorBy : Optional Text
@@ -41,8 +40,7 @@ let MapAction =
       >
 
 let MapSpec =
-      { id : Core.Id
-      , frame : Optional Types.Frame
+      { frame : Optional Types.Frame
       , title : Optional Core.DisplayText
       , caption : Optional Core.DisplayText
       , actions : List MapAction

@@ -153,7 +153,7 @@ def test_two_packages_columns_of_one_name_get_their_own_artists(tmp_path: Path) 
     ax.plot(second["time"], second["prey"], label="Second")
     project = _report(first.path, second.path)
     lines = project.add_figure(fig.configure(id="both", title="Both")).panels[0].artists
-    assert [line.id for line in lines] == [None, "second-prey-line"]
+    assert [line.data for line in lines] == [first.id, second.id]
     _written(project, tmp_path / "report.llf")
 
 

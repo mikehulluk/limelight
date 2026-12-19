@@ -19,11 +19,8 @@ let TableViews  = ./limelight-v1-05-figure-26-tableview.dhall
 let Forms        = ./limelight-v1-05-figure-30-form.dhall
 
 in  { Frame = Types.Frame
-    , ControlId = Types.ControlId
     , FigureSpecId = Types.FigureSpecId
     , FigureViewId = Types.FigureViewId
-    , AxisSpecId = Types.AxisSpecId
-    , AxisId = Types.AxisId
     , AxesSpecId = Types.AxesSpecId
     , AxisGroupId = Types.AxisGroupId
 

@@ -41,8 +41,7 @@ let DrawStyle = < straight | stepsPre | stepsPost | stepsMid >
 -- regularly-spaced samples renders as a histogram, each sample's value held
 -- as a rectangle out to the next sample. Unset `fillColor` draws no fill.
 let LineArtist =
-      { id : Core.Id
-      , y : Text
+      { y : Text
       , label : Optional Core.DisplayText
       , alpha : Optional Double
       , xOverride : Optional Text
@@ -68,8 +67,7 @@ let LineArtist =
 -- bar beside the panel unless `colorbar = Some False`, labelled `colorLabel`
 -- (the `colorBy` column's name when unset).
 let ScatterArtist =
-      { id : Core.Id
-      , x : Text
+      { x : Text
       , y : Text
       , label : Optional Core.DisplayText
       , colorBy : Optional Text
@@ -96,8 +94,7 @@ let ScatterArtist =
 -- once the view is zoomed to raw samples; zoomed out, a bucket with some
 -- missing samples draws its good ones and there is nothing to mark.
 let TimeSeriesArtist =
-      { id : Core.Id
-      , series : Text
+      { series : Text
       , label : Optional Core.DisplayText
       , targetBuckets : Optional Natural
       , color : Optional Text
@@ -114,8 +111,7 @@ let TimeSeriesArtist =
 -- (rather than Optional) specifically so it always serializes as a JSON key,
 -- since dhall-to-json omits Optional fields entirely when their value is None.
 let StemArtist =
-      { id : Core.Id
-      , x : Text
+      { x : Text
       , y : Text
       , label : Optional Core.DisplayText
       , baseline : Double
@@ -136,8 +132,7 @@ let ImageInterpolation = < nearest | auto >
 let ImageAspect = < auto | equal >
 
 let ImageArtist =
-      { id : Core.Id
-      , image : Text
+      { image : Text
       , label : Optional Core.DisplayText
       , colormap : Optional Text
       , vmin : Optional Double

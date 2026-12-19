@@ -30,12 +30,11 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
         title="Fig",
         panels=[Panel(artists=["a"], data="src", x="t")],
         forms=[
-            FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Series"),
+            FormSpec(controls=[DropdownCtrlSpec(control_parameter="pick")], title="Series"),
             FormSpec(
-                controls=[SliderCtrlSpec(id="level-control", control_parameter="level")],
+                controls=[SliderCtrlSpec(control_parameter="level")],
                 title="Display",
                 caption="How it is drawn.",
-                id="display-form",
             ),
         ],
     ))
@@ -49,13 +48,11 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
 
     [figure_spec] = manifest["figures"]
     first, second = figure_spec["formSpecs"]
-    # The first form is named for the figure; the second said its own name.
-    assert first["id"] == "fig-controls" and second["id"] == "display-form"
     assert first["title"] == "Series" and second["caption"] == "How it is drawn."
 
     # And the app reads both, in order.
     forms = figure_controls(runtime.figure_specs["fig"])
-    assert [form["id"] for form in forms] == ["fig-controls", "display-form"]
+    assert [form["title"] for form in forms] == ["Series", "Display"]
     assert [control["controlParameter"] for form in forms for control in form["controls"]] == ["pick", "level"]
 
 
@@ -67,7 +64,7 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
         data="src",
         x="t",
         artists=["a"],
-        forms=[FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Controls")],
+        forms=[FormSpec(controls=[DropdownCtrlSpec(control_parameter="pick")], title="Controls")],
     ))
     project.add_figure(Figure.line(id="without", title="Without", data="src", x="t", artists=["a"]))
     folder = tmp_path / "pkg.llf"
@@ -79,7 +76,7 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
 
     by_id = {figure["id"]: figure for figure in manifest["figures"]}
     [form_spec] = by_id["with"]["formSpecs"]
-    assert form_spec["id"] == "with-controls" and form_spec["title"] == "Controls"
+    assert form_spec["title"] == "Controls"
     assert "frame" not in form_spec
     assert by_id["without"]["formSpecs"] == []
 

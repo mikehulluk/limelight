@@ -118,6 +118,13 @@ versions may break things.
 
 ### Removed
 
+- **Ids nothing named**: those of axes (`AxisDataType(id=)`), artists
+  (`LineArtist(id=)` and the rest), tables (`TableViewSpec(id=)`), maps
+  (`MapSpec(id=)`, `map_action_add_dataset_scatter(id=)`), forms
+  (`FormSpec(id=)`) and controls (`dropdown(id=)`, `slider(id=)`,
+  `DropdownCtrlSpec(id=)`, `SliderCtrlSpec(id=)`), and their manifest
+  fields. A figure, panel, view, control parameter and asset keep theirs:
+  something names each.
 - **The `dhall-to-json` fallback** (`LIMELIGHT_DHALL_TO_JSON`,
   `manifest_json(dhall_to_json=...)`): a manifest beyond what the built-in
   evaluator reads is refused.

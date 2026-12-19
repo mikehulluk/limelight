@@ -16,7 +16,6 @@ def main() -> None:
         caption="Min/max/mean/sd of the prey population, computed at example-build time.",
         table_views=[
             TableViewSpec(
-                id="prey-summary-table-view",
                 data="prey-summary-stats",
                 column_formats=[ColumnFormat(column="prey", format=".2f")],
                 header_style=["Bold"],

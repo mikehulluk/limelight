@@ -25,7 +25,7 @@ SCENARIO = ControlParameter.discrete(
     options=SCENARIOS,
     default=SCENARIOS[0][0],
 )
-SCENARIO_FORM = FormSpec(controls=[SCENARIO.dropdown(id="perf-scenario-control", label="Scenario")])
+SCENARIO_FORM = FormSpec(controls=[SCENARIO.dropdown(label="Scenario")])
 
 
 def deterministic_jitter(point_index: int, figure_index: int, scenario_index: int) -> float:

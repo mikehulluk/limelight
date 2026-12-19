@@ -467,7 +467,6 @@ def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
     [figure_spec] = manifest["figures"]
     [axes_spec] = figure_spec["axesSpecs"]
     assert axes_spec["id"] == "fig-plot"
-    assert axes_spec["xAxis"]["id"] == "fig-x-axis" and axes_spec["yAxis"]["id"] == "fig-y-axis"
     [axes] = figure.axes
     assert axes.get_title() == "Fig" and axes.get_xlabel() == "t"
 
@@ -537,8 +536,8 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
                 artists=["a"],
                 data="src",
                 x="t",
-                x_axis=AxisDataType.continuous(label="t", id="time-axis"),
-                y_axis=AxisDataType.continuous(label="A", id="value-axis"),
+                x_axis=AxisDataType.continuous(label="t"),
+                y_axis=AxisDataType.continuous(label="A"),
             )
         ],
     ))
@@ -551,7 +550,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
 
     [figure_spec] = manifest["figures"]
     [axes_spec] = figure_spec["axesSpecs"]
-    assert axes_spec["xAxis"]["id"] == "time-axis" and axes_spec["yAxis"]["id"] == "value-axis"
+    assert axes_spec["xAxis"]["label"] == "t" and axes_spec["yAxis"]["label"] == "A"
 
 
 @pytest.mark.parametrize("panel", [1, 2])
@@ -630,11 +629,11 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
 def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
     from limelight.writer import Panel, TableViewSpec
 
-    table = TableViewSpec(id="t", data="src")
+    table = TableViewSpec(data="src")
     figure = {
         "panels and a table": BuiltFigure(id="f", title="F", panels=[Panel(artists=["a"], data="src", x="t")],
                                           table_views=[table]),
-        "two tables": BuiltFigure(id="f", title="F", table_views=[table, TableViewSpec(id="u", data="src")]),
+        "two tables": BuiltFigure(id="f", title="F", table_views=[table, TableViewSpec(data="src")]),
         "nothing": BuiltFigure(id="f", title="F"),
     }[content]
     project = LimelightProject(title="T", authors=["Test"])

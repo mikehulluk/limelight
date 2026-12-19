@@ -32,7 +32,7 @@ def main() -> None:
         ),
         forms=[
             FormSpec(
-                controls=[HIGHLIGHT_REGION.dropdown(id="highlight-region-control")],
+                controls=[HIGHLIGHT_REGION.dropdown()],
                 title="Controls",
                 caption="Not wired to the plot; demonstrates a titled control panel.",
             )

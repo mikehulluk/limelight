@@ -88,7 +88,7 @@ def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
         id="tbl",
         title="Values",
         caption="Every value.",
-        table_views=[TableViewSpec(id="tbl-view", data="src", columns=["x", "y"])],
+        table_views=[TableViewSpec(data="src", columns=["x", "y"])],
     ))
     project.add_figure_view(id="tbl-view", ref="tbl")
     project.set_story_markdown("# Story\n\n@figure(tbl-view)\n", base_dir=tmp_path)

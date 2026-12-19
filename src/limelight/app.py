@@ -162,7 +162,7 @@ class CategoryAxis:
 
     def __init__(self, axis_spec: dict[str, Any]) -> None:
         declared = axis_categories(axis_spec)
-        self.axis_id: str = axis_spec["id"]
+        self.axis_label: str | None = axis_spec.get("label")
         self.categories: list[str] = list(declared) if declared is not None else []
         self.fixed = declared is not None
         self._index = {category: index for index, category in enumerate(self.categories)}
@@ -179,7 +179,7 @@ class CategoryAxis:
         if index is None:
             if self.fixed:
                 raise CategoryError(
-                    f"Value {category!r} is not one of the categories of discrete axis {self.axis_id!r}: {self.categories!r}"
+                    f"Value {category!r} is not one of the categories of discrete axis {self.axis_label!r}: {self.categories!r}"
                 )
             index = self._index[category] = len(self.categories)
             self.categories.append(category)
@@ -1198,7 +1198,6 @@ def figure_width_px(figure_spec: dict[str, Any] | None, column_px: int, dots_per
 def figure_controls(figure_spec: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         {
-            "id": form_spec["id"],
             "title": form_spec.get("title"),
             "caption": form_spec.get("caption"),
             "controls": form_spec["controls"],

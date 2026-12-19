@@ -37,7 +37,6 @@ def main() -> None:
         caption="Map of wiki place coordinates, colored by country.",
         map_specs=[
             MapSpec(
-                id="wiki-place-map",
                 title="Wiki places",
                 caption="Geographic point layer for the wiki places dataset.",
                 actions=[
@@ -55,7 +54,6 @@ def main() -> None:
                         latitude_upper=57.5,
                     ),
                     map_action_add_dataset_scatter(
-                        id="wiki-place-map-points",
                         data="wiki-places",
                         longitude="longitude",
                         latitude="latitude",

@@ -17,7 +17,6 @@ def main() -> None:
         caption="Ordered by the change over the five years.",
         table_views=[
             TableViewSpec(
-                id="summary-table",
                 data="summary",
                 columns=["company", "ticker", "first", "last", "change", "high", "high-date"],
                 header_style=["Bold"],

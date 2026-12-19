@@ -102,16 +102,14 @@ in    { limelightVersion = "1.0"
               , title = None Text
               , caption = None Limelight.DisplayText
               , xAxis =
-                { id = "day-axis"
-                , label = Some "Day"
+                { label = Some "Day"
                 , shareGroup = Some "time"
                 , inverted = None Bool
                 , dataType = Limelight.AxisDataType.timeSeries
                     { calendar = Some "CalendarDay" }
                 }
               , yAxis =
-                { id = "mean-voltage-axis"
-                , label = Some "Mean voltage"
+                { label = Some "Mean voltage"
                 , shareGroup = None Limelight.AxisGroupId
                 , inverted = None Bool
                 , dataType = Limelight.AxisDataType.continuous
@@ -120,8 +118,7 @@ in    { limelightVersion = "1.0"
               , actions =
                 [ Limelight.AxesAction.AxesActionAddData
                     ( Limelight.PlotArtist.line
-                        { id = "mean-voltage-line"
-                        , y = "daily-summary['mean-voltage']"
+                        { y = "daily-summary['mean-voltage']"
                         , label = Some "Mean voltage"
                         , alpha = None Double
                         , xOverride = None Text
@@ -143,13 +140,11 @@ in    { limelightVersion = "1.0"
           , mapSpecs =
             [] : List Limelight.MapSpec
           , formSpecs =
-            [ { id = "voltage-controls"
-              , title = None Text
+            [ { title = None Text
               , caption = None Limelight.DisplayText
               , controls =
                 [ Limelight.FormCtrlSpec.dropdown
-                    { id = "sensor-site-control"
-                    , controlParameter = "sensor-site"
+                    { controlParameter = "sensor-site"
                     , label = None Text
                     }
                 ]

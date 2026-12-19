@@ -6,15 +6,14 @@ let Core  = ./limelight-v1-00-core.dhall
 
 let Types = ./limelight-v1-05-figure-00-types.dhall
 
-let DropdownCtrlSpec = { id : Types.ControlId, controlParameter : Core.ControlParameterId, label : Optional Core.DisplayText }
+let DropdownCtrlSpec = { controlParameter : Core.ControlParameterId, label : Optional Core.DisplayText }
 
-let SliderCtrlSpec = { id : Types.ControlId, controlParameter : Core.ControlParameterId, label : Optional Core.DisplayText }
+let SliderCtrlSpec = { controlParameter : Core.ControlParameterId, label : Optional Core.DisplayText }
 
 let FormCtrlSpec = < dropdown : DropdownCtrlSpec | slider : SliderCtrlSpec >
 
 let FormSpec =
-      { id : Core.Id
-      , title : Optional Core.DisplayText
+      { title : Optional Core.DisplayText
       , caption : Optional Core.DisplayText
       , controls : List FormCtrlSpec
       }

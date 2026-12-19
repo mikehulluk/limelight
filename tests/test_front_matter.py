@@ -143,7 +143,7 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     rows = array([float(row) for row in range(120)], dtype="double")
     project.add_dataset(csv_dataset(id="d", arrays={"x": rows, "y": rows}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"], caption="Short"))
-    project.add_figure(Figure(id="t", title="Long table", caption="Rows", table_views=[TableViewSpec(id="tv", data="d")]))
+    project.add_figure(Figure(id="t", title="Long table", caption="Rows", table_views=[TableViewSpec(data="d")]))
     project.add_figure_view(id="f-view", ref="f")
     project.add_figure_view(id="t-view", ref="t")
     Image.new("RGB", (300, 150), (200, 50, 50)).save(tmp_path / "rig.png")

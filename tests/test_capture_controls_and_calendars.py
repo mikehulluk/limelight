@@ -77,10 +77,10 @@ def test_the_same_parameter_added_twice_is_added_once_and_a_different_one_refuse
 
 def test_a_control_made_from_a_parameter_sets_it_and_carries_it():
     control = SCENARIO.dropdown()
-    assert (control.id, control.control_parameter, control.parameter) == ("scenario-control", "scenario", SCENARIO)
-    assert control == DropdownCtrlSpec(id="scenario-control", control_parameter="scenario")
-    slider = ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider(id="g", label="Gain")
-    assert (slider.id, slider.control_parameter, slider.label) == ("g", "gain", "Gain")
+    assert (control.control_parameter, control.parameter) == ("scenario", SCENARIO)
+    assert control == DropdownCtrlSpec(control_parameter="scenario")
+    slider = ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider(label="Gain")
+    assert (slider.control_parameter, slider.label) == ("gain", "Gain")
 
 
 # --- visible_when in capture ----------------------------------------------------

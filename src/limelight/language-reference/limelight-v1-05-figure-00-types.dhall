@@ -16,26 +16,17 @@ let Frame =
       , height : Double
       }
 
-let ControlId    = Core.Id
-
 let FigureSpecId = Core.Id
 
 let FigureViewId = Core.Id
-
-let AxisSpecId   = Core.Id
-
-let AxisId       = AxisSpecId
 
 let AxesSpecId   = Core.Id
 
 let AxisGroupId  = Core.Id
 
 in  { Frame = Frame
-    , ControlId = ControlId
     , FigureSpecId = FigureSpecId
     , FigureViewId = FigureViewId
-    , AxisSpecId = AxisSpecId
-    , AxisId = AxisId
     , AxesSpecId = AxesSpecId
     , AxisGroupId = AxisGroupId
     }

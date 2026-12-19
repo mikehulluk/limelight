@@ -41,7 +41,7 @@ def _package(tmp_path: Path, *column_formats: ColumnFormat) -> Path:
     project.add_figure(Figure(
         id="table",
         title="Events",
-        table_views=[TableViewSpec(id="events-table", data="events", columns=["date", "event", "changes"], column_formats=list(column_formats))],
+        table_views=[TableViewSpec(data="events", columns=["date", "event", "changes"], column_formats=list(column_formats))],
     ))
     folder = tmp_path / "pkg.llf"
     project.write(folder)

@@ -617,7 +617,7 @@ def _table(table: pfig.Table, figure_id: str, recordings: Mapping[str, ss.Record
         return ColumnWidth.share(value.value)
 
     return TableViewSpec(
-        id=f"{figure_id}-table", data=table.data,
+        data=table.data,
         columns=None if table.columns is None else list(table.columns), title=table.title, caption=table.caption,
         row_limit=table.row_limit,
         column_formats=[ColumnFormat(column=item.column, alignment=None if item.alignment is None
@@ -628,7 +628,7 @@ def _table(table: pfig.Table, figure_id: str, recordings: Mapping[str, ss.Record
                                    column=rule.column) for rule in table.cell_styles])
 
 
-def _map(map_: pfig.Map, figure_id: str, map_files: Mapping[str, bytes]) -> MapSpec:
+def _map(map_: pfig.Map, map_files: Mapping[str, bytes]) -> MapSpec:
     actions = []
     if map_.limits is not None:
         limits = map_.limits
@@ -638,11 +638,11 @@ def _map(map_: pfig.Map, figure_id: str, map_files: Mapping[str, bytes]) -> MapS
     for layer in map_.layers:
         actions.append(_writer.geojson_layer_action(layer.file, map_files[layer.file], label=layer.label,
                                                     fill=layer.fill, stroke=layer.stroke, alpha=layer.alpha))
-    for index, points in enumerate(map_.points, start=1):
+    for points in map_.points:
         actions.append(_writer.map_action_add_dataset_scatter(
-            id=f"{points.data}-points{'' if index == 1 else index}", data=points.data, longitude=points.longitude,
+            data=points.data, longitude=points.longitude,
             latitude=points.latitude, label=points.label, color_by=points.color_by, size_by=points.size_by))
-    return MapSpec(id=f"{figure_id}-map", actions=actions, title=map_.title, caption=map_.caption)
+    return MapSpec(actions=actions, title=map_.title, caption=map_.caption)
 
 
 def _parameter(parameter: Any) -> ControlParameter:
@@ -668,24 +668,16 @@ def figure_from_pfig(
             width = (ImageWidth.millimetres(width.value) if isinstance(width, pfig.Millimetres)
                      else ImageWidth.percent(width.value))
         size = FigureSize(width=width, aspect=figure.size.aspect)
-    controls_seen: set[str] = set()
-    forms = []
-    for number, form in enumerate(figure.forms, start=1):
-        controls = []
-        for control in form.controls:
-            control_id = f"{control.parameter}-control"
-            counter = 2
-            while control_id in controls_seen:
-                control_id, counter = f"{control.parameter}-control{counter}", counter + 1
-            controls_seen.add(control_id)
-            kind = DropdownCtrlSpec if isinstance(control, pfig.Dropdown) else SliderCtrlSpec
-            controls.append(kind(id=control_id, control_parameter=control.parameter, label=control.label))
-        forms.append(FormSpec(controls=controls, title=form.title, caption=form.caption,
-                              id=f"{figure.id}-controls{'' if number == 1 else number}"))
+    forms = [
+        FormSpec(controls=[(DropdownCtrlSpec if isinstance(control, pfig.Dropdown) else SliderCtrlSpec)(
+                     control_parameter=control.parameter, label=control.label) for control in form.controls],
+                 title=form.title, caption=form.caption)
+        for form in figure.forms
+    ]
     figure_spec = FigureSpec(
         id=figure.id, title=figure.title, caption=figure.caption, size=size,
         panels=[_panel(panel, recordings) for panel in figure.panels],
-        map_specs=[] if figure.map is None else [_map(figure.map, figure.id, map_files)],
+        map_specs=[] if figure.map is None else [_map(figure.map, map_files)],
         table_views=[] if figure.table is None else [_table(figure.table, figure.id, recordings)],
         forms=forms)
     views = []

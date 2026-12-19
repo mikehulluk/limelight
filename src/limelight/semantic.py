@@ -194,19 +194,13 @@ class _SemanticValidator:
             seen.add(item_id)
 
     def _require_unique_axes_ids(self) -> None:
-        """A view names a panel by its AxesSpec id, and the viewer an axis by its AxisSpec id: each is unique."""
+        """A view names a panel by its AxesSpec id: each is unique."""
         seen_axes: set[str] = set()
-        seen_axis: set[str] = set()
         for figure in self.manifest["figures"]:
             for axes_spec in figure["axesSpecs"]:
                 if axes_spec["id"] in seen_axes:
                     raise LimelightError(f"AxesSpec id {axes_spec['id']!r} is declared more than once")
                 seen_axes.add(axes_spec["id"])
-                for axis_name in ("xAxis", "yAxis"):
-                    axis_id = axes_spec[axis_name]["id"]
-                    if axis_id in seen_axis:
-                        raise LimelightError(f"AxisSpec id {axis_id!r} is declared more than once")
-                    seen_axis.add(axis_id)
 
     def _validate_control_parameters(self) -> None:
         for control_parameter in self.manifest["controlParameters"]:

@@ -542,7 +542,7 @@ def _draw_plot_contents(
             runtime.timing.log(
                 "plot.artist.build",
                 artist_start_time,
-                [("figure", figure_id), ("artist", artist.get("id") or artist["image"]), ("kind", "image"),
+                [("figure", figure_id), ("artist", artist["image"]), ("kind", "image"),
                  ("points", cells)],
             )
             has_data = True
@@ -567,7 +567,7 @@ def _draw_plot_contents(
                 artist_start_time,
                 [
                     ("figure", figure_id),
-                    ("artist", artist.get("id") or artist["series"]),
+                    ("artist", artist["series"]),
                     ("kind", "timeSeries"),
                 ],
             )
@@ -634,7 +634,7 @@ def _draw_plot_contents(
             artist_start_time,
             [
                 ("figure", figure_id),
-                ("artist", artist.get("id") or y_name),
+                ("artist", y_name),
                 ("kind", artist_kind),
                 ("points", len(series.points)),
             ],

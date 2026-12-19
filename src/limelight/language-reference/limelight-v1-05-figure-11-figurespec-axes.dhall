@@ -26,8 +26,7 @@ let AxisDataType =
 -- nothing. `inverted = Some True` draws the axis from high to low (an
 -- image's row 0 at the top).
 let AxisSpec =
-      { id : Types.AxisSpecId
-      , label : Optional Core.DisplayText
+      { label : Optional Core.DisplayText
       , shareGroup : Optional Types.AxisGroupId
       , inverted : Optional Bool
       , dataType : AxisDataType

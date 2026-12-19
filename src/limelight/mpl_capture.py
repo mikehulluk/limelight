@@ -552,7 +552,6 @@ class CapturingDataset:
         # captured here, and the project must have added them.
         self.shared: dict[str, Dataset] = {}
         self.package_columns: dict[str, set[str]] = {}
-        self._bound_artist_ids: set[str] = set()
 
     def package_column(self, values: Any) -> tuple[Any, str] | None:
         """The dataset and column `values` is, if a dataset read from a file handed it out."""
@@ -573,19 +572,6 @@ class CapturingDataset:
     def use_package_column(self, package: Any, column: str) -> None:
         self.shared.setdefault(package.id, package)
         self.package_columns.setdefault(package.id, set()).add(column)
-
-    def bound_artist_id(self, package_id: str, column: str, suffix: str) -> str | None:
-        """An id for an artist bound to a package's column: None (the default,
-        `<column>-<suffix>`) unless that is taken in this figure already."""
-        default = f"{column}-{suffix}"
-        if default not in self._bound_artist_ids and column not in self.columns:
-            self._bound_artist_ids.add(default)
-            return None
-        candidate, counter = f"{package_id}-{column}-{suffix}", itertools.count(2)
-        while candidate in self._bound_artist_ids:
-            candidate = f"{package_id}-{column}-{suffix}-{next(counter)}"
-        self._bound_artist_ids.add(candidate)
-        return candidate
 
     def register(self, values: Sequence[Any], *, name: str | None = None) -> str:
         key = id(values)
@@ -734,7 +720,6 @@ class _Binding:
     y: str
     x: str | None
     extras: list[str | None]
-    artist_id: str | None
 
 
 class _PreviewIndex(np.ndarray):
@@ -877,13 +862,11 @@ class CapturingAxes:
         if x_found is not None and package.dtype(x_column) in ("date", "datetime"):
             # Days make a calendar-day axis, instants a UTC one.
             self._note_x_dates("day" if package.dtype(x_column) == "date" else "instant")
-        suffix = {"line": "line", "scatter": "points", "stem": "stem"}[kind]
         return _Binding(
             data=package.id,
             y=y_column,
             x=x_column,
             extras=[f[1] if f is not None else None for f in extra_found],
-            artist_id=self.dataset.bound_artist_id(package.id, y_column, suffix),
         )
 
     def _package_x(self, y: Any) -> Any:
@@ -1110,7 +1093,6 @@ class CapturingAxes:
             array=y_col,
             x=x_col,
             data=binding.data if binding is not None else None,
-            id=binding.artist_id if binding is not None else None,
             label=None if label is None else str(label),
             color=captured_color,
             linestyle=captured_linestyle,
@@ -1689,7 +1671,6 @@ class CapturingAxes:
                 array=y_col,
                 x=x_col,
                 data=binding.data if binding is not None else None,
-                id=binding.artist_id if binding is not None else None,
                 label=None if label is None else str(label),
                 baseline=float(bottom) if bottom else None,
                 color=captured_color,
@@ -1949,7 +1930,6 @@ class CapturingAxes:
                 array=y_col,
                 x=x_col,
                 data=binding.data if binding is not None else None,
-                id=binding.artist_id if binding is not None else None,
                 label=None if label is None else str(label),
                 color=captured_color,
                 color_by=color_by,

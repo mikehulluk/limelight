@@ -95,7 +95,7 @@ def test_the_manifest_stores_no_number(tmp_path: Path) -> None:
 def _story_with_figures_and_tables(tmp_path: Path) -> LimelightProject:
     project = _project()
     for spec_id in ("table-a", "table-b"):
-        project.add_figure(Figure(id=spec_id, title=spec_id, table_views=[TableViewSpec(id=f"{spec_id}-view", data="src")]))
+        project.add_figure(Figure(id=spec_id, title=spec_id, table_views=[TableViewSpec(data="src")]))
     placed = [("view-plot-a", "prey"), ("view-table-a", "table-a"), ("view-plot-b", "predator"), ("view-table-b", "table-b")]
     for view_id, ref in placed:
         project.add_figure_view(id=view_id, ref=ref)
