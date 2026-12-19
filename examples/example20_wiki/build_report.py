@@ -67,7 +67,6 @@ def main() -> None:
         datasets=[dataset_path("wiki-places")],
     )
     project.add_figure(wiki_map)
-    project.add_figure_view(wiki_map.view(id=wiki_map.id))
     project.set_story_markdown_file("story.md")
     print(project.write(output_path(REPORT), overwrite=True))
 
