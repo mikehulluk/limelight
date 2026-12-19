@@ -586,6 +586,10 @@ class Panel:
     Panels without a `frame` are stacked top to bottom in the order they are
     given, each `height` tall relative to the others (all 1 by default); a
     `frame` places the panel exactly instead and takes it out of the stack.
+    A panel given no `x_axis` gets one from its x column when its figure
+    is added to a project, however the figure was made: a time axis for
+    moments and days, a continuous one for anything else.
+
     Panels whose x-axes name no `share_group` pan and zoom together, as one
     figure; give a panel's `x_axis` a `share_group` of its own to take it
     out of that, which is what side-by-side panels usually want. Y-axes are
@@ -630,6 +634,18 @@ class Panel:
             artists=[_to_artist(item).build(self.data, self.x) for item in self.artists],
             decorations=decorations, title=self.title, caption=self.caption, legend=self.legend,
             height=_float(self.height), frame=_frame(self.frame))
+
+
+def _places_time(spec: ss.RecordingSpec, x: str | None, y: str) -> bool:
+    """Whether column `x` of `spec` - for none, the x of the table holding
+    `y` - is of moments or days: what a time axis places. False for a column
+    there is not, which writing refuses."""
+    try:
+        if not x:
+            return ss.axis_kind(spec.table_of(y)) in ("utc", "dates")
+        return spec.column(x).dtype in ("datetime", "date", "calendarPeriod")
+    except KeyError:
+        return False
 
 
 def _to_artist(item: "str | tuple[str, str] | Artist") -> "Artist":
@@ -1473,9 +1489,6 @@ class Figure:
             forms=list(forms),
         )
         self.datasets = list(datasets)
-        # A line figure given no x axis takes its kind from the dataset's
-        # index, which is known once the figure is added to a project.
-        self._infer_x_axis = False
 
     @property
     def id(self) -> str:
@@ -1506,9 +1519,8 @@ class Figure:
         the dataset itself (or its `.ssrec` path), which the figure then draws
         from. `artists` are the panel's, in their order (`Panel.artists`).
 
-        With no `x_axis`, the dataset's x column says what kind it is: moments
-        or dates get a timeSeries axis; anything else (elapsed time included)
-        is a number line.
+        With no `x_axis`, the `x` column says what kind it is, as for any
+        panel (`Panel.x_axis`).
         """
         named = isinstance(data, str) and not data.endswith(".ssrec")  # a dataset's id
         given = [] if named else [as_dataset(data)]
@@ -1520,7 +1532,7 @@ class Figure:
             data=data if named else given[0].id,
             x=x,
         )
-        figure = cls(
+        return cls(
             id=id,
             title=title,
             panels=[panel],
@@ -1529,8 +1541,6 @@ class Figure:
             forms=forms,
             datasets=[*given, *datasets],
         )
-        figure._infer_x_axis = x_axis is None
-        return figure
 
     def view(self, id: str | None = None) -> "FigureViewBuilder":
         """A view of this figure - `.xlim()`, `.vspan()`, `.shade()`, ... chained -
@@ -1972,15 +1982,28 @@ class LimelightProject:
         for dataset in figure.datasets:
             self.add_dataset(dataset)
         spec = figure.spec
-        if figure._infer_x_axis:
-            [panel] = spec.panels
-            x_axis = (
-                AxisDataType.time_series(label=panel.x)
-                if self._x_is_absolute_time(panel.data)
-                else AxisDataType.continuous(label=panel.x)
-            )
-            spec = replace(spec, panels=[replace(panel, x_axis=x_axis)])
-        return self._add_figure_spec(spec)
+        panels = [panel if panel.x_axis is not None else replace(panel, x_axis=self._x_axis_for(panel))
+                  for panel in spec.panels]
+        return self._add_figure_spec(replace(spec, panels=panels))
+
+    def _x_axis_for(self, panel: Panel) -> AxisDataType:
+        """The x axis of a panel given none, from what its first artist's x
+        column places: a time axis for moments and days, a continuous one
+        for anything else (elapsed time included). The column is the
+        artist's x (its own, or the panel's), or for none its table's x, in
+        its dataset (its own, or the panel's); a dataset not added yet gets
+        a continuous axis, which writing then checks."""
+        # An image is placed by its own coordinates, not a column.
+        artists = [artist for artist in map(_to_artist, panel.artists) if not isinstance(artist, ImageArtist)]
+        if not artists:
+            return AxisDataType.continuous(label=panel.x)
+        first = artists[0]
+        data = getattr(first, "data", None) or panel.data
+        x = getattr(first, "x", None) or panel.x
+        dataset = self._datasets.get(data) if data is not None else None
+        if dataset is not None and _places_time(dataset.spec, x, first.array):
+            return AxisDataType.time_series(label=panel.x)
+        return AxisDataType.continuous(label=panel.x)
 
     def _add_figure_spec(self, figure_spec: FigureSpec) -> pfig.Figure:
         if any(existing.id == figure_spec.id for existing in self._figures):
@@ -2128,10 +2151,6 @@ class LimelightProject:
         self._datasets[dataset_id] = csv_dataset(
             id=dataset_id, arrays=merged, title=existing.title, x=x, provenance=existing.spec.provenance
         )
-
-    def _x_is_absolute_time(self, dataset_id: str) -> bool:
-        dataset = self._datasets.get(dataset_id)
-        return dataset is not None and ss.axis_kind(dataset.spec.tables[0]) in ("utc", "dates")
 
     def manifest(self) -> manifest.Manifest:
         """The project's manifest, `project.json`: its datasets named by

@@ -260,6 +260,13 @@ versions may break things.
   on a continuous axis. It used to be written and then refused by every
   reader. `project.write`, `figure_documents()` and `write_pfig` check each
   figure with the reader's own check (`semantic.check_figures`).
+- **A panel's x axis no longer depends on the constructor.** A panel given
+  no `x_axis` gets one from its x column when its figure is added, whether
+  it came from `Figure.line` or `Figure(panels=[Panel(...)])`: a time axis
+  for moments and days, a continuous one otherwise. A `Panel` over a time
+  column used to get a continuous axis, which every reader refused; and
+  `Figure.line` looked at the table's x, not the column it named, so a
+  phase plot over a timed table got a time axis.
 
 ## [0.0.29] - 2026-12-06
 
