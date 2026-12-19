@@ -11,10 +11,9 @@ from pathlib import Path
 import pfig
 import pytest
 
-from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
-from limelight import csv_dataset, Figure as BuiltFigure, hdf_dataset, shade, ViewBuilder
+from limelight import csv_dataset, Figure as BuiltFigure, hdf_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
@@ -249,17 +248,17 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     folder = _sized_package(tmp_path, size=pfig.Size(width=pfig.Percent(value=50), aspect=1.25))
     with open_limelight(folder) as package:
         check_figures(package.figures(), package.datasets())
-    figure_spec = package_figure(folder)
-    assert figure_spec.size == pfig.Size(width=pfig.Percent(value=50.0), aspect=1.25)
-    assert figure_aspect(figure_spec) == 1.25
-    assert figure_width_px(figure_spec, 800, 96.0) == 400
+    figure_model = package_figure(folder)
+    assert figure_model.size == pfig.Size(width=pfig.Percent(value=50.0), aspect=1.25)
+    assert figure_aspect(figure_model) == 1.25
+    assert figure_width_px(figure_model, 800, 96.0) == 400
 
     folder = _sized_package(tmp_path / 'mm', size=pfig.Size(width=pfig.Millimetres(value=50.8)))
-    figure_spec = package_figure(folder)
-    assert figure_width_px(figure_spec, 800, 96.0) == 192  # 2 inches at 96 dpi
-    assert figure_width_px(figure_spec, 800, 192.0) == 384  # and at a zoomed resolution
-    assert figure_width_px(figure_spec, 100, 96.0) == 100  # never wider than the column
-    assert figure_aspect(figure_spec) == pytest.approx(0.58)  # no aspect: from the one panel
+    figure_model = package_figure(folder)
+    assert figure_width_px(figure_model, 800, 96.0) == 192  # 2 inches at 96 dpi
+    assert figure_width_px(figure_model, 800, 192.0) == 384  # and at a zoomed resolution
+    assert figure_width_px(figure_model, 100, 96.0) == 100  # never wider than the column
+    assert figure_aspect(figure_model) == pytest.approx(0.58)  # no aspect: from the one panel
 
 
 @pytest.mark.parametrize(

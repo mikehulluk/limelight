@@ -27,7 +27,7 @@ from .app import (
     CSS_PIXELS_PER_INCH,
     LimelightRuntime,
     figure_aspect,
-    figure_spec_label,
+    figure_label,
     figure_width_px,
     table_view_cell_styles,
     table_view_column_alignment,
@@ -164,7 +164,6 @@ def render_figure_pdf(
     figure_id: str,
     output_path: Path,
     *,
-    figure_view_index: int | None = None,
     figure_view_actions: Sequence[pfig.Action] = (),
     parameter_values: dict[str, Any] | None = None,
     width: int,
@@ -189,7 +188,6 @@ def render_figure_pdf(
     figure = static_figure_view(
         runtime,
         figure_id,
-        figure_view_index=figure_view_index,
         figure_view_actions=figure_view_actions,
         parameter_values=parameter_values,
         width=width,
@@ -550,28 +548,28 @@ def _figure_typst(
 ) -> str:
     """A figure's block. ``marker`` goes first inside it, or before a notice in its place."""
 
-    figure_spec = runtime.figure_model(state.figure_id)
-    if figure_spec is None:
+    figure_model = runtime.figure_model(state.figure_id)
+    if figure_model is None:
         if problems is not None:
             problems.append(f"Unknown figure {state.figure_id!r}")
         return marker + _notice_typst(f"Unknown figure {state.figure_id!r}")
 
     caption = typst_caption(
-        state.index, figure_spec.caption or figure_spec.title, label=figure_spec_label(figure_spec)
+        state.number, figure_model.caption or figure_model.title, label=figure_label(figure_model)
     )
     caption_argument = f", caption: [{caption}]" if caption else ""
-    heading = runtime.figure_view_heading(state.figure_id, index=state.index)
+    heading = runtime.figure_view_heading(state.figure_id, number=state.number)
     try:
-        if figure_spec.table is not None:
+        if figure_model.table is not None:
             # Tables carry no drawn-in title, so they get one of their own.
             body = (
-                f"[{marker}#ll-table-heading[{typst_text(figure_spec.title)}]\n"
-                f"{_table_view_typst(runtime, figure_spec.table)}]"
+                f"[{marker}#ll-table-heading[{typst_text(figure_model.title)}]\n"
+                f"{_table_view_typst(runtime, figure_model.table)}]"
             )
             # A table may be longer than a page, so it runs on across pages
             # (repeating its header row) instead of being kept in one piece.
             return f"#ll-table-figure({body}{caption_argument})"
-        body, width = _figure_image_typst(runtime, figure_options, state, figure_spec, page, root)
+        body, width = _figure_image_typst(runtime, figure_options, state, figure_model, page, root)
     except Exception as error:
         logger.exception("Could not render figure %s for PDF export", state.figure_id)
         if problems is not None:
@@ -587,15 +585,15 @@ def _figure_image_typst(
     runtime: LimelightRuntime,
     figure_options: FigurePdfOptions,
     state: Any,
-    figure_spec: pfig.Figure,
+    figure_model: pfig.Figure,
     page: PrintedPage,
     root: Path,
 ) -> tuple[str, str]:
     # Laid out at CSS resolution to the column, so a label drawn at the
     # body's points is the body's size on the page.
     column_px = page.content_width_px
-    width = figure_width_px(figure_spec, column_px, CSS_PIXELS_PER_INCH)
-    aspect = figure_aspect(figure_spec)
+    width = figure_width_px(figure_model, column_px, CSS_PIXELS_PER_INCH)
+    aspect = figure_aspect(figure_model)
     # A figure taller than the page leaves it is drawn narrower, to that height: drawn, not
     # shrunk, so its labels stay the body's size. (It can't break across pages.)
     max_height = page.figure_max_height_px
@@ -609,7 +607,6 @@ def _figure_image_typst(
         runtime,
         state.figure_id,
         output_path,
-        figure_view_index=state.index,
         figure_view_actions=state.actions,
         parameter_values=dict(runtime.control_parameter_values),
         width=width,

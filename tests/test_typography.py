@@ -388,7 +388,7 @@ def test_the_runtime_reads_typography_and_resolves_fonts(tmp_path: Path) -> None
         runtime = LimelightRuntime(opened, opened.manifest())
         assert runtime.typography == Typography()
         assert runtime.fonts["ubuntu"].faces[0].path.is_file()
-        assert "Ubuntu" in runtime.figure_view_caption_markup(next(iter(runtime.figures)), index=1) if runtime.figures else True
+        assert "Ubuntu" in runtime.figure_view_caption_markup(next(iter(runtime.figures)), number=1) if runtime.figures else True
 
 
 def test_the_face_in_use_is_the_first_of_the_stack_this_machine_has() -> None:

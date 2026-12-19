@@ -327,7 +327,7 @@ class StoryFigureViewState:
 
     figure_view_id: str
     figure_id: str
-    index: int | None = None
+    number: int | None = None
     actions: tuple[pfig.Action, ...] = ()
 
 
@@ -345,7 +345,7 @@ class StoryFigureEntry:
         return f"{self.label} {self.number}. {self.caption}"
 
 
-def figure_spec_label(figure: pfig.Figure) -> str:
+def figure_label(figure: pfig.Figure) -> str:
     """The word a figure is numbered under: tables have their own count."""
 
     return "Table" if figure.table is not None else "Figure"
@@ -368,7 +368,7 @@ def figure_view_caption_markup(figure: pfig.Figure, number: int | None, *, label
         number,
         figure.caption or figure.title,
         label_style=label_style,
-        label=figure_spec_label(figure),
+        label=figure_label(figure),
     )
 
 
@@ -993,10 +993,10 @@ class LimelightRuntime:
             if (item.kind, item.key) in entries:
                 continue
             if item.kind == "figureView":
-                figure_spec = self.figures[self.views[item.key][0]].figure
-                caption = figure_list_caption(figure_spec)
+                figure_model = self.figures[self.views[item.key][0]].figure
+                caption = figure_list_caption(figure_model)
                 anchor = item.key
-                label = figure_spec_label(figure_spec)
+                label = figure_label(figure_model)
             else:
                 reference = image_references[item.key]
                 caption = reference.caption
@@ -1073,21 +1073,21 @@ class LimelightRuntime:
 
         return self._figure_view_numbers.get(figure_view_id)
 
-    def figure_view_heading(self, figure_spec_id: str, *, index: int | None = None) -> str:
-        """How one figure is titled, with its number when it has one.
+    def figure_view_heading(self, figure_id: str, *, number: int | None = None) -> str:
+        """How one figure is titled, with its story number when it has one.
 
-        A FigureSpec on its own has no number. Numbers belong to the story
-        sequence, and a spec can be rendered by several figure views at several
-        different numbers, so falling back to the spec's position in the
+        A figure on its own has no number. Numbers belong to the story
+        sequence, and a figure can be shown by several views at several
+        different numbers, so falling back to the figure's position in the
         manifest would print a second, unrelated "Figure N" for the same plot -
         which is exactly what the Figures tab used to show.
         """
 
-        figure_spec = self.figures[figure_spec_id].figure
-        title = figure_spec.title
-        if index is None:
+        figure_model = self.figures[figure_id].figure
+        title = figure_model.title
+        if number is None:
             return title
-        return f"{figure_spec_label(figure_spec)} {index}. {title}"
+        return f"{figure_label(figure_model)} {number}. {title}"
 
     def code_tokens(self, code_id: str) -> list[CodeToken] | None:
         """A code block's labelled tokens; None, set plain, when they are not declared or not readable."""
@@ -1117,7 +1117,7 @@ class LimelightRuntime:
             self._figure_text = FigureText.from_typography(self.typography, self.fonts)
         return self._figure_text
 
-    def figure_view_caption_markup(self, figure_spec_id: str, *, index: int | None = None) -> str:
+    def figure_view_caption_markup(self, figure_id: str, *, number: int | None = None) -> str:
         """What is written under one figure view, as ``figure_view_caption_markup`` makes it.
 
         The label's style travels inline: this markup goes to a widget with
@@ -1125,18 +1125,18 @@ class LimelightRuntime:
         """
 
         return figure_view_caption_markup(
-            self.figures[figure_spec_id].figure,
-            index,
+            self.figures[figure_id].figure,
+            number,
             label_style=self.typography.caption_label.inline_css(self.fonts),
         )
 
-    def figure_views_for_spec(self, figure_spec_id: str) -> list[str]:
+    def figure_views_of(self, figure_id: str) -> list[str]:
         """The id of every view of one figure, in the order a reader meets them.
 
         Views the story never shows have no number and come last.
         """
 
-        views = [view_id for view_id, (figure_id, _) in self.views.items() if figure_id == figure_spec_id]
+        views = [view_id for view_id, (of, _) in self.views.items() if of == figure_id]
         return sorted(
             views,
             key=lambda view_id: (
@@ -1161,7 +1161,7 @@ class LimelightRuntime:
         return StoryFigureViewState(
             figure_view_id=view.id,
             figure_id=figure_id,
-            index=self.figure_view_number(view.id),
+            number=self.figure_view_number(view.id),
             actions=view.actions,
         )
 

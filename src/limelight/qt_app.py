@@ -120,7 +120,7 @@ from .app import (
     _to_float,
     figure_controls,
     figure_aspect,
-    figure_spec_label,
+    figure_label,
     figure_width_px,
     table_view_cell_styles,
     table_view_column_alignment,
@@ -1203,7 +1203,7 @@ class StaticFigureViewRenderTask(QRunnable):
         key: StaticFigureViewKey,
         runtime: LimelightRuntime,
         figure_id: str,
-        figure_view_index: int | None,
+        figure_number: int | None,
         figure_view_actions: Sequence[pfig.Action],
         parameter_values: dict[str, Any],
         width: int,
@@ -1215,7 +1215,7 @@ class StaticFigureViewRenderTask(QRunnable):
         self.key = key
         self.runtime = runtime
         self.figure_id = figure_id
-        self.figure_view_index = figure_view_index
+        self.figure_number = figure_number
         self.figure_view_actions = tuple(figure_view_actions)
         self.parameter_values = dict(parameter_values)
         self.width = width
@@ -1229,7 +1229,6 @@ class StaticFigureViewRenderTask(QRunnable):
             png_bytes = render_figure_view_png(
                 self.runtime,
                 self.figure_id,
-                figure_view_index=self.figure_view_index,
                 figure_view_actions=self.figure_view_actions,
                 parameter_values=self.parameter_values,
                 width=self.width,
@@ -1284,7 +1283,7 @@ def _parameter_signature(runtime: LimelightRuntime) -> tuple[tuple[str, str], ..
 def _static_figure_view_key(
     figure_id: str,
     *,
-    figure_view_index: int | None = None,
+    figure_number: int | None = None,
     figure_view_actions: Sequence[pfig.Action],
     parameter_signature: tuple[tuple[str, str], ...],
     width: int,
@@ -1293,7 +1292,7 @@ def _static_figure_view_key(
 ) -> StaticFigureViewKey:
     return (
         figure_id,
-        figure_view_index,
+        figure_number,
         _figure_view_actions_signature(figure_view_actions),
         parameter_signature,
         width,
@@ -1819,8 +1818,8 @@ class LimelightWindow(QMainWindow):
         # index, so hiding one moves nothing.
         for widget, title, has_content in (
             (self._build_story_tab(), "Story", bool(runtime.story_blocks)),
-            (self._build_figures_tab(), "Figures", bool(self._plot_spec_ids())),
-            (self._build_tables_tab(), "Tables", bool(self._table_spec_ids())),
+            (self._build_figures_tab(), "Figures", bool(self._plot_figure_ids())),
+            (self._build_tables_tab(), "Tables", bool(self._table_figure_ids())),
             (self._build_data_tab(), "Data", bool(runtime.datasets)),
             (self._build_control_parameters_tab(), "Parameters", bool(runtime.control_parameters)),
         ):
@@ -2473,10 +2472,10 @@ class LimelightWindow(QMainWindow):
         self._populate_figure_view_tree()
         return splitter
 
-    def _plot_spec_ids(self) -> list[str]:
+    def _plot_figure_ids(self) -> list[str]:
         return [spec_id for spec_id in self.runtime.figure_order if not _is_table_view_figure(self.runtime.figures[spec_id].figure)]
 
-    def _table_spec_ids(self) -> list[str]:
+    def _table_figure_ids(self) -> list[str]:
         return [spec_id for spec_id in self.runtime.figure_order if _is_table_view_figure(self.runtime.figures[spec_id].figure)]
 
     def _build_tables_tab(self) -> QWidget:
@@ -2526,11 +2525,11 @@ class LimelightWindow(QMainWindow):
         if self.table_tree is None:
             return
         first: QTreeWidgetItem | None = None
-        for spec_id in self._table_spec_ids():
+        for spec_id in self._table_figure_ids():
             # A table is listed under the number the story shows it at, if it shows it.
-            numbers = [self.runtime.figure_view_number(view_id) for view_id in self.runtime.figure_views_for_spec(spec_id)]
+            numbers = [self.runtime.figure_view_number(view_id) for view_id in self.runtime.figure_views_of(spec_id)]
             number = next((n for n in numbers if n is not None), None)
-            item = QTreeWidgetItem([self.runtime.figure_view_heading(spec_id, index=number)])
+            item = QTreeWidgetItem([self.runtime.figure_view_heading(spec_id, number=number)])
             item.setData(0, Qt.UserRole, spec_id)
             self.table_tree.addTopLevelItem(item)
             first = first or item
@@ -2551,11 +2550,11 @@ class LimelightWindow(QMainWindow):
     def _show_table(self, spec_id: str, *, heading: str) -> None:
         if self.table_widget is None or self.table_title is None or self.table_caption is None:
             return
-        figure_spec = self.runtime.figures[spec_id].figure
-        table_view_spec = figure_spec.table
+        figure_model = self.runtime.figures[spec_id].figure
+        table_view_spec = figure_model.table
         preview = self.runtime.table_view_preview(table_view_spec)
         self.table_title.setText(heading)
-        caption = figure_spec.caption or ""
+        caption = figure_model.caption or ""
         if preview.truncated:
             caption = f"{caption}\n\nShowing {len(preview.rows):,} of {preview.total_rows:,} rows.".strip()
         if preview.unavailable:
@@ -2734,24 +2733,24 @@ class LimelightWindow(QMainWindow):
 
         figure_view_tree = self.figure_view_tree
         # Tables have a tab of their own.
-        self._figure_spec_order = self._plot_spec_ids()
+        self._figure_order = self._plot_figure_ids()
         first_selectable: QTreeWidgetItem | None = None
 
-        for figure_spec_id in self._figure_spec_order:
-            spec_item = QTreeWidgetItem([self.runtime.figure_view_heading(figure_spec_id)])
-            spec_item.setData(0, Qt.UserRole, figure_spec_id)
+        for figure_id in self._figure_order:
+            spec_item = QTreeWidgetItem([self.runtime.figure_view_heading(figure_id)])
+            spec_item.setData(0, Qt.UserRole, figure_id)
             figure_view_tree.addTopLevelItem(spec_item)
             if first_selectable is None:
                 first_selectable = spec_item
 
-            for figure_view_id in self.runtime.figure_views_for_spec(figure_spec_id):
+            for figure_view_id in self.runtime.figure_views_of(figure_id):
                 number = self.runtime.figure_view_number(figure_view_id)
                 # An unnumbered view is one the story never shows, so its id is
                 # the only thing that tells it from its siblings.
-                word = figure_spec_label(self.runtime.figures[figure_spec_id].figure)
+                word = figure_label(self.runtime.figures[figure_id].figure)
                 label = f"{word} {number}" if number is not None else figure_view_id
                 view_item = QTreeWidgetItem([label])
-                view_item.setData(0, Qt.UserRole, figure_spec_id)
+                view_item.setData(0, Qt.UserRole, figure_id)
                 view_item.setData(0, FIGURE_VIEW_ID_ROLE, figure_view_id)
                 spec_item.addChild(view_item)
 
@@ -2782,25 +2781,25 @@ class LimelightWindow(QMainWindow):
     ) -> tuple[str | None, int | None, tuple[dict[str, Any], ...]]:
         """What a tree row stands for: a bare spec, or one view of it."""
 
-        figure_spec_id = item.data(0, Qt.UserRole)
+        figure_id = item.data(0, Qt.UserRole)
         figure_view_id = item.data(0, FIGURE_VIEW_ID_ROLE)
-        if not figure_spec_id or figure_view_id is None:
-            return figure_spec_id, None, ()
+        if not figure_id or figure_view_id is None:
+            return figure_id, None, ()
 
         if figure_view_id not in self.runtime.views:
-            return figure_spec_id, None, ()
+            return figure_id, None, ()
         return (
-            figure_spec_id,
+            figure_id,
             self.runtime.figure_view_number(figure_view_id),
             self.runtime.views[figure_view_id][1].actions,
         )
 
     def _show_selected_figure(self, item: QTreeWidgetItem) -> None:
-        figure_spec_id, figure_view_index, figure_view_actions = self._figure_target(item)
-        if figure_spec_id:
+        figure_id, figure_number, figure_view_actions = self._figure_target(item)
+        if figure_id:
             self._show_figure(
-                figure_spec_id,
-                figure_view_index=figure_view_index,
+                figure_id,
+                figure_number=figure_number,
                 figure_view_actions=figure_view_actions,
             )
 
@@ -2813,23 +2812,23 @@ class LimelightWindow(QMainWindow):
         self._show_selected_figure(items[0])
 
     def _on_figure_double_clicked(self, item: QTreeWidgetItem, column: int) -> None:
-        figure_spec_id, figure_view_index, figure_view_actions = self._figure_target(item)
-        if figure_spec_id:
+        figure_id, figure_number, figure_view_actions = self._figure_target(item)
+        if figure_id:
             self._open_or_focus_figure(
-                figure_spec_id,
-                figure_view_index=figure_view_index,
+                figure_id,
+                figure_number=figure_number,
                 figure_view_actions=figure_view_actions,
             )
 
     def _popout_story_figure(
         self,
         figure_id: str,
-        figure_view_index: int | None,
+        figure_number: int | None,
         figure_view_actions: Sequence[pfig.Action],
     ) -> None:
         self._open_or_focus_figure(
             figure_id,
-            figure_view_index=figure_view_index,
+            figure_number=figure_number,
             figure_view_actions=figure_view_actions,
         )
 
@@ -2858,20 +2857,20 @@ class LimelightWindow(QMainWindow):
         self,
         figure_id: str,
         *,
-        figure_view_index: int | None = None,
+        figure_number: int | None = None,
         figure_view_actions: Sequence[pfig.Action] = (),
     ) -> None:
         if self.figure_view_title is None or self.figure_view_caption is None or self.figure_view_panel is None:
             return
 
-        figure_spec = self.runtime.figures[figure_id].figure
+        figure_model = self.runtime.figures[figure_id].figure
         self.figure_view_title.setText(
-            self.runtime.figure_view_heading(figure_id, index=figure_view_index)
+            self.runtime.figure_view_heading(figure_id, number=figure_number)
         )
-        self.figure_view_caption.setText(figure_spec.caption or "")
+        self.figure_view_caption.setText(figure_model.caption or "")
         self.figure_view_panel.show_figure(
             figure_id,
-            figure_view_index=figure_view_index,
+            figure_number=figure_number,
             figure_view_actions=figure_view_actions,
         )
 
@@ -2892,10 +2891,10 @@ class LimelightWindow(QMainWindow):
         self,
         figure_id: str,
         *,
-        figure_view_index: int | None = None,
+        figure_number: int | None = None,
         figure_view_actions: Sequence[pfig.Action] | None = None,
     ) -> None:
-        resolved_index = figure_view_index
+        resolved_index = figure_number
         figure_actions = tuple(
             () if figure_view_actions is None else figure_view_actions
         )
@@ -2905,7 +2904,7 @@ class LimelightWindow(QMainWindow):
             window = FigureViewWindow(
                 self.runtime,
                 figure_id,
-                figure_view_index=resolved_index,
+                figure_number=resolved_index,
                 figure_view_actions=figure_actions,
                 on_closed=lambda closed_id, closed_index: self.figure_view_windows.pop((closed_id, closed_index), None),
                 on_parameter_changed=self._on_parameter_changed,
@@ -2915,7 +2914,7 @@ class LimelightWindow(QMainWindow):
 
         window.show()
         window.apply_story_state(
-            figure_view_index=resolved_index,
+            figure_number=resolved_index,
             figure_view_actions=figure_actions,
         )
         window.raise_()
@@ -3388,8 +3387,8 @@ def _populate_table_widget(
     table._ll_column_sizer = _TableColumnSizer(table, widths, zoom)
 
 
-def _is_table_view_figure(figure_spec: pfig.Figure) -> bool:
-    return figure_spec.table is not None
+def _is_table_view_figure(figure_model: pfig.Figure) -> bool:
+    return figure_model.table is not None
 
 
 class TableViewWindow(QMainWindow):
@@ -3470,7 +3469,7 @@ class FigureViewWindow(QMainWindow):
         runtime: LimelightRuntime,
         figure_id: str,
         *,
-        figure_view_index: int | None = None,
+        figure_number: int | None = None,
         figure_view_actions: Sequence[pfig.Action] = (),
         on_closed: Callable[[str, int | None], None],
         on_parameter_changed: Callable[[], None] | None = None,
@@ -3478,12 +3477,12 @@ class FigureViewWindow(QMainWindow):
         super().__init__()
         self.runtime = runtime
         self.figure_id = figure_id
-        self.figure_view_index = figure_view_index
+        self.figure_number = figure_number
         self._on_closed = on_closed
         self.setWindowIcon(_application_icon())
 
-        figure_spec = self.runtime.figures[figure_id].figure
-        title = self.runtime.figure_view_heading(figure_id, index=figure_view_index)
+        figure_model = self.runtime.figures[figure_id].figure
+        title = self.runtime.figure_view_heading(figure_id, number=figure_number)
         self.setWindowTitle(f"{title} - Limelight")
 
         content = QWidget()
@@ -3496,14 +3495,14 @@ class FigureViewWindow(QMainWindow):
         self.figure_view_panel = InteractiveFigureViewPanel(runtime, on_parameter_changed=on_parameter_changed)
         layout.addWidget(self.figure_view_panel, stretch=1)
 
-        caption = QLabel(figure_spec.caption or "")
+        caption = QLabel(figure_model.caption or "")
         caption.setWordWrap(True)
         layout.addWidget(caption)
 
         self.setCentralWidget(content)
         self.figure_view_panel.show_figure(
             figure_id,
-            figure_view_index=figure_view_index,
+            figure_number=figure_number,
             figure_view_actions=figure_view_actions,
         )
         self._open_at_figure_size()
@@ -3527,22 +3526,22 @@ class FigureViewWindow(QMainWindow):
     def apply_story_state(
         self,
         *,
-        figure_view_index: int | None = None,
+        figure_number: int | None = None,
         figure_view_actions: Sequence[pfig.Action],
     ) -> None:
-        self.figure_view_index = figure_view_index
-        title = self.runtime.figure_view_heading(self.figure_id, index=figure_view_index)
+        self.figure_number = figure_number
+        title = self.runtime.figure_view_heading(self.figure_id, number=figure_number)
         self.setWindowTitle(f"{title} - Limelight")
         self.heading.setText(title)
         self.figure_view_panel.show_figure(
             self.figure_id,
-            figure_view_index=figure_view_index,
+            figure_number=figure_number,
             figure_view_actions=figure_view_actions,
         )
 
     def closeEvent(self, event: Any) -> None:
         self.figure_view_panel.dispose()
-        self._on_closed(self.figure_id, self.figure_view_index)
+        self._on_closed(self.figure_id, self.figure_number)
         super().closeEvent(event)
 
     def redraw(self) -> None:
@@ -3577,7 +3576,7 @@ class StoryFigureViewPanel(QWidget):
         self.on_popout_requested = on_popout_requested
         self.on_render_state = on_render_state
         self.figure_id: str | None = None
-        self.figure_view_index: int | None = None
+        self.figure_number: int | None = None
         self.figure_view_actions: tuple[pfig.Action, ...] = ()
         self.mode = "static"
         self._active = True
@@ -3645,24 +3644,24 @@ class StoryFigureViewPanel(QWidget):
         self,
         figure_id: str,
         *,
-        figure_view_index: int | None = None,
+        figure_number: int | None = None,
         figure_view_actions: Sequence[pfig.Action],
     ) -> None:
         self.figure_id = figure_id
-        self.figure_view_index = figure_view_index
+        self.figure_number = figure_number
         self.figure_view_actions = tuple(figure_view_actions)
-        figure_spec = self.runtime.figure_model(figure_id)
+        figure_model = self.runtime.figure_model(figure_id)
         caption = (
-            self.runtime.figure_view_caption_markup(figure_id, index=figure_view_index)
-            if figure_spec is not None
+            self.runtime.figure_view_caption_markup(figure_id, number=figure_number)
+            if figure_model is not None
             else ""
         )
         self.caption.setText(caption)
         self.caption.setVisible(bool(caption))
-        if figure_spec is not None and _is_table_view_figure(figure_spec):
-            self.heading.setText(figure_spec.title)
+        if figure_model is not None and _is_table_view_figure(figure_model):
+            self.heading.setText(figure_model.title)
             self.heading.show()
-            self._show_table(figure_spec)
+            self._show_table(figure_model)
             return
         self.heading.hide()
         self._show_static()
@@ -3693,9 +3692,9 @@ class StoryFigureViewPanel(QWidget):
         self.render_status.setFont(_qfont_for(typography.table_note, fonts, self._zoom))
         self.heading.setFont(_qfont_for(typography.table_heading, fonts, self._zoom))
         if self.mode == "table" and self.figure_id is not None:
-            figure_spec = self.runtime.figure_model(self.figure_id)
-            if figure_spec is not None:
-                self._show_table(figure_spec)
+            figure_model = self.runtime.figure_model(self.figure_id)
+            if figure_model is not None:
+                self._show_table(figure_model)
         self.heading.setContentsMargins(0, 0, 0, round(5 * self._zoom))
 
     def set_gap_padding(self, top_pixels: int, bottom_pixels: int) -> None:
@@ -3712,9 +3711,9 @@ class StoryFigureViewPanel(QWidget):
             return
 
         if self.mode == "table":
-            figure_spec = self.runtime.figure_model(self.figure_id)
-            if figure_spec is not None:
-                self._show_table(figure_spec)
+            figure_model = self.runtime.figure_model(self.figure_id)
+            if figure_model is not None:
+                self._show_table(figure_model)
             return
 
         self._schedule_static_render(0)
@@ -3755,10 +3754,10 @@ class StoryFigureViewPanel(QWidget):
     def _static_size(self) -> tuple[int, int]:
         """The pixels a static render of this figure fills, at the current width."""
 
-        figure_spec = self.runtime.figure_model(self.figure_id)
+        figure_model = self.runtime.figure_model(self.figure_id)
         column = max(320, self.width())
-        width = figure_width_px(figure_spec, column, CSS_PIXELS_PER_INCH * self._zoom)
-        return width, max(1, int(width * figure_aspect(figure_spec)))
+        width = figure_width_px(figure_model, column, CSS_PIXELS_PER_INCH * self._zoom)
+        return width, max(1, int(width * figure_aspect(figure_model)))
 
     def _fit_placeholder(self) -> None:
         """Take the size the next render will have, showing the last one scaled.
@@ -3820,7 +3819,7 @@ class StoryFigureViewPanel(QWidget):
             return
         self.on_popout_requested(
             self.figure_id,
-            self.figure_view_index,
+            self.figure_number,
             self.figure_view_actions,
         )
 
@@ -3852,7 +3851,7 @@ class StoryFigureViewPanel(QWidget):
         self.plot_panel.show()
         self.plot_panel.show_figure(
             self.figure_id,
-            figure_view_index=self.figure_view_index,
+            figure_number=self.figure_number,
             figure_view_actions=self.figure_view_actions,
         )
 
@@ -3871,13 +3870,13 @@ class StoryFigureViewPanel(QWidget):
         self.table.hide()
         self.image_label.show()
 
-    def _show_table(self, figure_spec: pfig.Figure) -> None:
+    def _show_table(self, figure_model: pfig.Figure) -> None:
         self.mode = "table"
         self.render_timer.stop()
         if self.plot_panel is not None:
             self.plot_panel.hide()
         self.image_label.hide()
-        table_view_spec = figure_spec.table
+        table_view_spec = figure_model.table
         preview = self.runtime.table_view_preview(table_view_spec)
         _populate_table_widget(self.table, preview, table_view_spec, runtime=self.runtime, zoom=self._zoom)
         # In the scrolling story a table shows all its rows, up to a screenful;
@@ -3900,7 +3899,7 @@ class StoryFigureViewPanel(QWidget):
         parameter_signature = _parameter_signature(self.runtime)
         key = _static_figure_view_key(
             self.figure_id,
-            figure_view_index=self.figure_view_index,
+            figure_number=self.figure_number,
             figure_view_actions=self.figure_view_actions,
             parameter_signature=parameter_signature,
             width=width,
@@ -3932,7 +3931,7 @@ class StoryFigureViewPanel(QWidget):
             key=key,
             runtime=self.runtime,
             figure_id=self.figure_id,
-            figure_view_index=self.figure_view_index,
+            figure_number=self.figure_number,
             figure_view_actions=self.figure_view_actions,
             parameter_values=dict(self.runtime.control_parameter_values),
             width=width,
@@ -4274,7 +4273,7 @@ class StoryBlockPanel(QScrollArea):
                     )
                 widget.set_figure(
                     payload[1].figure_id,
-                    figure_view_index=payload[1].index,
+                    figure_number=payload[1].number,
                     figure_view_actions=payload[1].actions,
                 )
                 widget.set_zoom(self._zoom)
@@ -4638,11 +4637,11 @@ class StoryBlockPanel(QScrollArea):
         self.figure_pool.waitForDone()
 
 
-def _figure_natural_size_px(runtime: LimelightRuntime, figure_spec: pfig.Figure | None) -> tuple[int, int]:
+def _figure_natural_size_px(runtime: LimelightRuntime, figure_model: pfig.Figure | None) -> tuple[int, int]:
     """The pixels a figure is drawn at on a story column at screen resolution."""
     column = runtime.page_geometry.content_width_px(CSS_PIXELS_PER_INCH) or int(7.2 * CSS_PIXELS_PER_INCH)
-    width = figure_width_px(figure_spec, column, CSS_PIXELS_PER_INCH)
-    return width, max(1, int(width * figure_aspect(figure_spec)))
+    width = figure_width_px(figure_model, column, CSS_PIXELS_PER_INCH)
+    return width, max(1, int(width * figure_aspect(figure_model)))
 
 
 class InteractiveFigureViewPanel(QWidget):
@@ -4651,7 +4650,7 @@ class InteractiveFigureViewPanel(QWidget):
         self.runtime = runtime
         self.on_parameter_changed = on_parameter_changed
         self.figure_id: str | None = None
-        self.figure_view_index: int | None = None
+        self.figure_number: int | None = None
         self.figure_view_actions: tuple[pfig.Action, ...] = ()
         self.parameter_signature: tuple[tuple[str, str], ...] = ()
         self._zoom_syncs: list[Any] = []
@@ -4688,19 +4687,19 @@ class InteractiveFigureViewPanel(QWidget):
         self,
         figure_id: str | None,
         *,
-        figure_view_index: int | None = None,
+        figure_number: int | None = None,
         figure_view_actions: Sequence[pfig.Action] = (),
     ) -> None:
         next_figure_view_actions = tuple(figure_view_actions)
         if (
             self.figure_id == figure_id
-            and self.figure_view_index == figure_view_index
+            and self.figure_number == figure_number
             and self.figure_view_actions == next_figure_view_actions
             and self.parameter_signature == self._parameter_signature()
         ):
             return
         self.figure_id = figure_id
-        self.figure_view_index = figure_view_index
+        self.figure_number = figure_number
         self.figure_view_actions = next_figure_view_actions
         self.redraw()
 
@@ -4749,14 +4748,14 @@ class InteractiveFigureViewPanel(QWidget):
         self._clear_controls()
         self.controls_container.hide()
 
-        figure_spec = self.runtime.figure_model(self.figure_id)
-        if figure_spec is not None:
-            self._show_controls(figure_controls(figure_spec))
+        figure_model = self.runtime.figure_model(self.figure_id)
+        if figure_model is not None:
+            self._show_controls(figure_controls(figure_model))
 
-        if figure_spec is not None and _is_table_view_figure(figure_spec):
+        if figure_model is not None and _is_table_view_figure(figure_model):
             self.toolbar.hide()
             self.canvas.hide()
-            table_view_spec = figure_spec.table
+            table_view_spec = figure_model.table
             preview = self.runtime.table_view_preview(table_view_spec)
             _populate_table_widget(self.table, preview, table_view_spec, runtime=self.runtime)
             self.table.show()
@@ -4767,15 +4766,14 @@ class InteractiveFigureViewPanel(QWidget):
         self.canvas.show()
         # The canvas grows with its window; this is the size it asks for, and
         # so what a pop-out opens at: the figure's own, as the story draws it.
-        if figure_spec is not None:
-            width, height = _figure_natural_size_px(self.runtime, figure_spec)
+        if figure_model is not None:
+            width, height = _figure_natural_size_px(self.runtime, figure_model)
             self.figure.set_size_inches(width / CSS_PIXELS_PER_INCH, height / CSS_PIXELS_PER_INCH, forward=True)
             self.canvas.updateGeometry()
         render_figure_view(
             self.runtime,
             self.figure,
             self.figure_id,
-            figure_view_index=self.figure_view_index,
             figure_view_actions=self.figure_view_actions,
             zoom_syncs=self._zoom_syncs,
             hover_sink=self._hover_points,

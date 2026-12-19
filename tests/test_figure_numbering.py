@@ -129,7 +129,7 @@ class _HeadingRuntime:
     """The slice of LimelightRuntime the heading and lookup helpers touch."""
 
     figure_view_heading = LimelightRuntime.figure_view_heading
-    figure_views_for_spec = LimelightRuntime.figure_views_for_spec
+    figure_views_of = LimelightRuntime.figure_views_of
     figure_view_number = LimelightRuntime.figure_view_number
 
     def __init__(self, figure_views: list[tuple[str, pfig.View]], numbers: dict[str, int] | None = None) -> None:
@@ -153,7 +153,7 @@ def test_a_spec_with_no_number_is_titled_without_one() -> None:
     runtime = _HeadingRuntime([])
 
     assert runtime.figure_view_heading("prey") == "Prey over time"
-    assert runtime.figure_view_heading("prey", index=4) == "Figure 4. Prey over time"
+    assert runtime.figure_view_heading("prey", number=4) == "Figure 4. Prey over time"
 
 
 def test_views_of_a_spec_come_back_in_the_order_a_reader_meets_them() -> None:
@@ -162,7 +162,7 @@ def test_views_of_a_spec_come_back_in_the_order_a_reader_meets_them() -> None:
         numbers={"v-c": 7, "v-a": 2, "v-other": 1},
     )
 
-    views = runtime.figure_views_for_spec("prey")
+    views = runtime.figure_views_of("prey")
 
     # Ordered by number, with the view the story never shows last, and nothing
     # belonging to another spec.
@@ -173,6 +173,6 @@ def test_a_table_is_headed_and_captioned_as_a_table() -> None:
     runtime = _HeadingRuntime([])
     runtime.figures["summary"] = _package(pfig.Figure(id="summary", title="Summary", table=pfig.Table(data="t")))
 
-    assert runtime.figure_view_heading("summary", index=2) == "Table 2. Summary"
-    assert runtime.figure_view_heading("prey", index=2) == "Figure 2. Prey over time"
+    assert runtime.figure_view_heading("summary", number=2) == "Table 2. Summary"
+    assert runtime.figure_view_heading("prey", number=2) == "Figure 2. Prey over time"
     assert ">Table 2.</span> Summary" in figure_view_caption_markup(runtime.figures["summary"].figure, 2)

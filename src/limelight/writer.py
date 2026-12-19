@@ -1609,13 +1609,13 @@ class LimelightProject:
         figure_view_numbers: dict[str, int] = {}
         image_numbers: dict[str, int] = {}
         # Tables are numbered in a count of their own.
-        table_spec_ids = {figure.id for figure in self._figures if figure.table is not None}
+        table_figure_ids = {figure.id for figure in self._figures if figure.table is not None}
         view_refs = {view.id: figure_id for figure_id, view in self._figure_views}
         # A figure with no view of its own has one named after it.
         for figure in self._figures:
             if figure.id not in {figure_id for figure_id, _ in self._figure_views}:
                 view_refs.setdefault(figure.id, figure.id)
-        for item in numbered_story_items(markdown, is_table=lambda view_id: view_refs.get(view_id) in table_spec_ids):
+        for item in numbered_story_items(markdown, is_table=lambda view_id: view_refs.get(view_id) in table_figure_ids):
             if item.kind == "figureView":
                 figure_view_numbers.setdefault(item.key, item.number)
             else:

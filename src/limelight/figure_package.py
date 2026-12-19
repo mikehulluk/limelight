@@ -151,7 +151,6 @@ def _render_preview(package: pfig.FigurePackage, recordings: dict[str, ss.Record
         figure = static_figure_view(
             runtime,
             figure_id,
-            figure_view_index=None,
             figure_view_actions=(),
             parameter_values=dict(runtime.control_parameter_values),
             width=width,

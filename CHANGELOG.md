@@ -83,6 +83,21 @@ versions may break things.
   → `project.write(path)`; `write_dataset(..., overwrite=)` and
   `fig.write_pfig(..., overwrite=)` likewise. `bundle()` and `LL bundle
   --overwrite` keep theirs: a bundle is a reader's copy, made by hand.
+- **One name for a figure.** "Figure spec" is gone from the runtime and
+  the viewer: `LimelightRuntime.figure_views_for_spec(id)` →
+  `figure_views_of(id)`, `app.figure_spec_label` → `app.figure_label`;
+  `LL summary` lists `Figures:` and `Views:` (were `Figure specs:` and
+  `Figure views:`).
+- **A view's story number is called one.** `figure_view_heading(id,
+  index=)` and `figure_view_caption_markup(id, index=)` → `number=`;
+  `StoryFigureViewState.index` → `.number`. The renderers
+  (`static_figure_view`, `render_figure_view`, `render_figure_view_png`,
+  `render_figure_pdf`) no longer take `figure_view_index`, which none of
+  them read.
+- **JSON as seriessource reads and writes it.** `project.json` is written
+  by `ss.write_json` (the same bytes as before) and a code tokens file and
+  a GeoJSON layer are read by `ss.read_json`, strictly: a duplicate key or
+  a lone surrogate is refused.
 - Gone: `FigureSpec`, `carried_control_parameters`,
   `LimelightProject.figure_document` (`limelight.writer.figure_document`),
   `pfig_values.CALENDARS`.

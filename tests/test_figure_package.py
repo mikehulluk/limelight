@@ -416,7 +416,6 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
 
 
 def test_a_panel_draws_its_artists_in_the_order_the_script_drew_them(tmp_path: Path) -> None:
-    import pfig
 
     from limelight.writer import LimelightProject
 

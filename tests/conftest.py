@@ -12,7 +12,6 @@ against the test CA, so the code under test speaks real TLS to real names.
 """
 
 from __future__ import annotations
-import pfig
 from limelight.writer import ViewBuilder
 
 import datetime
@@ -282,7 +281,6 @@ def https_server(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
 
 def view_of(project, ref: str, *, id: str):
     """A view of the project's figure `ref`, for `project.add_view`."""
-    from limelight.writer import ViewBuilder
 
     assert any(figure.id == ref for figure in project.figures)
     return ViewBuilder(ref, id)

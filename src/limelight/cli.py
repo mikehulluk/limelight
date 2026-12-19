@@ -311,8 +311,8 @@ def _summarize(package: LimelightPackage, manifest: Manifest) -> str:
         f"Package: {package.path}",
         f"Project: {manifest.title}",
         f"Datasets: {len(manifest.datasets)}",
-        f"Figure specs: {len(figures)}",
-        f"Figure views: {sum(len(figure.views) for figure in figures.values())}",
+        f"Figures: {len(figures)}",
+        f"Views: {sum(len(figure.views) for figure in figures.values())}",
         f"Story: {manifest.story.document_path}",
     ]
 
@@ -324,9 +324,9 @@ def _summarize(package: LimelightPackage, manifest: Manifest) -> str:
 
     if figures:
         lines.append("")
-        lines.append("Figure specs:")
+        lines.append("Figures:")
         lines.extend(
-            f"- Figure spec {index}. {figure_id}: {figure.figure.title}"
+            f"- {index}. {figure_id}: {figure.figure.title}"
             for index, (figure_id, figure) in enumerate(figures.items(), start=1)
         )
 

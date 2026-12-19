@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import calendar
 import io
-import json
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -127,7 +126,6 @@ def static_figure_view(
     runtime: LimelightRuntime,
     figure_id: str,
     *,
-    figure_view_index: int | None,
     figure_view_actions: Sequence[pfig.Action],
     parameter_values: dict[str, Any] | None,
     width: int,
@@ -149,7 +147,6 @@ def static_figure_view(
         runtime,
         figure,
         figure_id,
-        figure_view_index=figure_view_index,
         figure_view_actions=figure_view_actions,
         parameter_values=parameter_values,
     )
@@ -160,7 +157,6 @@ def render_figure_view_png(
     runtime: LimelightRuntime,
     figure_id: str,
     *,
-    figure_view_index: int | None = None,
     figure_view_actions: Sequence[pfig.Action] = (),
     parameter_values: dict[str, Any] | None = None,
     width: int,
@@ -181,7 +177,6 @@ def render_figure_view_png(
     figure = static_figure_view(
         runtime,
         figure_id,
-        figure_view_index=figure_view_index,
         figure_view_actions=figure_view_actions,
         parameter_values=parameter_values,
         width=width,
@@ -209,7 +204,6 @@ def render_figure_view(
     figure: MatplotlibFigure,
     figure_id: str | None,
     *,
-    figure_view_index: int | None = None,
     figure_view_actions: Sequence[pfig.Action] = (),
     parameter_values: dict[str, Any] | None = None,
     zoom_syncs: list[Any] | None = None,
@@ -244,7 +238,7 @@ def render_figure_view(
 
     if model.map is not None:
         axes = figure.add_subplot(111)
-        _draw_map_contents(runtime, axes, figure_id, model.map, figure_view_index=figure_view_index)
+        _draw_map_contents(runtime, axes, figure_id, model.map)
         return
 
     specs = model.panels
@@ -268,7 +262,6 @@ def render_figure_view(
             axes,
             figure_id,
             spec,
-            figure_view_index=figure_view_index,
             figure_view_actions=actions_for_panel(figure_view_actions, spec.id),
             parameter_values=parameter_values,
             zoom_syncs=zoom_syncs,
@@ -481,7 +474,6 @@ def _draw_plot_contents(
     figure_id: str,
     spec: pfig.Panel,
     *,
-    figure_view_index: int | None = None,
     figure_view_actions: Sequence[pfig.Action] = (),
     parameter_values: dict[str, Any] | None = None,
     zoom_syncs: list[Any] | None = None,
@@ -700,8 +692,6 @@ def _draw_map_contents(
     axes: Any,
     figure_id: str,
     map_spec: pfig.Map,
-    *,
-    figure_view_index: int | None = None,
 ) -> None:
     has_data = False
     text = runtime.figure_text()
@@ -797,7 +787,7 @@ GEOJSON_LINE_WIDTH = 0.7
 def _draw_geojson_layer(runtime: LimelightRuntime, axes: Any, layer: pfig.GeoJsonLayer) -> Patch | None:
     """Draw the layer's shapes; return, for a labelled layer with any, the
     legend's handle for it (matplotlib makes none for a PatchCollection)."""
-    geojson = json.loads(runtime.read_text(layer.file))
+    geojson = ss.read_json(runtime.read_text(layer.file), layer.file, null=True)
     patches = []
     for ring in _geojson_polygon_rings(geojson):
         if len(ring) >= 3:

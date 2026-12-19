@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from limelight.errors import LimelightError
 
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
@@ -89,7 +88,6 @@ def test_without_a_column_list_every_column_is_shown_and_no_row_numbers(tmp_path
 
 
 def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
-    import seriessource as ss
 
     project = LimelightProject(title="Tables", authors=["Test"])
     project.add_dataset(csv_dataset(id="monthly", columns={"v": [1.0, 2.0, 3.0]},

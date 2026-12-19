@@ -89,7 +89,7 @@ def _drawn_map(tmp_path: Path, **layer):
         manifest, _ = package.checked()
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            return static_figure_view(LimelightRuntime(package, manifest), "map", figure_view_index=None,
+            return static_figure_view(LimelightRuntime(package, manifest), "map",
                                       figure_view_actions=(), parameter_values={}, width=600, height=400,
                                       layout_dpi=96)
 
