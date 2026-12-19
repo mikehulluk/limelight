@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from limelight.manifest import CodeTokens
 from limelight.story_markdown import StoryMarkdownRenderer
 from limelight.story_syntax import code_html, find_roles, styled_tex, tex_with_roles
 from limelight.story_typst import StoryTypstRenderer, typst_maths
@@ -151,22 +152,22 @@ def test_code_tokens_are_written_declared_and_verified(tmp_path: Path) -> None:
     import json
 
     from limelight.reader import LimelightError, open_limelight
-    from limelight.semantic import validate_manifest_semantics
+    from limelight.semantic import check_figures
     from limelight.story_syntax import verify_code_tokens
 
     package = _package_with_code(tmp_path)
     assert json.loads((package / "story" / "code" / "source.json").read_text()) == {"tokens": [list(t) for t in CODE_TOKENS]}
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-        assert manifest["codeTokens"] == [{"id": "source", "path": "story/code/source.json"}]
-        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
+        manifest = opened.manifest()
+        assert manifest.code_tokens == (CodeTokens(id="source", path="story/code/source.json"),)
+        check_figures(opened.figures(), opened.datasets())
         verify_code_tokens(opened, manifest)
     (package / "story" / "code" / "source.json").write_text('{"tokens": [[0, 0]]}')
     with open_limelight(package) as opened, pytest.raises(LimelightError, match="not \\[line, start, length, label\\]"):
-        verify_code_tokens(opened, opened.manifest_json())
+        verify_code_tokens(opened, opened.manifest())
     (package / "story" / "code" / "source.json").unlink()
     with open_limelight(package) as opened, pytest.raises(LimelightError, match="is missing"):
-        verify_code_tokens(opened, opened.manifest_json())
+        verify_code_tokens(opened, opened.manifest())
 
 
 def test_the_writer_refuses_a_bad_id_a_repeat_or_a_bad_token() -> None:
@@ -187,7 +188,7 @@ def test_a_labelled_code_block_is_set_in_its_styles_on_screen(tmp_path: Path) ->
     from limelight.reader import open_limelight
 
     with open_limelight(_package_with_code(tmp_path)) as opened:
-        runtime = LimelightRuntime(opened, opened.manifest_json())
+        runtime = LimelightRuntime(opened, opened.manifest())
     renderer = StoryMarkdownRenderer(syntax_style=style_of, code_tokens=runtime.code_tokens)
     screen = renderer.render(f"```forecast {{tokens=source}}\n{CODE}```\n")
     assert screen == (
@@ -211,7 +212,7 @@ def test_a_labelled_code_block_is_set_in_its_styles_in_the_pdf(tmp_path: Path) -
     from limelight.typography import FONTS_DIR, Typography, default_fonts
 
     with open_limelight(_package_with_code(tmp_path)) as opened:
-        runtime = LimelightRuntime(opened, opened.manifest_json())
+        runtime = LimelightRuntime(opened, opened.manifest())
     body = StoryTypstRenderer(syntax_style=style_of, code_tokens=runtime.code_tokens).render(
         f"```forecast {{tokens=source}}\n{CODE}```\n"
     )

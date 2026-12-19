@@ -3,8 +3,7 @@
 This is the one place a line's draw style, fill, and decorator shapes are
 defined. `figure_render.py` calls it to render a loaded package's figures;
 `mpl_capture.py` calls it to draw a panel straight out of a script that is
-building one, before that panel ever goes through a package's dhall
-manifest. Both call sites end up drawing the same pixels from the same code.
+building one, before that panel is ever written to a package. Both call sites end up drawing the same pixels from the same code.
 
 Nothing here knows about `LimelightRuntime`, loaded packages, or the writer's
 dataclasses - it only takes plain arrays and plain keyword styling, the

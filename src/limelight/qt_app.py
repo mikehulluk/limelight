@@ -158,6 +158,7 @@ import seriessource as ss
 from .datasets import table_rows
 from .settings import load_settings
 from . import updates
+from .manifest import FORMAT_VERSION as MANIFEST_FORMAT_VERSION, Manifest
 from .metadata import metadata_entries
 from .reader import PACKAGE_SUFFIXES, LimelightError, LimelightPackage, open_limelight
 
@@ -486,7 +487,7 @@ def _interrupt_closes(window: "LimelightWindow") -> Any:
 
 def run_qt_app(
     package: LimelightPackage,
-    manifest: dict[str, Any],
+    manifest: Manifest,
     *,
     debug_timing: bool = False,
     dbg_server_port: int | None = None,
@@ -1654,7 +1655,7 @@ class LimelightWindow(QMainWindow):
     def __init__(
         self,
         package: LimelightPackage,
-        manifest: dict[str, Any],
+        manifest: Manifest,
         *,
         debug_timing: bool = False,
         dbg_server_port: int | None = None,
@@ -2220,23 +2221,21 @@ class LimelightWindow(QMainWindow):
         dialog.exec()
 
     def _document_information_page(self) -> QWidget:
-        project = self.runtime.manifest["project"]
-        authors = project.get("authors") or []
+        manifest = self.runtime.manifest
+        authors = manifest.authors
         lines = [
-            f"Title: {project['title']}",
+            f"Title: {manifest.title}",
         ]
-        subtitle = project.get("subtitle")
-        if subtitle:
-            lines.append(f"Subtitle: {subtitle}")
-        description = project.get("description")
-        if description:
-            lines.append(f"Description: {description}")
+        if manifest.subtitle:
+            lines.append(f"Subtitle: {manifest.subtitle}")
+        if manifest.description:
+            lines.append(f"Description: {manifest.description}")
         lines.append(f"Authors: {', '.join(authors) if authors else '(none)'}")
-        lines.append(f"Created: {project.get('created') or '(unknown)'}")
-        lines.append(f"Updated: {project.get('updated') or '(unknown)'}")
-        document_version = project.get("documentVersion")
+        lines.append(f"Created: {manifest.created or '(unknown)'}")
+        lines.append(f"Updated: {manifest.updated or '(unknown)'}")
+        document_version = manifest.document_version
         lines.append(f"Document version: {f'v{document_version}' if document_version else '(unversioned)'}")
-        lines.append(f"Limelight schema version: v{self.runtime.manifest['limelightVersion']}")
+        lines.append(f"Project format: limelight {MANIFEST_FORMAT_VERSION}")
         lines.append(f"Manifest SHA: {self.runtime.manifest_sha8}")
         metadata = metadata_entries(self.runtime.manifest)
         if metadata:
@@ -4094,7 +4093,7 @@ class StoryFrontMatterPanel(QWidget):
 class StoryCoverPagePanel(StoryFrontMatterPanel):
     def __init__(self, runtime: LimelightRuntime) -> None:
         super().__init__()
-        project = runtime.manifest["project"]
+        manifest = runtime.manifest
         # By name, so that the labels on the cover do not take its border.
         self.setObjectName("storyCoverPage")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -4108,11 +4107,10 @@ class StoryCoverPagePanel(StoryFrontMatterPanel):
                 runtime.cover_label.upper(), 10.0, f"color: {COVER_ACCENT_COLOUR}; font-weight: 700; letter-spacing: 1px;"
             )
         self._add_text(runtime.project_title, 31.0, f"color: {COVER_TITLE_COLOUR}; font-weight: 700;")
-        subtitle = project.get("subtitle")
-        if subtitle is not None:
-            self._add_text(subtitle, 18.0, f"color: {COVER_TEXT_COLOUR};")
-        if project["authors"]:
-            self._add_text(", ".join(project["authors"]), 12.0, f"color: {COVER_TEXT_COLOUR};")
+        if manifest.subtitle is not None:
+            self._add_text(manifest.subtitle, 18.0, f"color: {COVER_TEXT_COLOUR};")
+        if manifest.authors:
+            self._add_text(", ".join(manifest.authors), 12.0, f"color: {COVER_TEXT_COLOUR};")
         if runtime.cover_date is not None:
             self._add_text(runtime.cover_date, 10.0, f"color: {COVER_DATE_COLOUR};")
         self._layout.addStretch(1)

@@ -14,8 +14,8 @@ import pytest
 
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
-from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.reader import open_limelight
+from limelight.semantic import check_figures
 from limelight.writer import ColumnFormat, LimelightProject, TableViewSpec, array
 
 
@@ -39,7 +39,7 @@ def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
 
 def _preview(folder: Path):
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         runtime = LimelightRuntime(package, manifest)
         table_view_spec = runtime.figures["table"].figure.table
         preview = runtime.table_preview(
@@ -54,7 +54,7 @@ def _preview(folder: Path):
 def test_a_table_only_figure_needs_no_panels_and_validates(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
+    check_figures(open_limelight(tmp_path / "pkg.llf").figures(), open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 def test_a_format_spec_applies_to_a_numeric_csv_column(tmp_path: Path) -> None:

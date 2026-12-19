@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -9,9 +10,10 @@ from pathlib import Path
 import pytest
 
 from limelight.app import LimelightRuntime, story_typography_css
+from limelight import manifest as project_manifest
 from limelight.cli import main as cli_main
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.story_markdown import figure_caption_markup
 from limelight.typography import (
     BOLD,
@@ -28,8 +30,6 @@ from limelight.typography import (
     resolve_syntax_style,
     syntax_names,
     syntax_overrides_from_settings,
-    typography_from_story,
-    validate_fonts_and_typography,
     verify_fonts,
 )
 from limelight.writer import LimelightProject
@@ -45,6 +45,17 @@ def _project(**kwargs: object) -> LimelightProject:
 
 def _written(tmp_path: Path, project: LimelightProject) -> Path:
     return project.write(tmp_path / "type.llf")
+
+
+def _read_edited(package: Path, edit) -> project_manifest.Manifest:
+    """The package's manifest, read after `edit` changes its JSON in place."""
+    document = json.loads((package / "project.json").read_text(encoding="utf-8"))
+    edit(document)
+    return project_manifest.loads(json.dumps(document))
+
+
+def _typography(document: dict) -> dict:
+    return document["story"]["typography"]
 
 
 # --- The shipped fonts ----------------------------------------------------
@@ -72,11 +83,11 @@ def test_the_defaults_name_only_builtin_fonts_and_end_every_stack_with_one() -> 
 def test_a_project_that_says_nothing_writes_the_full_block_and_it_reads_back(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
-        verify_fonts(opened, manifest)
-        assert [font["id"] for font in manifest["fonts"]] == ["ubuntu", "noto-sans", "ubuntu-mono", "dejavu-sans-mono"]
-        assert typography_from_story(manifest["story"]) == Typography()
+        manifest = opened.manifest()
+        check_figures(opened.figures(), opened.datasets())
+        verify_fonts(opened, manifest.fonts)
+        assert [font.id for font in manifest.fonts] == ["ubuntu", "noto-sans", "ubuntu-mono", "dejavu-sans-mono"]
+        assert manifest.story.typography == Typography()
 
 
 def test_a_custom_typography_round_trips(tmp_path: Path) -> None:
@@ -92,30 +103,23 @@ def test_a_custom_typography_round_trips(tmp_path: Path) -> None:
     )
     package = _written(tmp_path, _project(typography=typography))
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
-        read = typography_from_story(manifest["story"])
-    assert read == typography
+        manifest = opened.manifest()
+        check_figures(opened.figures(), opened.datasets())
+    assert manifest.story.typography == typography
     # Only the fonts the typography names are declared.
-    assert {font["id"] for font in manifest["fonts"]} == set(typography.font_ids())
+    assert {font.id for font in manifest.fonts} == set(typography.font_ids())
 
 
 def test_a_maths_scale_must_be_positive(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    block["mathsScale"] = 0.0
-    with pytest.raises(LimelightError, match="mathsScale"):
-        typography_from_story({"typography": block})
+    with pytest.raises(LimelightError, match="story.typography.mathsScale: 0.0 must be greater than 0"):
+        _read_edited(package, lambda document: _typography(document).update(mathsScale=0))
 
 
 def test_a_maths_font_must_be_one_limelight_knows(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    block["mathsFont"] = "comic-sans"
-    with pytest.raises(LimelightError, match="mathsFont 'comic-sans' is not one of new-computer-modern, fira"):
-        typography_from_story({"typography": block})
+    with pytest.raises(LimelightError, match="mathsFont: 'comic-sans' is not one of new-computer-modern, fira"):
+        _read_edited(package, lambda document: _typography(document).update(mathsFont="comic-sans"))
 
 
 def test_every_maths_font_limelight_ships_is_there_with_its_licence() -> None:
@@ -142,32 +146,27 @@ def test_syntax_styles_round_trip(tmp_path: Path) -> None:
     )
     package = _written(tmp_path, _project(typography=Typography(syntax=syntax)))
     with open_limelight(package) as opened:
-        assert typography_from_story(opened.manifest_json()["story"]).syntax == syntax
+        assert opened.manifest().story.typography.syntax == syntax
 
 
 @pytest.mark.parametrize("record, message", [
     ({"name": "variable state"}, "not a syntax style name"),
     ({"name": "variable", "colour": "blue"}, "not #rrggbb"),
-    ({"name": "variable", "weight": 1000}, "not between"),
-    ({"name": "variable", "italic": "yes"}, "not true or false"),
-    ({"name": "variable", "underline": True}, "unknown underline"),
+    ({"name": "variable", "weight": 1000}, "not a weight between"),
+    ({"name": "variable", "italic": "yes"}, "italic: must be true or false"),
+    ({"name": "variable", "underline": True}, "underline: is not a field of"),
 ])
 def test_a_syntax_style_is_checked(tmp_path: Path, record: dict, message: str) -> None:
     package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    block["syntax"] = [record]
     with pytest.raises(LimelightError, match=message):
-        typography_from_story({"typography": block})
+        _read_edited(package, lambda document: _typography(document).update(syntax=[record]))
 
 
 def test_a_syntax_style_is_named_once(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        block = opened.manifest_json()["story"]["typography"]
-    block["syntax"] = [{"name": "keyword", "weight": 700}, {"name": "keyword", "italic": True}]
-    with pytest.raises(LimelightError, match="names a style twice"):
-        typography_from_story({"typography": block})
+    syntax = [{"name": "keyword", "weight": 700}, {"name": "keyword", "italic": True}]
+    with pytest.raises(LimelightError, match=r"syntax\[1\]\.name: syntax style 'keyword' is given twice"):
+        _read_edited(package, lambda document: _typography(document).update(syntax=syntax))
 
 
 def test_a_label_stands_for_its_names_and_their_prefixes_general_to_particular() -> None:
@@ -217,7 +216,7 @@ def test_the_runtime_resolves_a_token_from_the_settings_then_the_document(tmp_pa
     syntax = (SyntaxStyle("keyword", colour="#111111", weight=700),)
     package = _written(tmp_path, _project(typography=Typography(syntax=syntax)))
     with open_limelight(package) as opened:
-        runtime = app.LimelightRuntime(opened, opened.manifest_json())
+        runtime = app.LimelightRuntime(opened, opened.manifest())
     style = runtime.syntax_style("keyword")
     assert (style.colour, style.weight) == ("#7a3e9d", 700)
 
@@ -229,7 +228,7 @@ def test_unusable_settings_syntax_is_refused(tmp_path: Path, monkeypatch) -> Non
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
         with pytest.raises(LimelightError, match="limelight-setting.json"):
-            app.LimelightRuntime(opened, opened.manifest_json())
+            app.LimelightRuntime(opened, opened.manifest())
 
 
 def test_settings_are_read_from_the_config_folder_only(tmp_path: Path, monkeypatch) -> None:
@@ -255,14 +254,13 @@ def test_a_system_font_goes_first_in_a_stack_never_last(tmp_path: Path) -> None:
     project.typography = replace(project.typography, body=TextStyle(fonts=("segoe", "ubuntu"), size_pt=10.5))
     package = _written(tmp_path, project)
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
-        fonts = resolve_fonts(manifest, opened)
+        manifest = opened.manifest()
+        check_figures(opened.figures(), opened.datasets())
+        fonts = resolve_fonts(manifest.fonts, opened)
     assert fonts["segoe"].source == "system" and fonts["segoe"].faces == ()
 
-    manifest["story"]["typography"]["body"]["fonts"] = ["ubuntu", "segoe"]
-    with pytest.raises(LimelightError, match="ends its font stack with 'segoe'"):
-        validate_fonts_and_typography(manifest)
+    with pytest.raises(LimelightError, match="body.fonts: ends its font stack with 'segoe'"):
+        _read_edited(package, lambda document: _typography(document)["body"].update(fonts=["ubuntu", "segoe"]))
 
 
 def test_a_bundled_font_is_copied_in_with_its_licence_and_fingerprinted(tmp_path: Path) -> None:
@@ -279,17 +277,17 @@ def test_a_bundled_font_is_copied_in_with_its_licence_and_fingerprinted(tmp_path
     assert (package / "assets" / "fonts" / "my-ubuntu" / "LICENCE.txt").is_file()
 
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
-        verify_fonts(opened, manifest)
-        fonts = resolve_fonts(manifest, opened)
+        manifest = opened.manifest()
+        check_figures(opened.figures(), opened.datasets())
+        verify_fonts(opened, manifest.fonts)
+        fonts = resolve_fonts(manifest.fonts, opened)
         assert fonts["my-ubuntu"].source == "bundled"
         assert [face.weight for face in fonts["my-ubuntu"].faces] == [400, 700]
 
         # A swapped file is caught by its fingerprint.
         shutil.copyfile(UBUNTU / "Ubuntu-Italic.ttf", package / "assets" / "fonts" / "my-ubuntu" / "Ubuntu-Bold.ttf")
         with pytest.raises(LimelightError, match="fingerprint"):
-            verify_fonts(opened, manifest)
+            verify_fonts(opened, manifest.fonts)
 
 
 def test_the_writer_refuses_a_variable_font_and_a_missing_licence(tmp_path: Path) -> None:
@@ -306,16 +304,10 @@ def test_the_writer_refuses_a_variable_font_and_a_missing_licence(tmp_path: Path
 
 def test_verify_refuses_an_unknown_font_and_an_unknown_builtin(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
-    with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-    manifest["story"]["typography"]["legend"]["fonts"] = ["comic-sans", "ubuntu"]
-    with pytest.raises(LimelightError, match="unknown font 'comic-sans'"):
-        validate_fonts_and_typography(manifest)
-
-    manifest["story"]["typography"]["legend"]["fonts"] = ["ubuntu"]
-    manifest["fonts"][0]["family"] = "Comic Sans"
-    with pytest.raises(LimelightError, match="no builtin font is called 'Comic Sans'"):
-        validate_fonts_and_typography(manifest)
+    with pytest.raises(LimelightError, match="legend.fonts: names unknown font 'comic-sans'"):
+        _read_edited(package, lambda document: _typography(document)["legend"].update(fonts=["comic-sans", "ubuntu"]))
+    with pytest.raises(LimelightError, match=r"fonts\[0\]\.family: no builtin font is called 'Comic Sans'"):
+        _read_edited(package, lambda document: document["fonts"][0].update(family="Comic Sans"))
 
 
 def test_ll_verify_reports_a_bad_bundled_font(tmp_path: Path, capsys) -> None:
@@ -392,7 +384,7 @@ def test_matplotlib_finds_the_shipped_faces_at_their_weights() -> None:
 def test_the_runtime_reads_typography_and_resolves_fonts(tmp_path: Path) -> None:
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
-        runtime = LimelightRuntime(opened, opened.manifest_json())
+        runtime = LimelightRuntime(opened, opened.manifest())
         assert runtime.typography == Typography()
         assert runtime.fonts["ubuntu"].faces[0].path.is_file()
         assert "Ubuntu" in runtime.figure_view_caption_markup(next(iter(runtime.figures)), index=1) if runtime.figures else True

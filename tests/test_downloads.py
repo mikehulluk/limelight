@@ -22,7 +22,7 @@ from seriessource import signin
 from limelight import Figure, cli, hdf_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics, verify_datasets
+from limelight.semantic import check_figures, verify_datasets
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_array
 
@@ -69,10 +69,9 @@ def _url(h5: Path) -> ss.Url:
 def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path: Path, name: str) -> None:
     folder, h5 = _package(tmp_path, name=name)
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
         datasets = package.datasets()
         figures = package.figures()
-        validate_manifest_semantics(manifest, datasets, figures)
+        check_figures(figures, datasets)
     assert datasets["rec"].files() == []
     [file] = datasets["rec"].urls()
     assert file == _url(h5)
@@ -111,7 +110,7 @@ def test_the_runtime_reads_without_downloading(tmp_path: Path, https_server) -> 
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
     ss.downloads("never")
     with open_limelight(folder) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         try:
             [(dataset_id, url)] = runtime.urls()
             assert dataset_id == "rec" and url == _url(h5)
@@ -134,7 +133,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
     folder, _ = _package(tmp_path)
     ss.downloads("never")
     with open_limelight(folder) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         try:
             figure = MplFigure()
             render_figure_view(runtime, figure, "f")
@@ -151,7 +150,6 @@ def test_verify_leaves_an_undownloaded_file_unchecked(tmp_path: Path, capsys) ->
     folder, h5 = _package(tmp_path)
     with open_limelight(folder) as package:
         datasets = package.datasets()
-        figures = package.figures()
         [note] = verify_datasets(datasets)
         assert URL in note and note.startswith("rec:")
     # Nobody allowed data.example.org: verify fetches nothing.
@@ -196,7 +194,7 @@ def test_signatures_on_a_remote_file_verify_without_downloading_it(tmp_path: Pat
     private_key, _ = generate_ed25519_keypair()
     folder, _ = _package(tmp_path, signers=[("Tester", private_key)])
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         [check] = verify_manifest_signatures(package, manifest, package.datasets())
     assert check.ok and check.document_path == "dataset 'rec'"
 
@@ -237,7 +235,7 @@ def test_downloaded_data_can_be_deleted(tmp_path: Path, https_server) -> None:
 
 def _runtime(folder: Path):
     package = open_limelight(folder)
-    return package, LimelightRuntime(package, package.manifest_json())
+    return package, LimelightRuntime(package, package.manifest())
 
 
 def test_an_allowed_host_is_downloaded_without_asking(qt_app, tmp_path: Path, monkeypatch, https_server) -> None:
@@ -373,7 +371,7 @@ def test_the_window_is_shown_before_anything_is_fetched(qt_app, tmp_path: Path, 
 
     monkeypatch.setattr(qt_downloads.ConsentDialog, "exec", accept)
     with open_limelight(folder) as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
         try:
             assert visible_when_asked == [] and https_server.seen == []
             window.show()

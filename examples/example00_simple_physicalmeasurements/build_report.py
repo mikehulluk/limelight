@@ -9,15 +9,18 @@ import seriessource as ss
 
 from limelight.build import output_path
 from limelight.bundle import bundle
+from limelight import manifest
 from limelight.datasets import load_spec
-from limelight.writer import LANGUAGE_REFERENCE_DIR
+from limelight.geometry import PageGeometry, StorySpacing
+from limelight.typography import Typography
 
 
 HERE = Path(__file__).resolve().parent
 
 # The data, each dataset a seriessource recording: a CSV, and its spec beside
-# it as an .ssrec, which the manifest names. The manifest is written by hand;
-# a recording never is, nor is a figure's document.
+# it as an .ssrec, which the manifest names. The package is written without
+# limelight's writer: the recordings by seriessource, the figure's document
+# by pfig and the manifest from limelight's model of it.
 MEASUREMENTS = {
     "day": ["2026-08-01", "2026-08-01", "2026-08-02", "2026-08-02", "2026-08-03", "2026-08-03", "2026-08-04"],
     "voltage": [4.18, 4.16, 4.10, 4.08, 4.01, 3.98, 3.92],
@@ -79,99 +82,43 @@ Measurements were collected once per minute over seven days.
 The table below is the bundled daily aggregate used by the figure.
 """
 
-PROJECT_DHALL_TEMPLATE = """-- Example Limelight v1 project manifest.
---
--- This is the `project.dhall` file for a folder-form Limelight package.
-
-let Limelight = ./language-reference/limelight-v1.dhall
-
-in    { limelightVersion = "1.0"
-      , project =
-        { title = "Battery discharge check"
-        , subtitle = Some "Seven day Arduino logger sample"
-        , description =
-            Some
-              "A small Limelight project showing raw voltage readings, a daily aggregate, and a guided story."
-        , authors = [ "Limelight examples" ]
-        , created = Some "2026-08-05"
-        , updated = None Text
-        , documentVersion = Some "0.1"
-        , frontMatter = None Limelight.FrontMatter
-        }
-      , metadata =
-        [ { name = "publishdate", type = Limelight.MetadataType.datetime, value = "2026-08-08T09:30:00+01:00" }
-        , { name = "campaign", type = Limelight.MetadataType.string, value = "bench-discharge-2026" }
-        , { name = "sensor-count", type = Limelight.MetadataType.int, value = "4" }
-        , { name = "pipeline", type = Limelight.MetadataType.version, value = "1.4.0" }
-        ]
-      -- Each dataset is a seriessource recording, its spec an .ssrec beside
-      -- its CSV, written by this example's build script.
-      , datasets = [ "datasets/raw-measurements.ssrec", "datasets/daily-summary.ssrec" ]
-      -- Each figure is a figure package's document (pfig's spec.json),
-      -- written by this example's build script from pfig's model.
-      , figures = [ "figures/voltage-over-time.json" ]
-      , assets = [] : List Limelight.ImageAsset
-      , codeTokens = [] : List Limelight.CodeTokens
-      -- The faces the text below names. `builtin` fonts ship with Limelight,
-      -- so a reader has them whatever their machine has installed; the
-      -- typography's stacks fall back from Ubuntu to Noto Sans where a glyph
-      -- is missing.
-      , fonts =
-        [ { id = "ubuntu", family = "Ubuntu", source = Limelight.FontSource.builtin }
-        , { id = "noto-sans", family = "Noto Sans", source = Limelight.FontSource.builtin }
-        , { id = "ubuntu-mono", family = "Ubuntu Mono", source = Limelight.FontSource.builtin }
-        , { id = "dejavu-sans-mono", family = "DejaVu Sans Mono", source = Limelight.FontSource.builtin }
-        ]
-      , story =
-        { documentPath = "story/index.md"
-        , format = Limelight.StoryFormat.markdown
-        , page =
-          { width = Limelight.PageWidth.millimetres 210.0
-          , height = Limelight.PageHeight.millimetres 297.0
-          , marginLR = 10.0
-          , marginTB = 15.0
-          }
-        , spacing =
-          { blockGap = 3.0
-          , figureGap = 4.5
-          , figureGapAfter = None Double
-          , headingGapBefore = 5.0
-          , headingGapAfter = 2.0
-          }
-        -- Every kind of text, set in full: the stack of fonts tried in order,
-        -- the size in points, the weight and the slant, plus the figures'
-        -- own distances in points. These are the defaults the writer would
-        -- emit; a manifest written by hand says them itself.
-        , typography =
-          { lineHeight = 1.5
-          , axisLabelPadPt = 4.0
-          , figureTitlePadPt = 6.0
-          , mathsScale = 1.0
-          , mathsFont = "new-computer-modern"
-          , syntax = [] : List Limelight.SyntaxStyle
-          , body = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 10.5, weight = 400, italic = False }
-          , heading1 = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 17.85, weight = 700, italic = False }
-          , heading2 = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 13.86, weight = 700, italic = False }
-          , heading3 = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 11.76, weight = 700, italic = False }
-          , code = { fonts = [ "ubuntu-mono", "dejavu-sans-mono" ], sizePt = 9.66, weight = 400, italic = False }
-          , caption = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 9.03, weight = 400, italic = False }
-          , captionLabel = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 9.03, weight = 700, italic = False }
-          , figureTitle = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 10.5, weight = 700, italic = False }
-          , axisLabel = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 8.75, weight = 400, italic = False }
-          , tickLabel = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 8.75, weight = 400, italic = False }
-          , legend = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 8.75, weight = 400, italic = False }
-          , annotation = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 8.75, weight = 400, italic = False }
-          , badge = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 7.29, weight = 400, italic = False }
-          , tableHeading = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 9.75, weight = 700, italic = False }
-          , tableHeader = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 9.03, weight = 700, italic = False }
-          , tableCell = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 9.03, weight = 400, italic = False }
-          , tableNote = { fonts = [ "ubuntu", "noto-sans" ], sizePt = 8.93, weight = 400, italic = False }
-          }
-        , signatures = [] : List Limelight.DocumentSignature
-        }
-      }
-    : Limelight.Manifest
-"""
+# The project's manifest, `project.json`: the model it is read into
+# (limelight.manifest), made here and written by `manifest.dumps`. Every
+# field is said; the page, spacing and typography are the defaults but for
+# narrower side margins.
+MANIFEST = manifest.Manifest(
+    title="Battery discharge check",
+    subtitle="Seven day Arduino logger sample",
+    description="A small Limelight project showing raw voltage readings, a daily aggregate, and a guided story.",
+    authors=("Limelight examples",),
+    created="2026-08-05",
+    document_version="0.1",
+    metadata=(
+        manifest.MetadataEntry(name="publishdate", type="datetime", value="2026-08-08T09:30:00+01:00"),
+        manifest.MetadataEntry(name="campaign", type="string", value="bench-discharge-2026"),
+        manifest.MetadataEntry(name="sensor-count", type="int", value="4"),
+        manifest.MetadataEntry(name="pipeline", type="version", value="1.4.0"),
+    ),
+    # Each dataset is a seriessource recording, its spec an .ssrec beside its
+    # CSV, and each figure a figure package's document (pfig's spec.json),
+    # both written by this script.
+    datasets=("datasets/raw-measurements.ssrec", "datasets/daily-summary.ssrec"),
+    figures=(f"figures/{FIGURE.id}.json",),
+    # The faces the text names. `builtin` fonts ship with Limelight, so a
+    # reader has them whatever their machine has installed; the stacks fall
+    # back from Ubuntu to Noto Sans where a glyph is missing.
+    fonts=tuple(
+        manifest.Font(id=font_id, family=family, source=manifest.BuiltinSource())
+        for font_id, family in (("ubuntu", "Ubuntu"), ("noto-sans", "Noto Sans"), ("ubuntu-mono", "Ubuntu Mono"),
+                                ("dejavu-sans-mono", "DejaVu Sans Mono"))
+    ),
+    story=manifest.Story(
+        document_path="story/index.md",
+        page=PageGeometry(margin_lr_mm=10.0),
+        spacing=StorySpacing(),
+        typography=Typography(),
+    ),
+)
 
 
 def write_text(path: Path, text: str) -> None:
@@ -242,13 +189,12 @@ def write_package(output: Path) -> Path:
     (output / "figures" / f"{FIGURE.id}.json").write_bytes(figure_document(output))
     write_text(output / "story" / "index.md", STORY_MARKDOWN)
 
-    shutil.copytree(LANGUAGE_REFERENCE_DIR, output / "language-reference")
-    write_text(output / "project.dhall", PROJECT_DHALL_TEMPLATE)
+    (output / "project.json").write_bytes(manifest.dumps(MANIFEST))
     return output
 
 
 def main() -> None:
-    # Written as a folder, by hand, then zipped: to the path the build gives, else beside it.
+    # Written as a folder, without the writer, then zipped: to the path the build gives, else beside it.
     folder = write_package(HERE / "_build" / "report.llf")
     output = output_path(HERE / "_build" / "report.limelight")
     output = bundle(folder, output, overwrite=True)

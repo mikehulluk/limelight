@@ -12,7 +12,7 @@ import seriessource as ss
 
 from limelight import Figure, csv_dataset
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import AxisDataType, LimelightProject
 
 
@@ -25,11 +25,11 @@ def _package(tmp_path: Path, *, line_x: str = "", **x) -> dict:
     ))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
-        return package.manifest_json()
+        return package.manifest()
 
 
 def _validate(tmp_path: Path, manifest: dict) -> None:
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
+    check_figures(open_limelight(tmp_path / "pkg.llf").figures(), open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 def test_a_calendar_axis_over_a_table_without_x_is_rejected(tmp_path: Path) -> None:

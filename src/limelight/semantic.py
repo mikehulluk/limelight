@@ -1,10 +1,11 @@
-"""`verify`'s checks of a manifest against itself, its datasets and its figures.
+"""`verify`'s checks of a project's figures against its datasets.
 
 A project's figures are pfig's documents (`figures/<id>.json`, read by
 `LimelightPackage.figures`): their rules are the `.pfig` format's, and each
-is `pfig.check`ed against the project's datasets here. What a project holds
-beyond one figure (views and parameters across its figures, metadata,
-assets, the story, fonts) is checked here too.
+is `pfig.check`ed against the project's datasets here, with what holds
+across figures (one view of each id, one parameter of each id). What the
+manifest alone says (metadata, assets, the story, fonts) is checked when it
+is read (`manifest.check`).
 """
 
 from __future__ import annotations
@@ -14,9 +15,7 @@ from typing import Any
 import pfig
 import seriessource as ss
 
-from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .reader import LimelightError
-from .typography import validate_fonts_and_typography
 
 
 def verify_datasets(datasets: dict[str, Any]) -> list[str]:
@@ -37,121 +36,26 @@ def verify_datasets(datasets: dict[str, Any]) -> list[str]:
     return unchecked
 
 
-def validate_manifest_semantics(manifest: dict[str, Any], datasets: dict[str, Any],
-                                figures: dict[str, pfig.FigurePackage]) -> None:
-    """Checks the manifest against itself, its `datasets` (seriessource
-    `RecordingSpec`s by id, as `LimelightPackage.datasets()` loads them) and
-    its `figures` (as `LimelightPackage.figures()` reads them)."""
-    validator = _SemanticValidator(manifest, datasets, figures)
-    validator.validate()
-
-
-class _SemanticValidator:
-    def __init__(self, manifest: dict[str, Any], datasets: dict[str, Any],
-                 figures: dict[str, pfig.FigurePackage]) -> None:
-        self.manifest = manifest
-        self.datasets = datasets
-        self.figures = figures
-
-    def validate(self) -> None:
-        self._validate_metadata()
-        self._require_unique_ids("ImageAsset", self.manifest["assets"])
-        self._require_unique_ids("CodeTokens", self.manifest["codeTokens"])
-        self._validate_figures()
-        self._validate_assets()
-        self._validate_story()
-        validate_fonts_and_typography(self.manifest)
-
-    def _validate_metadata(self) -> None:
-        seen: set[str] = set()
-        for entry in self.manifest["metadata"]:
-            name = entry["name"]
-            if not name.strip():
-                raise LimelightError("Metadata entry has an empty name")
-            if name in seen:
-                raise LimelightError(f"Metadata {name!r} is declared more than once")
-            seen.add(name)
-            if entry["type"] not in METADATA_TYPES:
-                raise LimelightError(
-                    f"Metadata {name!r} has unknown type {entry['type']!r}; expected one of {', '.join(METADATA_TYPES)}"
-                )
-            try:
-                parse_metadata_value(entry["type"], entry["value"])
-            except MetadataError as error:
-                raise LimelightError(f"Metadata {name!r}: {error}") from None
-
-    def _require_unique_ids(self, label: str, items: list[dict[str, Any]]) -> None:
-        seen: set[str] = set()
-        for item in items:
-            item_id = item["id"]
-            if item_id in seen:
-                raise LimelightError(f"{label} id {item_id!r} is declared more than once")
-            seen.add(item_id)
-
-    def _validate_figures(self) -> None:
-        """Each figure against the datasets (pfig's rules); across figures,
-        one view of each id (the story names a view by it) and one
-        parameter of each id (every figure that uses it shares its value)."""
-        views: dict[str, str] = {}
-        parameters: dict[str, tuple[str, pfig.Parameter]] = {}
-        for figure_id, package in self.figures.items():
-            try:
-                pfig.check(package, self.datasets)
-            except pfig.Error as error:
-                raise LimelightError(f"figure {figure_id!r}: {error}") from None
-            for view in package.views:
-                if view.id in views:
-                    raise LimelightError(f"figures {views[view.id]!r} and {figure_id!r} both have a view {view.id!r}")
-                views[view.id] = figure_id
-            for parameter in package.parameters:
-                found = parameters.setdefault(parameter.id, (figure_id, parameter))
-                if found[1] != parameter:
-                    raise LimelightError(f"figures {found[0]!r} and {figure_id!r} use different control parameters "
-                                         f"called {parameter.id!r}; a parameter is one value every figure using it "
-                                         "shares")
-
-    def _require_safe_package_path(self, path: str, context: str) -> None:
-        """Every path in a manifest names a file inside the package."""
-
-        if not path:
-            raise LimelightError(f"{context} must not be empty")
-        if path.startswith("/") or "\\" in path:
-            raise LimelightError(f"{context} {path!r} must be a relative POSIX path")
-        if any(part in {"", "."} for part in path.split("/")):
-            raise LimelightError(f"{context} {path!r} contains an empty or current-directory segment")
-        if ".." in path.split("/"):
-            raise LimelightError(f"{context} {path!r} must not escape the package root")
-
-    def _validate_assets(self) -> None:
-        paths: dict[str, str] = {}
-        for asset in self.manifest["assets"]:
-            asset_id = asset["id"]
-            self._require_safe_package_path(asset["path"], f"ImageAsset {asset_id!r} path")
-            image_paths = [(asset["path"], "image")]
-            # An image from an SVG ships the SVG too, for the PDF export to place.
-            svg_path = asset.get("svgPath")
-            if svg_path is not None:
-                if not svg_path.lower().endswith(".svg"):
-                    raise LimelightError(f"ImageAsset {asset_id!r} svgPath {svg_path!r} is not an .svg file")
-                self._require_safe_package_path(svg_path, f"ImageAsset {asset_id!r} svgPath")
-                image_paths.append((svg_path, "SVG to print"))
-            for asset_path, asset_path_kind in image_paths:
-                claimed_path = paths.get(asset_path)
-                if claimed_path is not None:
-                    raise LimelightError(
-                        f"ImageAsset {asset_id!r} {asset_path_kind} and {claimed_path!r} both claim path {asset_path!r}"
-                    )
-                paths[asset_path] = asset_id
-        # Code tokens came after images; a package without them has none.
-        for tokens in self.manifest["codeTokens"]:
-            self._require_safe_package_path(tokens["path"], f"CodeTokens {tokens['id']!r} path")
-            claimed_path = paths.get(tokens["path"])
-            if claimed_path is not None:
-                raise LimelightError(f"CodeTokens {tokens['id']!r} and {claimed_path!r} both claim path {tokens['path']!r}")
-            paths[tokens["path"]] = tokens["id"]
-
-    def _validate_story(self) -> None:
-        story = self.manifest["story"]
-        self._require_safe_package_path(story["documentPath"], "Story documentPath")
-        if story["format"] != "markdown":
-            raise LimelightError(f"Unsupported StoryFormat {story['format']!r}")
+def check_figures(figures: dict[str, pfig.FigurePackage], datasets: dict[str, Any]) -> None:
+    """Each of the `figures` (as `LimelightPackage.figures()` reads them)
+    against the `datasets` (seriessource `RecordingSpec`s by id, as
+    `LimelightPackage.datasets()` loads them), by pfig's rules; across
+    figures, one view of each id (the story names a view by it) and one
+    parameter of each id (every figure that uses it shares its value)."""
+    views: dict[str, str] = {}
+    parameters: dict[str, tuple[str, pfig.Parameter]] = {}
+    for figure_id, package in figures.items():
+        try:
+            pfig.check(package, datasets)
+        except pfig.Error as error:
+            raise LimelightError(f"figure {figure_id!r}: {error}") from None
+        for view in package.views:
+            if view.id in views:
+                raise LimelightError(f"figures {views[view.id]!r} and {figure_id!r} both have a view {view.id!r}")
+            views[view.id] = figure_id
+        for parameter in package.parameters:
+            found = parameters.setdefault(parameter.id, (figure_id, parameter))
+            if found[1] != parameter:
+                raise LimelightError(f"figures {found[0]!r} and {figure_id!r} use different control parameters "
+                                     f"called {parameter.id!r}; a parameter is one value every figure using it "
+                                     "shares")

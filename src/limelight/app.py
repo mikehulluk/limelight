@@ -26,6 +26,7 @@ from .datasets import (
     table_rows,
 )
 from .logging_config import configure_logging
+from .manifest import CodeTokens, FrontMatter, ImageAsset, Manifest
 from .reader import LimelightError, LimelightPackage, open_limelight
 from .story_markdown import (
     CAPTION_LABEL_CLASS,
@@ -48,7 +49,6 @@ from .typography import (
     resolve_fonts,
     resolve_syntax_style,
     syntax_overrides_from_settings,
-    typography_from_story,
 )
 
 logger = logging.getLogger(__name__)
@@ -519,7 +519,7 @@ class LimelightRuntime:
     def __init__(
         self,
         package: LimelightPackage,
-        manifest: dict[str, Any],
+        manifest: Manifest,
         *,
         debug_timing: bool = False,
     ) -> None:
@@ -554,27 +554,24 @@ class LimelightRuntime:
         # The figures in the order the project lists them.
         self.figure_order = list(self.figures)
 
-        story = manifest["story"]
-        self.story_path = story["documentPath"]
-        self.story_format = story["format"]
-        if self.story_format != "markdown":
-            raise LimelightError(f"Unsupported story format {self.story_format!r}")
+        story = manifest.story
+        self.story_path = story.document_path
         # What the document asks for, and what it is being shown at. The two
         # differ when a reader changes the page from the View menu; the
         # declared one is kept so it can be restored.
-        self.declared_page_geometry = PageGeometry.from_manifest(story["page"])
+        self.declared_page_geometry: PageGeometry = story.page
         self.page_geometry = self.declared_page_geometry
-        self.story_spacing = StorySpacing.from_manifest(story["spacing"])
-        self.typography = typography_from_story(story)
-        front_matter = manifest["project"].get("frontMatter")
-        self.show_cover_page = front_matter is not None and front_matter["coverPage"]
-        self.show_table_of_contents = front_matter is not None and front_matter["tableOfContents"]
-        self.show_table_of_figures = front_matter is not None and front_matter["tableOfFigures"]
-        self.cover_label = None if front_matter is None else front_matter.get("coverLabel")
-        self.cover_date = None if front_matter is None else front_matter.get("coverDate")
+        self.story_spacing: StorySpacing = story.spacing
+        self.typography: Typography = story.typography
+        front_matter = manifest.front_matter or FrontMatter()
+        self.show_cover_page = front_matter.cover_page
+        self.show_table_of_contents = front_matter.table_of_contents
+        self.show_table_of_figures = front_matter.table_of_figures
+        self.cover_label = front_matter.cover_label
+        self.cover_date = front_matter.cover_date
         # The reader's own syntax styles, which win over the document's name by name.
         self.syntax_overrides: tuple[SyntaxStyle, ...] = _syntax_overrides()
-        self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest, package)
+        self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest.fonts, package)
         self._figure_text: FigureText | None = None
         self.story_markdown = package.read_text(self.story_path)
         self.story_blocks, self.story_sections = parse_story_blocks(self.story_markdown)
@@ -599,13 +596,12 @@ class LimelightRuntime:
             numbers = self._figure_view_numbers if item.kind == "figureView" else self._image_numbers
             numbers.setdefault(item.key, item.number)
 
-        # Packages built before assets existed have no such key at all.
-        self.image_assets = {asset["id"]: asset for asset in manifest["assets"]}
+        self.image_assets: dict[str, ImageAsset] = {asset.id: asset for asset in manifest.assets}
         # Labelled code blocks' tokens, read when a block first asks for them.
-        self.code_tokens_assets = {entry["id"]: entry for entry in manifest["codeTokens"]}
+        self.code_tokens_assets: dict[str, CodeTokens] = {entry.id: entry for entry in manifest.code_tokens}
         self._code_tokens: dict[str, list[CodeToken] | None] = {}
-        self.image_assets_by_path = {
-            asset["path"]: asset for asset in self.image_assets.values()
+        self.image_assets_by_path: dict[str, ImageAsset] = {
+            asset.path: asset for asset in self.image_assets.values()
         }
         for reference in story_image_references(self.story_markdown):
             if reference.src not in self.image_assets_by_path:
@@ -684,15 +680,15 @@ class LimelightRuntime:
 
     @property
     def project_title(self) -> str:
-        return self.manifest["project"]["title"]
+        return self.manifest.title
 
     @property
     def document_version(self) -> str | None:
-        return self.manifest["project"].get("documentVersion")
+        return self.manifest.document_version
 
     @property
     def manifest_sha8(self) -> str:
-        return hashlib.sha256(self.package.manifest_text().encode("utf-8")).hexdigest()[:8]
+        return hashlib.sha256(self.package.manifest_bytes()).hexdigest()[:8]
 
     def table(self, dataset_id: str, columns: Sequence[str], *, x: bool = False, what: str = "") -> TableData:
         """Columns of one table of a dataset, read whole (at most
@@ -961,7 +957,7 @@ class LimelightRuntime:
             else:
                 reference = image_references[item.key]
                 caption = reference.caption
-                anchor = self.image_assets_by_path[item.key]["id"]
+                anchor = self.image_assets_by_path[item.key].id
                 label = "Figure"
             entries[(item.kind, item.key)] = StoryFigureEntry(
                 label=label, number=item.number, caption=caption, anchor=anchor
@@ -972,7 +968,7 @@ class LimelightRuntime:
         """The id a cross-reference link navigates to for a story image."""
 
         asset = self.image_assets_by_path.get(src)
-        return asset["id"] if asset is not None else None
+        return asset.id if asset is not None else None
 
     def image_display_width(self, src: str) -> str | None:
         """The CSS width an asset asks to be drawn at, if it asks for one.
@@ -985,11 +981,11 @@ class LimelightRuntime:
         if asset is None:
             return None
 
-        width = asset.get("displayWidth")
+        width = asset.display_width
         if width is None:
             return None
-        suffix = "mm" if width["unit"] == "millimetres" else "%"
-        return f"{width['value']}{suffix}"
+        suffix = "mm" if isinstance(width, pfig.Millimetres) else "%"
+        return f"{width.value:g}{suffix}"
 
     def image_bytes(self, src: str) -> bytes | None:
         """A packaged image's file, or None if it is not declared.
@@ -1001,7 +997,7 @@ class LimelightRuntime:
         asset = self.image_assets_by_path.get(src)
         if asset is None:
             return None
-        return self.package.read_bytes(asset["path"])
+        return self.package.read_bytes(asset.path)
 
     def image_data_url(self, src: str) -> str | None:
         """A packaged image as a ``data:`` URI, or None if it is not declared.
@@ -1020,8 +1016,8 @@ class LimelightRuntime:
             if cached is not None:
                 return cached
 
-        media_type = "image/png" if asset["format"] == "png" else "image/jpeg"
-        encoded = base64.b64encode(self.package.read_bytes(asset["path"])).decode("ascii")
+        media_type = "image/png" if asset.format == "png" else "image/jpeg"
+        encoded = base64.b64encode(self.package.read_bytes(asset.path)).decode("ascii")
         data_url = f"data:{media_type};base64,{encoded}"
         with self._image_data_urls_lock:
             self._image_data_urls[src] = data_url
@@ -1060,7 +1056,7 @@ class LimelightRuntime:
                 logger.warning("The story names code tokens %r, which the package does not declare", code_id)
             else:
                 try:
-                    tokens = parse_code_tokens(self.package.read_bytes(entry["path"]), f"CodeTokens {code_id!r}")
+                    tokens = parse_code_tokens(self.package.read_bytes(entry.path), f"CodeTokens {code_id!r}")
                 except (OSError, ValueError) as error:
                     logger.warning("Setting code block %r plain: %s", code_id, error)
             self._code_tokens[code_id] = tokens

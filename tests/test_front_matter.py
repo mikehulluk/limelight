@@ -36,7 +36,7 @@ def _package(tmp_path: Path, front_matter: FrontMatter | None, **options) -> Pat
 
 def test_a_report_without_front_matter_is_unchanged(tmp_path: Path) -> None:
     with open_limelight(_package(tmp_path, None)) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
 
         assert not (runtime.show_cover_page or runtime.show_table_of_contents or runtime.show_table_of_figures)
         assert _front_matter_typst(runtime, printed_page(runtime)) == ""
@@ -44,7 +44,7 @@ def test_a_report_without_front_matter_is_unchanged(tmp_path: Path) -> None:
 
 def test_the_table_of_figures_lists_each_figure_once(tmp_path: Path) -> None:
     with open_limelight(_package(tmp_path, EVERYTHING)) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
 
     assert [(entry.label, entry.number, entry.caption, entry.anchor) for entry in runtime.story_figure_entries] == [
         ("Figure", 1, "Short", "f-view"),
@@ -55,14 +55,14 @@ def test_the_table_of_figures_lists_each_figure_once(tmp_path: Path) -> None:
 def test_a_cover_needs_no_subtitle(tmp_path: Path) -> None:
     # An optional field left out of the manifest is absent from it, not null.
     with open_limelight(_package(tmp_path, FrontMatter(cover_page=True))) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
 
         assert "A. Author" in _front_matter_typst(runtime, printed_page(runtime))
 
 
 def test_front_matter_takes_the_page_size_of_the_story(tmp_path: Path) -> None:
     with open_limelight(_package(tmp_path, EVERYTHING)) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
 
     letter = _front_matter_typst(runtime, PrintedPage(215.9, 279.4, 15.0, 15.0))
     continuous = _front_matter_typst(runtime, PrintedPage(150.0, None, 15.0, 15.0))
@@ -89,7 +89,7 @@ def test_the_viewer_opens_with_the_front_matter(tmp_path: Path, monkeypatch: pyt
 
     application = QApplication.instance() or QApplication([])
     with open_limelight(_package(tmp_path, EVERYTHING)) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         panel = qt_app.StoryBlockPanel(runtime)
         try:
             panel.show_blocks(runtime.story_blocks, runtime.story_sections)
@@ -192,7 +192,7 @@ def test_an_empty_list_is_left_out_of_the_pdf_and_the_viewer(tmp_path: Path) -> 
 
     application = QApplication.instance() or QApplication([])
     with open_limelight(package_path) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         panel = qt_app.StoryBlockPanel(runtime)
         try:
             front_matter = [spec[1][0].__name__ for spec in panel._front_matter_specs(runtime.story_sections)]

@@ -17,7 +17,7 @@ from limelight.figure_package import FigurePackageError
 from limelight import Figure
 from limelight.figure_package import read_figure_package
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import (
     LimelightProject,
     read_dataset,
@@ -93,16 +93,15 @@ def test_a_builder_figure_refers_to_the_dataset_it_read_and_carries_its_own_data
 
     output = _report(tmp_path, waves, figure).write(tmp_path / "report.llf")
     with open_limelight(output) as package:
-        manifest_json = package.manifest_json()
-        validate_manifest_semantics(manifest_json, package.datasets(), package.figures())
-    assert manifest_json["datasets"] == ["datasets/waves.ssrec", "datasets/marks.ssrec"]
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
+    assert manifest.datasets == ("datasets/waves.ssrec", "datasets/marks.ssrec")
     # A folder names every file where it is: the shared dataset's beside its
     # .ssrec, the figure's own in the figure package.
     assert sorted(path.name for path in (output / "datasets").iterdir()) == ["marks.ssrec", "waves.ssrec"]
     zipped = _report(tmp_path, waves, figure).write(tmp_path / "report.limelight")
     with open_limelight(zipped) as package:
-        manifest_json = package.manifest_json()
-        validate_manifest_semantics(manifest_json, package.datasets(), package.figures())
+        check_figures(package.figures(), package.datasets())
     with zipfile.ZipFile(zipped) as archive:
         assert sorted(name for name in archive.namelist() if name.startswith("datasets/")) == [
             "datasets/marks.csv", "datasets/marks.ssrec", "datasets/waves.csv", "datasets/waves.ssrec",

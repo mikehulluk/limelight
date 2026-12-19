@@ -409,7 +409,7 @@ def _front_matter_heading(text: str) -> str:
 def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
     """The cover. Its block is placed by shares of the page, so it fits one of any size."""
 
-    project = runtime.manifest["project"]
+    manifest = runtime.manifest
     lines = []
     if runtime.cover_label is not None:
         lines.append(
@@ -419,11 +419,10 @@ def _cover_page_typst(runtime: LimelightRuntime, size: str) -> str:
     lines.append(
         f'#text(size: 31pt, weight: 700, fill: rgb("{COVER_TITLE_COLOUR}"))[{typst_text(runtime.project_title)}]'
     )
-    subtitle = project.get("subtitle")
-    if subtitle is not None:
-        lines.append(f'#v(8mm)\n#text(size: 18pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{typst_text(subtitle)}]')
-    if project["authors"]:
-        authors = typst_text(", ".join(project["authors"]))
+    if manifest.subtitle is not None:
+        lines.append(f'#v(8mm)\n#text(size: 18pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{typst_text(manifest.subtitle)}]')
+    if manifest.authors:
+        authors = typst_text(", ".join(manifest.authors))
         lines.append(f'#v(14mm)\n#text(size: 12pt, fill: rgb("{COVER_TEXT_COLOUR}"))[{authors}]')
     if runtime.cover_date is not None:
         lines.append(
@@ -513,7 +512,7 @@ class _StoryImageFiles:
             return None
 
         asset = self._runtime.image_assets_by_path[src]
-        svg_path = asset.get("svgPath")
+        svg_path = asset.svg_path
 
         from PIL import Image
 
@@ -525,10 +524,10 @@ class _StoryImageFiles:
             try:
                 check_svg_is_safe(data)
             except ImageConversionError as error:
-                raise PdfExportError(f"ImageAsset {asset['id']!r} SVG: {error}") from error
+                raise PdfExportError(f"ImageAsset {asset.id!r} SVG: {error}") from error
             extension = ".svg"
         else:
-            extension = ".png" if asset["format"] == "png" else ".jpg"
+            extension = ".png" if asset.format == "png" else ".jpg"
         relative = f"{IMAGES_DIR}/image-{len(self._placed)}{extension}"
         target = self._root / relative
         target.parent.mkdir(parents=True, exist_ok=True)

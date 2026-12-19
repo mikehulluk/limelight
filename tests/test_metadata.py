@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from limelight import cli, csv_dataset, metadata
+from limelight.manifest import loads
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import LimelightProject
 
 
@@ -75,8 +76,8 @@ def test_writer_types_metadata_from_the_value_and_it_round_trips(tmp_path: Path)
         pipeline=("1.4.0", "version"),
     )
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
 
     assert metadata.metadata_entries(manifest) == [
         {"name": "publishdate", "type": "datetime", "value": "2026-08-08T09:30:00+00:00"},
@@ -98,25 +99,20 @@ def test_writer_refuses_what_will_not_verify() -> None:
         project.add_metadata("run", 2)
 
 
-def test_verify_checks_the_manifest_entries(tmp_path: Path) -> None:
+def test_reading_checks_the_manifest_entries(tmp_path: Path) -> None:
     folder = _package(tmp_path, run=12)
-    with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        datasets = package.datasets()
-        figures = package.figures()
 
-    bad = dict(manifest)
-    bad["metadata"] = [{"name": "run", "type": "int", "value": "twelve"}]
-    with pytest.raises(LimelightError, match="Metadata 'run': 'twelve' is not an int"):
-        validate_manifest_semantics(bad, datasets, figures)
+    def read_with(entries: list[dict]) -> None:
+        document = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+        document["metadata"] = entries
+        loads(json.dumps(document))
 
-    bad["metadata"] = [{"name": "run", "type": "int", "value": "1"}, {"name": "run", "type": "int", "value": "2"}]
-    with pytest.raises(LimelightError, match="declared more than once"):
-        validate_manifest_semantics(bad, datasets, figures)
-
-    bad["metadata"] = [{"name": "run", "type": "colour", "value": "red"}]
-    with pytest.raises(LimelightError, match="unknown type 'colour'"):
-        validate_manifest_semantics(bad, datasets, figures)
+    with pytest.raises(LimelightError, match=r"metadata\[0\]: metadata 'run': 'twelve' is not an int"):
+        read_with([{"name": "run", "type": "int", "value": "twelve"}])
+    with pytest.raises(LimelightError, match=r"metadata\[1\]\.name: metadata 'run' is declared more than once"):
+        read_with([{"name": "run", "type": "int", "value": "1"}, {"name": "run", "type": "int", "value": "2"}])
+    with pytest.raises(LimelightError, match=r"metadata\[0\]\.type: 'colour' is not one of 'int'"):
+        read_with([{"name": "run", "type": "colour", "value": "red"}])
 
 
 def test_ll_meta_prints_typed_json(tmp_path: Path, capsys) -> None:

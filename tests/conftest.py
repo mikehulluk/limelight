@@ -313,3 +313,15 @@ def edit_figure_document(folder, figure_id, edit) -> None:
     document = json.loads(path.read_text(encoding="utf-8"))
     edit(document)
     path.write_text(json.dumps(document), encoding="utf-8")
+
+
+def edit_manifest(folder, edit) -> None:
+    """Edits the manifest of the package folder by hand: `edit` is given its
+    `project.json` as JSON to change in place."""
+    import json
+    from pathlib import Path
+
+    path = Path(folder) / "project.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    edit(document)
+    path.write_text(json.dumps(document), encoding="utf-8")

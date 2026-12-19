@@ -24,7 +24,7 @@ from limelight import LimelightProject, MplCaptureWarning, mpl_capture, mpl_subp
 from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
 from limelight.mpl_capture import CapturingAxes, CapturingDataset
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 
 
 @pytest.fixture(autouse=True)
@@ -39,8 +39,8 @@ def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str)
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, figure_id)

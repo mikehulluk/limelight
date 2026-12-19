@@ -40,7 +40,7 @@ def _open_window(qt_app, folder: Path):
     from limelight.qt_app import LimelightWindow
 
     with open_limelight(folder) as package:
-        return LimelightWindow(package, package.manifest_json())
+        return LimelightWindow(package, package.manifest())
 
 
 def test_a_figures_only_package_shows_just_the_figures_tab(qt_app, tmp_path: Path) -> None:

@@ -8,7 +8,6 @@ sizes to millimetres imports from this module rather than restating a number.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 MM_PER_INCH = 25.4
 
@@ -96,18 +95,6 @@ class PageGeometry:
             margin_tb_mm=margin_tb_mm,
         )
 
-    @classmethod
-    def from_manifest(cls, page: dict[str, Any]) -> "PageGeometry":
-        """The page as the manifest's story says it. A union alternative
-        arrives as its payload, or as its own name when it carries none: a
-        measurement is a number, and its absence a string."""
-        return cls(
-            width_mm=None if isinstance(page["width"], str) else float(page["width"]),
-            height_mm=None if isinstance(page["height"], str) else float(page["height"]),
-            margin_lr_mm=float(page["marginLR"]),
-            margin_tb_mm=float(page["marginTB"]),
-        )
-
     @property
     def content_width_mm(self) -> float | None:
         """The text column: the page less its side margins."""
@@ -146,17 +133,6 @@ class StorySpacing:
     heading_gap_before_mm: float = DEFAULT_HEADING_GAP_BEFORE_MM
     heading_gap_after_mm: float = DEFAULT_HEADING_GAP_AFTER_MM
     figure_gap_after_mm: float | None = None
-
-    @classmethod
-    def from_manifest(cls, spacing: dict[str, Any]) -> "StorySpacing":
-        figure_gap_after = spacing.get("figureGapAfter")
-        return cls(
-            block_gap_mm=float(spacing["blockGap"]),
-            figure_gap_mm=float(spacing["figureGap"]),
-            heading_gap_before_mm=float(spacing["headingGapBefore"]),
-            heading_gap_after_mm=float(spacing["headingGapAfter"]),
-            figure_gap_after_mm=None if figure_gap_after is None else float(figure_gap_after),
-        )
 
     def block_gap_px(self, dots_per_inch: float) -> int:
         return mm_to_px(self.block_gap_mm, dots_per_inch)

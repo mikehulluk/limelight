@@ -18,7 +18,7 @@ import seriessource as ss
 from limelight import cli
 from limelight.datasets import column_of
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics, verify_datasets
+from limelight.semantic import check_figures, verify_datasets
 from limelight.writer import (
     LimelightProject,
     SourceProvenance,
@@ -29,6 +29,8 @@ from limelight.writer import (
     read_dataset,
     write_dataset,
 )
+
+from conftest import edit_manifest
 
 TIMES = [0.0, 0.05, 0.1, 1.0 / 3.0, 1234567.000001]
 PREY = [10.0, 10.123456789012345, 0.1, 2.0**-30, 1e-300]
@@ -71,10 +73,10 @@ def _hdf(path: Path):
 
 def _written_manifest(project: LimelightProject, path: Path) -> tuple[dict, dict]:
     with open_limelight(project.write(path)) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         datasets = package.datasets()
         figures = package.figures()
-        validate_manifest_semantics(manifest, datasets, figures)
+        check_figures(figures, datasets)
         assert verify_datasets(datasets) == []
     return manifest, datasets
 
@@ -263,7 +265,7 @@ def test_a_shared_dataset_goes_into_a_project(tmp_path: Path, name: str) -> None
     assert project.datasets == (added,)
 
     manifest, datasets = _written_manifest(project, tmp_path / name)
-    assert manifest["datasets"] == ["datasets/population-simulation.ssrec"]
+    assert manifest.datasets == ("datasets/population-simulation.ssrec",)
     assert datasets["population-simulation"].identity() == added.spec.identity()
 
 
@@ -295,9 +297,7 @@ def test_the_package_ids_must_be_unique(tmp_path: Path) -> None:
     report = project.write(tmp_path / "report.llf")
     copy = report / "datasets" / "copy.ssrec"
     copy.write_bytes((report / "datasets" / "population-simulation.ssrec").read_bytes())
-    dhall = report / "project.dhall"
-    dhall.write_text(dhall.read_text().replace(
-        '"datasets/population-simulation.ssrec"', '"datasets/population-simulation.ssrec", "datasets/copy.ssrec"'))
+    edit_manifest(report, lambda document: document["datasets"].append("datasets/copy.ssrec"))
     with open_limelight(report) as package:
         with pytest.raises(LimelightError, match="population-simulation"):
             package.datasets()

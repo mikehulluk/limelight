@@ -10,7 +10,7 @@ from limelight import csv_dataset
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import verify_datasets
 from limelight.signing import (
-    _document_signature_from_payload,
+    signature_from_json,
     generate_ed25519_keypair,
     sign_document,
     verify_digest_signature,
@@ -74,7 +74,7 @@ def _signed_package(tmp_path: Path) -> Path:
 
 def _checks(folder: Path):
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         return verify_manifest_signatures(package, manifest, package.datasets())
 
 
@@ -91,7 +91,7 @@ def test_a_dataset_signature_is_over_the_spec_signing_digest(tmp_path: Path) -> 
     spec = ss.load(folder / "datasets" / "prices.ssrec")
     [signature] = spec.signatures
 
-    ok, reason = verify_digest_signature(spec.signing_digest(), _document_signature_from_payload(dict(signature)))
+    ok, reason = verify_digest_signature(spec.signing_digest(), signature_from_json(dict(signature)))
 
     assert ok, reason
     # The field names what it holds: the digest signed, not seriessource's contentSha256.

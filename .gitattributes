@@ -25,7 +25,6 @@
 # Stated explicitly rather than left to autodetection, so the intent survives a
 # file that happens to start with something that looks binary.
 *.py text
-*.dhall text
 *.md text
 *.txt text
 *.toml text

@@ -6,7 +6,6 @@ place, naming its dataset."""
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +39,7 @@ def _line_points(tmp_path: Path, ssrec: Path) -> list[tuple[float, float]]:
     project.add_figure(Figure.line(id="f", title="f", data="p", x="", artists=["y"]))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         [artist] = runtime.figures["f"].figure.panels[0].artists
         return runtime.plot_series(artist).points
 
@@ -57,19 +56,6 @@ def test_a_line_runs_on_where_a_part_joins(tmp_path: Path) -> None:
     assert len(points) == 6 and not any(np.isnan(y) for _, y in points)
 
 
-def test_an_old_package_is_refused_with_rebuild(tmp_path: Path) -> None:
-    project = LimelightProject(title="t", authors=["Test"])
-    project.add_dataset(csv_dataset(id="d", arrays={"y": [1.0]}))
-    folder = project.write(tmp_path / "pkg.llf")
-    dhall = folder / "project.dhall"
-    text = re.sub(r', datasets =\s*\[\s*"datasets/d.ssrec"\s*\]', ", sources = [] : List {}", dhall.read_text())
-    assert "sources" in text
-    dhall.write_text(text, "utf-8")
-    with open_limelight(folder) as package:
-        with pytest.raises(LimelightError, match="rebuild"):
-            package.datasets()
-
-
 def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None:
     # The app and the PDF show this message in the figure's place.
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -84,7 +70,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
     csv = tmp_path / "d.csv"
     csv.write_text(csv.read_text().replace("2.0", "7.0"))
     with open_limelight(folder) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         try:
             with pytest.raises(LimelightError, match=r"^d: block 0 of .*d\.csv"):
                 render_figure_view(runtime, MplFigure(), "f")

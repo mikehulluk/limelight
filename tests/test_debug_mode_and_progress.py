@@ -39,7 +39,7 @@ def test_debug_mode_is_one_flag_shared_by_menu_and_figure_toolbar(qt_app, tmp_pa
     from limelight.qt_app import LimelightWindow, _parameter_signature
 
     with open_limelight(_package(tmp_path)) as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
         try:
             assert window.runtime.debug_ui is False
             plain = _parameter_signature(window.runtime)

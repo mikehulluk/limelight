@@ -1,7 +1,7 @@
 """Datasets: each a seriessource `RecordingSpec`, an `.ssrec` beside its files.
 
 A package names its datasets by the paths of their `.ssrec` files
-(`datasets = ["datasets/rig.ssrec"]` in `project.dhall`); each recording's
+(`"datasets": ["datasets/rig.ssrec"]` in `project.json`); each recording's
 `id` is the name figures refer to it by (`rig['force']`). seriessource
 reads, checks, writes, bundles and downloads them: this module is
 limelight's thin layer over it.
@@ -157,25 +157,12 @@ def _write_values(column: ss.Column, values: Sequence[Any]) -> Any:
 
 def signer_callables(signers: Sequence[tuple[str, bytes]]) -> list[Any]:
     """`RecordingWriter(sign=...)` callables for (signer, private key) pairs."""
-    from .signing import sign_digest
+    from .signing import sign_digest, signature_to_json
 
     def sign_with(signer: str, key: bytes) -> Any:
-        return lambda digest: signature_payload(sign_digest(digest, signer=signer, private_key_bytes=key))
+        return lambda digest: signature_to_json(sign_digest(digest, signer=signer, private_key_bytes=key))
 
     return [sign_with(signer, key) for signer, key in signers]
-
-
-def signature_payload(signature: Any) -> dict[str, Any]:
-    payload = {
-        "signer": signature.signer,
-        "algorithm": signature.algorithm,
-        "publicKey": signature.public_key_b64,
-        "signature": signature.signature_b64,
-        "signedDigest": signature.signed_digest,
-    }
-    if signature.signed_at is not None:
-        payload["signedAt"] = signature.signed_at
-    return payload
 
 
 def provenance_of(provenance: Any) -> dict[str, Any] | None:

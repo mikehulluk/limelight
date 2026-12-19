@@ -13,7 +13,7 @@ from matplotlib.patches import Rectangle
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import FigureViewAction, FigureViewBuilder, LimelightProject, axes_action_add_rect_decorator
 
 
@@ -61,7 +61,7 @@ def test_mixed_date_and_number_bounds_on_one_axis_are_refused() -> None:
 def test_a_rect_round_trips_and_validates(tmp_path: Path) -> None:
     folder = _package_with_rect(tmp_path, label="box", color="#2a9d8f", alpha=0.25)
     with open_limelight(folder) as package:
-        validate_manifest_semantics(package.manifest_json(), package.datasets(), package.figures())
+        check_figures(package.figures(), package.datasets())
     rect = _rect(folder)
     assert rect.x_range == pfig.NumberRange(lower=1.0, upper=2.0)
     assert rect.y_range == pfig.NumberRange(lower=4.0, upper=12.0)
@@ -83,7 +83,7 @@ def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
     from limelight.figure_render import _draw_plot_contents, actions_for_panel
 
     with open_limelight(_package_with_rect(tmp_path, x_lower=-50.0, x_upper=50.0, y_lower=-50.0, y_upper=50.0, label="box")) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         runtime = LimelightRuntime(package, manifest)
         [(_, view)] = runtime.views.values()
         [axes_spec] = runtime.figures["fig"].figure.panels

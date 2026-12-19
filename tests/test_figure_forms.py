@@ -10,7 +10,7 @@ from conftest import package_figure
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_controls
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, LimelightProject, Panel, SliderCtrlSpec
 
 
@@ -43,8 +43,8 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
     project.write(folder)
 
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
 
     first, second = package_figure(folder).forms
@@ -71,8 +71,7 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
     project.write(folder)
 
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        check_figures(package.figures(), package.datasets())
 
     [form_spec] = package_figure(folder, "with").forms
     assert form_spec.title == "Controls"

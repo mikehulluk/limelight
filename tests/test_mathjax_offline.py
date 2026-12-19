@@ -45,7 +45,7 @@ def _runtime(tmp_path: Path, maths_font: str) -> LimelightRuntime:
     project = LimelightProject(title="Maths", authors=["Test"])
     project.set_story_markdown("# Maths\n\nBody text.\n", base_dir=Path("."))
     with open_limelight(project.write(tmp_path / "maths.limelight")) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
     runtime.typography = replace(runtime.typography, maths_font=maths_font)
     return runtime
 

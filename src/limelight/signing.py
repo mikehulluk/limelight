@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
@@ -15,6 +15,7 @@ from cryptography.hazmat.primitives.serialization import (
 )
 
 if TYPE_CHECKING:
+    from .manifest import Manifest
     from .reader import LimelightPackage
 
 ALGORITHM = "ed25519"
@@ -115,7 +116,23 @@ def verify_digest_signature(digest: bytes, signature: DocumentSignature) -> tupl
     return True, None
 
 
-def _document_signature_from_payload(payload: dict[str, Any]) -> DocumentSignature:
+def signature_to_json(signature: DocumentSignature) -> dict[str, Any]:
+    """A signature as its JSON object, as a recording's `.ssrec` and the
+    manifest's story hold it."""
+    payload = {
+        "signer": signature.signer,
+        "algorithm": signature.algorithm,
+        "publicKey": signature.public_key_b64,
+        "signature": signature.signature_b64,
+        "signedDigest": signature.signed_digest,
+    }
+    if signature.signed_at is not None:
+        payload["signedAt"] = signature.signed_at
+    return payload
+
+
+def signature_from_json(payload: Mapping[str, Any]) -> DocumentSignature:
+    """A signature from its JSON object (`signature_to_json`)."""
     return DocumentSignature(
         signer=payload["signer"],
         algorithm=payload["algorithm"],
@@ -127,7 +144,7 @@ def _document_signature_from_payload(payload: dict[str, Any]) -> DocumentSignatu
 
 
 def verify_manifest_signatures(
-    package: "LimelightPackage", manifest: dict[str, Any], datasets: dict[str, Any]
+    package: "LimelightPackage", manifest: "Manifest", datasets: dict[str, Any]
 ) -> list[SignatureCheck]:
     """Every signature the package carries: each dataset's (in its .ssrec,
     over seriessource's `signing_digest()`, which covers its values through
@@ -136,32 +153,32 @@ def verify_manifest_signatures(
     for dataset_id, spec in datasets.items():
         if spec.signatures:
             checks.extend(
-                _verify_digest_signatures(f"dataset {dataset_id!r}", spec.signing_digest(), list(spec.signatures))
+                _verify_digest_signatures(f"dataset {dataset_id!r}", spec.signing_digest(),
+                                          [signature_from_json(payload) for payload in spec.signatures])
             )
 
-    story = manifest["story"]
-    checks.extend(_verify_document_signatures(package, story["documentPath"], story.get("signatures") or []))
+    story = manifest.story
+    checks.extend(_verify_document_signatures(package, story.document_path, story.signatures))
 
     return checks
 
 
 def _verify_document_signatures(
-    package: "LimelightPackage", document_path: str, signature_payloads: list[dict[str, Any]]
+    package: "LimelightPackage", document_path: str, signatures: Sequence[DocumentSignature]
 ) -> list[SignatureCheck]:
-    if not signature_payloads:
+    if not signatures:
         return []
 
     return _verify_digest_signatures(
-        document_path, hashlib.sha256(package.read_bytes(document_path)).digest(), signature_payloads
+        document_path, hashlib.sha256(package.read_bytes(document_path)).digest(), signatures
     )
 
 
 def _verify_digest_signatures(
-    document_path: str, digest: bytes, signature_payloads: list[dict[str, Any]]
+    document_path: str, digest: bytes, signatures: Sequence[DocumentSignature]
 ) -> list[SignatureCheck]:
     checks: list[SignatureCheck] = []
-    for payload in signature_payloads:
-        signature = _document_signature_from_payload(dict(payload))
+    for signature in signatures:
         ok, reason = verify_digest_signature(digest, signature)
         checks.append(SignatureCheck(document_path=document_path, signer=signature.signer, ok=ok, reason=reason))
     return checks

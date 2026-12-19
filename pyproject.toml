@@ -15,7 +15,7 @@ requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Mike Hull", email = "mikehulluk@gmail.com" }]
-keywords = ["data", "visualization", "figures", "plots", "story", "report", "dhall", "matplotlib", "qt"]
+keywords = ["data", "visualization", "figures", "plots", "story", "report", "matplotlib", "qt"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Environment :: X11 Applications :: Qt",
@@ -107,4 +107,4 @@ where = ["src"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-limelight = ["assets/*.svg", "assets/mathjax/**/*", "language-reference/*.dhall", "fonts/*/*.ttf", "fonts/*/*.otf", "fonts/*/*.txt"]
+limelight = ["assets/*.svg", "assets/mathjax/**/*", "fonts/*/*.ttf", "fonts/*/*.otf", "fonts/*/*.txt"]

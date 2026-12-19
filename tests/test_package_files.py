@@ -19,7 +19,7 @@ import seriessource as ss
 from limelight import Figure, cli
 from limelight.bundle import bundle
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import LimelightProject, csv_dataset, hdf_array, hdf_dataset
 from conftest import view_of
 
@@ -52,10 +52,9 @@ def _folder(tmp_path: Path) -> Path:
 
 def _rec(package_path: Path) -> ss.RecordingSpec:
     with open_limelight(package_path) as package:
-        manifest = package.manifest_json()
         datasets = package.datasets()
         figures = package.figures()
-        validate_manifest_semantics(manifest, datasets, figures)
+        check_figures(figures, datasets)
         return datasets["rec"]
 
 
@@ -216,7 +215,7 @@ def test_ll_bundle_keeps_the_identity_and_the_signatures(tmp_path: Path) -> None
     bundled = bundle(package_path)
     assert _rec(bundled).identity() == before
     with open_limelight(bundled) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         [check] = verify_manifest_signatures(package, manifest, package.datasets())
     assert check.ok
 

@@ -12,6 +12,7 @@ import seriessource as ss
 
 from .app import LimelightRuntime
 from .logging_config import configure_logging
+from .manifest import Manifest
 from .metadata import metadata_entries
 from .reader import LimelightError, LimelightPackage, open_limelight
 from .settings import load_settings
@@ -115,7 +116,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    json_parser = subparsers.add_parser("json", help="Print the normalized project manifest as JSON")
+    json_parser = subparsers.add_parser("json", help="Print the project's manifest, its project.json")
     json_parser.add_argument("package", help="Path to a .limelight package, or a .llf folder")
 
     summary_parser = subparsers.add_parser("summary", help="Print a project summary")
@@ -249,7 +250,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             logger.info("Reading Limelight package %s", package.path)
             manifest, _ = package.checked()
             if args.command == "json":
-                print(json.dumps(manifest, indent=2))
+                sys.stdout.write(package.manifest_bytes().decode("utf-8"))
             elif args.command == "meta":
                 print(json.dumps(metadata_entries(manifest), indent=2))
             else:
@@ -302,19 +303,16 @@ def _run_desktop_entry(*, remove: bool) -> int:
     return 0
 
 
-def _summarize(package: LimelightPackage, manifest: dict[str, Any]) -> str:
-    project = manifest["project"]
-    story = manifest["story"]
-    datasets = manifest["datasets"]
+def _summarize(package: LimelightPackage, manifest: Manifest) -> str:
     figures = package.figures()
 
     lines = [
         f"Package: {package.path}",
-        f"Project: {project['title']}",
-        f"Datasets: {len(datasets)}",
+        f"Project: {manifest.title}",
+        f"Datasets: {len(manifest.datasets)}",
         f"Figure specs: {len(figures)}",
         f"Figure views: {sum(len(figure.views) for figure in figures.values())}",
-        f"Story: {story['documentPath']} ({story['format']})",
+        f"Story: {manifest.story.document_path}",
     ]
 
     metadata = metadata_entries(manifest)
@@ -357,7 +355,7 @@ def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
                 manifest, datasets = package.checked()
                 _download(list(datasets.values()), allow_downloads)
                 unchecked = verify_datasets(datasets)
-                verify_fonts(package, manifest)
+                verify_fonts(package, manifest.fonts)
                 verify_code_tokens(package, manifest)
                 _verify_story_figure_views(package, manifest)
                 signature_checks = verify_manifest_signatures(package, manifest, datasets)
@@ -374,10 +372,10 @@ def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
     return 1 if failed else 0
 
 
-def _verify_story_figure_views(package: Any, manifest: dict[str, Any]) -> None:
+def _verify_story_figure_views(package: Any, manifest: Manifest) -> None:
     """Every `@figure(...)` in the story names a figure view the package has."""
 
-    story_path = manifest["story"]["documentPath"]
+    story_path = manifest.story.document_path
     problem = unknown_story_figure_views(
         package.read_text(story_path),
         [view.id for figure in package.figures().values() for view in figure.views],
@@ -412,9 +410,9 @@ def _default_pdf_output_path(input_path: Path) -> Path:
     return default_pdf_path(input_path)
 
 
-def _rolling_build_pdf_output_paths(input_path: Path, version: str, manifest_text: str) -> tuple[Path, Path]:
+def _rolling_build_pdf_output_paths(input_path: Path, version: str, manifest: bytes) -> tuple[Path, Path]:
 
-    sha8 = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()[:8]
+    sha8 = hashlib.sha256(manifest).hexdigest()[:8]
     parent = input_path.parent
     stem = input_path.stem
     versioned_path = parent / f"{stem}-{version}-{sha8}.pdf"
@@ -498,9 +496,9 @@ def _run_pdf(
             runtime = LimelightRuntime(package, manifest)
             try:
                 if rolling_build:
-                    document_version = manifest["project"].get("documentVersion") or "0"
+                    document_version = manifest.document_version or "0"
                     output_path, symlink_path = _rolling_build_pdf_output_paths(
-                        input_path, document_version, package.manifest_text()
+                        input_path, document_version, package.manifest_bytes()
                     )
                     problems = write_story_pdf(runtime, output_path, figure_options=figure_options)
                     _create_or_replace_symlink(symlink_path, output_path)

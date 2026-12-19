@@ -1,10 +1,9 @@
 """Build every example and check the package it produces still validates.
 
 The examples are the only place several manifest shapes are exercised end to
-end, and example00 writes its `project.dhall` by hand rather than through
-`LimelightProject`, so it is the one package that does not follow the writer when
-the schema moves. Both times the schema has gained a required field, that
-example silently stopped typechecking.
+end, and example00 writes its package without `LimelightProject` (its
+`project.json` from the manifest's model), so it is the one package that does
+not follow the writer when the format moves.
 """
 
 from __future__ import annotations
@@ -19,7 +18,7 @@ import pytest
 
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = REPO_ROOT / "examples"
@@ -59,10 +58,10 @@ def test_example_builds_and_validates(name: str) -> None:
     assert result.returncode == 0, f"{name} failed:\n{result.stdout[-4000:]}\n{result.stderr[-4000:]}"
     assert bundle.exists(), f"{name} built no {bundle.name}"
 
-    # Evaluating the manifest catches a package whose Dhall no longer resolves;
-    # the other two are what the application does before it shows anything,
-    # and between them they read most of the manifest.
+    # Reading the manifest checks it against the format; the other two are
+    # what the application does before it shows anything, and between them
+    # they read most of the manifest.
     with open_limelight(bundle) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         LimelightRuntime(package, manifest)

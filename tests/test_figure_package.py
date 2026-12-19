@@ -22,7 +22,7 @@ from limelight import cli, mpl_capture, mpl_subplots
 from limelight.bundle import bundle
 from limelight.figure_package import FigurePackageError, read_figure_package
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import (
     FigureContext,
     FigureViewBuilder,
@@ -82,8 +82,8 @@ def _project(*packages: Path) -> LimelightProject:
 
 def _manifest(package_path: Path) -> dict:
     with open_limelight(package_path) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
     return manifest
 
 
@@ -107,7 +107,7 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
     assert [dataset.data_sha256 for dataset in via_package.datasets] == [d.data_sha256 for d in direct.datasets]
     assert packaged_spec.panels[0].x.share_group == "sine-share-1"
     manifest = _manifest(via_package.write(tmp_path / "report.llf"))
-    assert manifest["figures"] == ["figures/sine.json"]
+    assert manifest.figures == ("figures/sine.json",)
     with open_limelight(via_package.write(tmp_path / "report.limelight")) as archive:
         assert list(archive.figures()) == ["sine"]
 
@@ -119,7 +119,7 @@ def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: s
     (source,) = project.datasets
     report = project.write(tmp_path / "report.llf")
     manifest = _manifest(report)
-    assert manifest["datasets"] == [f"datasets/{source.id}.ssrec"]
+    assert manifest.datasets == (f"datasets/{source.id}.ssrec",)
     with open_limelight(report) as opened:
         [spec] = opened.datasets().values()
     assert len(source["y"]) == mpl_capture.LARGE_SERIES_POINTS
@@ -274,7 +274,7 @@ def test_a_pfig_zip_copies_the_data_in(tmp_path: Path) -> None:
     data.unlink()
     report = _project(package).write(tmp_path / "report.limelight")
     manifest = _manifest(report)
-    assert "datasets/rec-src.ssrec" in manifest["datasets"]
+    assert "datasets/rec-src.ssrec" in manifest.datasets
     with zipfile.ZipFile(report) as archive:
         assert "datasets/rec-src.h5" in archive.namelist()
 

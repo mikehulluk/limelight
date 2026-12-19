@@ -34,7 +34,7 @@ def test_writing_a_zip_name_produces_a_zip_with_the_manifest_at_the_root(tmp_pat
     assert zipfile.is_zipfile(archive)
     with zipfile.ZipFile(archive) as bundle:
         names = bundle.namelist()
-    assert "project.dhall" in names
+    assert "project.json" in names
 
 
 def test_archive_and_folder_forms_read_back_identically(tmp_path: Path) -> None:
@@ -43,19 +43,19 @@ def test_archive_and_folder_forms_read_back_identically(tmp_path: Path) -> None:
     archive = project.write(tmp_path / "archive-form.limelight")
 
     with open_limelight(folder) as folder_package:
-        folder_manifest = folder_package.manifest_json()
+        folder_manifest = folder_package.manifest()
     with open_limelight(archive) as archive_package:
-        archive_manifest = archive_package.manifest_json()
+        archive_manifest = archive_package.manifest()
 
     assert archive_manifest == folder_manifest
-    assert archive_manifest["project"]["title"] == "Archive Round Trip"
+    assert archive_manifest.title == "Archive Round Trip"
 
 
 def test_opening_an_archive_exposes_its_datasets(tmp_path: Path) -> None:
     archive = build_project().write(tmp_path / "round-trip.limelight")
 
     with open_limelight(archive) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         [spec] = package.datasets().values()
         rows = LimelightRuntime(package, manifest).rows_for_dataset(spec.id)
 
@@ -88,7 +88,7 @@ def test_a_folder_and_an_archive_open_alike(tmp_path: Path) -> None:
 
     for path in (folder, archive):
         with open_limelight(path) as package:
-            assert package.manifest_json()["project"]["title"] == "Archive Round Trip"
+            assert package.manifest().title == "Archive Round Trip"
 
 
 @pytest.mark.parametrize("suffix", [".limelight", ".llf"])

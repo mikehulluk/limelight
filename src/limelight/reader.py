@@ -4,9 +4,10 @@ import shutil
 import zipfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from . import dhall_subset
+if TYPE_CHECKING:
+    from .manifest import Manifest
 
 
 class LimelightError(RuntimeError):
@@ -33,8 +34,13 @@ def figure_document_path(figure_id: str) -> str:
     return f"{FIGURES_FOLDER}/{figure_id}.json"
 
 
+# Where a package holds its manifest, and where a package made by an older
+# Limelight held its own (refused: rebuild it).
+MANIFEST_NAME = "project.json"
+OLD_MANIFEST_NAME = "project.dhall"
+
 # What a package made by an older Limelight is told.
-REBUILD = "it was made by an older Limelight (its datasets are not seriessource recordings); rebuild it with this one"
+REBUILD = "it was made by an older Limelight; rebuild it with this one"
 
 
 def open_limelight(path: str | Path, *, confine: bool | str | None = None) -> "LimelightPackage":
@@ -58,6 +64,7 @@ class LimelightPackage:
         # anywhere (a build's working folder), unless opened confined.
         self.confine = confine
         self._temporary_directory = temporary_directory
+        self._manifest: Manifest | None = None
         self._datasets: dict[str, Any] | None = None
         self._figures: dict[str, Any] | None = None
 
@@ -77,7 +84,7 @@ class LimelightPackage:
             extraction_root = Path(temporary_directory.name)
             try:
                 extract_zip(package_path, extraction_root)
-                root = _find_package_root(extraction_root)
+                root = _find_package_root(extraction_root, package_path)
             except Exception:
                 temporary_directory.cleanup()
                 raise
@@ -120,24 +127,20 @@ class LimelightPackage:
     def read_text(self, relative_path: str | Path, *, encoding: str = "utf-8") -> str:
         return self.package_path(relative_path).read_text(encoding=encoding)
 
-    def manifest_text(self) -> str:
-        return self.read_text("project.dhall")
+    def manifest_bytes(self) -> bytes:
+        """The bytes of its `project.json`."""
+        return self.read_bytes(MANIFEST_NAME)
 
-    def manifest_json(self) -> dict[str, Any]:
-        """Evaluate project.dhall to the JSON-shaped dict the rest of the app reads.
+    def manifest(self) -> "Manifest":
+        """Its manifest, `project.json`, read (once) by `manifest.loads`,
+        which checks every rule the manifest alone can break; one that
+        breaks one makes the package invalid (`manifest.ManifestError`, a
+        LimelightError naming the place)."""
+        if self._manifest is None:
+            from . import manifest
 
-        The built-in evaluator reads every manifest the writer produces; a
-        hand-written one beyond that subset is refused.
-        """
-
-        manifest_path = self.package_path("project.dhall")
-        try:
-            manifest = dhall_subset.load(manifest_path)
-        except dhall_subset.DhallError as error:
-            raise LimelightError(str(error)) from error
-        if not isinstance(manifest, dict):
-            raise LimelightError(f"{manifest_path} does not evaluate to a record")
-        return manifest
+            self._manifest = manifest.loads(self.manifest_bytes())
+        return self._manifest
 
     def datasets(self) -> dict[str, Any]:
         """Its datasets, seriessource `RecordingSpec`s by id, loaded (once)
@@ -145,7 +148,7 @@ class LimelightPackage:
         array checked. A spec that cannot be made, or two with one id, make
         the package invalid (`LimelightError`)."""
         if self._datasets is None:
-            self._datasets = self._load_datasets(self.manifest_json())
+            self._datasets = self._load_datasets(self.manifest())
         return self._datasets
 
     def figures(self) -> dict[str, Any]:
@@ -157,17 +160,14 @@ class LimelightPackage:
         its figure, makes the package invalid (`LimelightError`). Checking
         them against the datasets is `checked`'s."""
         if self._figures is None:
-            self._figures = self._load_figures(self.manifest_json())
+            self._figures = self._load_figures(self.manifest())
         return self._figures
 
-    def _load_figures(self, manifest: dict[str, Any]) -> dict[str, Any]:
+    def _load_figures(self, manifest: "Manifest") -> dict[str, Any]:
         import pfig
 
         found: dict[str, Any] = {}
-        for relative in manifest["figures"]:
-            if not isinstance(relative, str):
-                raise LimelightError(f"{self.path}: its figures are not figure documents: it was made by an older "
-                                     "Limelight; rebuild it with this one")
+        for relative in manifest.figures:
             try:
                 package = pfig.loads(self.read_bytes(relative))
             except FileNotFoundError:
@@ -183,24 +183,22 @@ class LimelightPackage:
             found[figure_id] = package
         return found
 
-    def checked(self) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Its manifest and datasets, the package checked whole
-        (`validate_manifest_semantics`): what every reader of a package opens
-        it for. A package that is not valid raises LimelightError."""
-        from .semantic import validate_manifest_semantics
+    def checked(self) -> tuple["Manifest", dict[str, Any]]:
+        """Its manifest and datasets, the package checked whole (its figures
+        against its datasets, `semantic.check_figures`): what every reader
+        of a package opens it for. A package that is not valid raises
+        LimelightError."""
+        from .semantic import check_figures
 
-        manifest = self.manifest_json()
-        if self._datasets is None:
-            self._datasets = self._load_datasets(manifest)
-        validate_manifest_semantics(manifest, self._datasets, self.figures())
-        return manifest, self._datasets
+        manifest = self.manifest()
+        check_figures(self.figures(), self.datasets())
+        return manifest, self.datasets()
 
-    def _load_datasets(self, manifest: dict[str, Any]) -> dict[str, Any]:
+    def _load_datasets(self, manifest: "Manifest") -> dict[str, Any]:
         from .datasets import load_spec
 
-        _require_current(manifest, self.path)
         found: dict[str, Any] = {}
-        for relative in manifest["datasets"]:
+        for relative in manifest.datasets:
             spec = load_spec(self.package_path(relative), confine=self.confine, what=f"dataset {relative}")
             if spec.id in found:
                 raise LimelightError(f"two datasets are called {spec.id!r}: {relative} and another")
@@ -208,27 +206,25 @@ class LimelightPackage:
         return found
 
 
-def _require_current(manifest: dict[str, Any], path: Path) -> None:
-    """Refuses a manifest of the old language, whose datasets were `sources`."""
-    if "sources" in manifest or not isinstance(manifest.get("datasets"), list):
-        raise LimelightError(f"{path}: {REBUILD}")
+def _require_manifest(root: Path, where: Path | None = None) -> None:
+    """A package holds `project.json`; one holding an older Limelight's
+    manifest is refused, to be rebuilt."""
+    if (root / MANIFEST_NAME).is_file():
+        return
+    if (root / OLD_MANIFEST_NAME).is_file():
+        raise LimelightError(f"{where or root}: {REBUILD}")
+    raise LimelightError(f"{where or root} does not contain {MANIFEST_NAME}")
 
 
-def _require_manifest(root: Path) -> None:
-    if not (root / "project.dhall").is_file():
-        raise LimelightError(f"{root} does not contain project.dhall")
-
-
-def _find_package_root(extraction_root: Path) -> Path:
-    if (extraction_root / "project.dhall").is_file():
-        return extraction_root
-
-    candidates = [item.parent for item in extraction_root.rglob("project.dhall")]
-    if len(candidates) == 1:
-        return candidates[0]
-    if not candidates:
-        raise LimelightError("Limelight archive does not contain project.dhall")
-    raise LimelightError("Limelight archive contains multiple project.dhall files")
+def _find_package_root(extraction_root: Path, archive: Path) -> Path:
+    if not (extraction_root / MANIFEST_NAME).is_file():
+        candidates = [item.parent for item in extraction_root.rglob(MANIFEST_NAME)]
+        if len(candidates) == 1:
+            return candidates[0]
+        if len(candidates) > 1:
+            raise LimelightError(f"{archive}: the archive holds {MANIFEST_NAME} more than once")
+    _require_manifest(extraction_root, archive)
+    return extraction_root
 
 
 def extract_zip(archive_path: Path, destination: Path) -> None:

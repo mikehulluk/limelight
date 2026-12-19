@@ -17,7 +17,7 @@ from conftest import package_figure
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import LimelightProject, LineArtist
 
 
@@ -30,11 +30,6 @@ def _package_with_line(tmp_path: Path, **line: object) -> Path:
     return folder
 
 
-def _manifest(folder: Path) -> dict:
-    with open_limelight(folder) as package:
-        return package.manifest_json()
-
-
 def _line_artist(folder: Path):
     [panel] = package_figure(folder).panels
     [artist] = panel.artists
@@ -45,7 +40,7 @@ def _drawn_line(folder: Path):
     from limelight.figure_render import _draw_plot_contents
 
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         runtime = LimelightRuntime(package, manifest)
         [axes_spec] = runtime.figures["fig"].figure.panels
         axes = Figure().add_subplot(111)
@@ -79,9 +74,9 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
 
 
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
-    manifest = _manifest(_package_with_line(tmp_path, linewidth=4.0, draw_style="stepsPost"))
-
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
+    folder = _package_with_line(tmp_path, linewidth=4.0, draw_style="stepsPost")
+    with open_limelight(folder) as package:
+        check_figures(package.figures(), package.datasets())
     artist = _line_artist(tmp_path / "pkg.llf")
     assert artist.line_width == 4.0
     assert artist.draw_style == "stepsPost"
@@ -119,7 +114,7 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
     project.write(tmp_path / "pkg.llf")
 
     with open_limelight(tmp_path / "pkg.llf") as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         [axes_spec] = runtime.figures["fig"].figure.panels
         axes = Figure().add_subplot(111)
         _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])

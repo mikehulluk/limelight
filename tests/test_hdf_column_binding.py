@@ -14,7 +14,7 @@ import seriessource as ss
 
 from limelight import Figure, hdf_dataset
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics, verify_datasets
+from limelight.semantic import check_figures, verify_datasets
 from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_array
 
 
@@ -53,10 +53,9 @@ def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path
     project.add_figure(Figure.line(id="f", title="f", data="rec", x="", artists=[TimeSeriesArtist(data="rec", array="c")]))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
-        manifest = package.manifest_json()
         datasets = package.datasets()
         figures = package.figures()
-        validate_manifest_semantics(manifest, datasets, figures)
+        check_figures(figures, datasets)
         assert verify_datasets(datasets) == []
     [part] = datasets["rec"].tables[0].parts
     assert [(array.dataset, array.column) for array in part.arrays.values()] == [("/values", 0), ("/values", 2)]

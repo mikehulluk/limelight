@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from limelight.geometry import DEFAULT_BLOCK_GAP_MM, PageGeometry, StorySpacing
@@ -17,19 +18,8 @@ from limelight.reader import open_limelight
 from limelight.writer import LimelightProject
 
 
-def _story(
-    width: object,
-    height: object,
-    margin_lr: float = 15.0,
-    margin_tb: float = 15.0,
-) -> dict[str, object]:
-    """A story as dhall-to-json renders one: a union is its payload, or its name."""
-
-    return {"page": {"width": width, "height": height, "marginLR": margin_lr, "marginTB": margin_tb}}
-
-
 def test_a_measured_page_keeps_its_millimetres() -> None:
-    geometry = PageGeometry.from_manifest(_story(210.0, 297.0, margin_lr=20.0, margin_tb=10.0)["page"])
+    geometry = PageGeometry(210.0, 297.0, margin_lr_mm=20.0, margin_tb_mm=10.0)
 
     assert (geometry.width_mm, geometry.height_mm) == (210.0, 297.0)
     assert (geometry.margin_lr_mm, geometry.margin_tb_mm) == (20.0, 10.0)
@@ -39,7 +29,7 @@ def test_a_measured_page_keeps_its_millimetres() -> None:
 
 
 def test_a_viewport_width_and_continuous_height_have_no_measurement() -> None:
-    geometry = PageGeometry.from_manifest(_story("viewport", "continuous")["page"])
+    geometry = PageGeometry.fluid()
 
     assert geometry.width_mm is None
     assert geometry.height_mm is None
@@ -48,7 +38,7 @@ def test_a_viewport_width_and_continuous_height_have_no_measurement() -> None:
 
 
 def test_millimetres_become_pixels_at_the_screen_resolution() -> None:
-    geometry = PageGeometry.from_manifest(_story(210.0, 297.0)["page"])
+    geometry = PageGeometry()
 
     # 180mm of column at 96 dots per inch.
     assert geometry.content_width_px(96) == 680
@@ -78,38 +68,37 @@ def test_a_viewport_width_prints_on_a_real_page() -> None:
     assert page.width_mm == FALLBACK_PAGE_WIDTH_MM
 
 
-def _built_page(tmp_path: Path, geometry: PageGeometry) -> dict[str, object]:
+def _built_page(tmp_path: Path, geometry: PageGeometry) -> tuple[PageGeometry, dict[str, object]]:
+    """The page as the package's manifest reads back, and as its JSON says it."""
     project = LimelightProject(title="Page", authors=["Test"], page=geometry)
     project.set_story_markdown("# Page\n\nProse.\n", base_dir=tmp_path)
-    package = tmp_path / "page.limelight"
+    package = tmp_path / "page.llf"
     project.write(package, overwrite=True)
     with open_limelight(package) as opened:
-        return opened.manifest_json()["story"]["page"]
+        return opened.manifest().story.page, json.loads(opened.manifest_bytes())["story"]["page"]
 
 
 def test_the_writer_records_a_paged_document(tmp_path: Path) -> None:
-    page = _built_page(
-        tmp_path,
-        PageGeometry.paged(width_mm=148.0, height_mm=210.0, margin_lr_mm=12.0, margin_tb_mm=18.0),
-    )
+    geometry = PageGeometry.paged(width_mm=148.0, height_mm=210.0, margin_lr_mm=12.0, margin_tb_mm=18.0)
+    page, written = _built_page(tmp_path, geometry)
 
-    assert page["width"] == 148.0
-    assert page["height"] == 210.0
-    assert (page["marginLR"], page["marginTB"]) == (12.0, 18.0)
+    assert page == geometry
+    assert written == {"widthMm": 148, "heightMm": 210, "marginLrMm": 12, "marginTbMm": 18}
 
 
 def test_the_writer_records_a_continuous_document(tmp_path: Path) -> None:
-    page = _built_page(tmp_path, PageGeometry.continuous(width_mm=170.0))
+    page, written = _built_page(tmp_path, PageGeometry.continuous(width_mm=170.0))
 
-    assert page["width"] == 170.0
-    assert page["height"] == "continuous"
+    assert (page.width_mm, page.height_mm) == (170.0, None)
+    # A page that runs as long as its content has no height.
+    assert "heightMm" not in written
 
 
 def test_the_writer_records_a_fluid_document(tmp_path: Path) -> None:
-    page = _built_page(tmp_path, PageGeometry.fluid())
+    page, written = _built_page(tmp_path, PageGeometry.fluid())
 
-    assert page["width"] == "viewport"
-    assert page["height"] == "continuous"
+    assert (page.width_mm, page.height_mm) == (None, None)
+    assert "widthMm" not in written and "heightMm" not in written
 
 
 def test_a_project_that_says_nothing_is_paged_a4(tmp_path: Path) -> None:
@@ -119,9 +108,9 @@ def test_a_project_that_says_nothing_is_paged_a4(tmp_path: Path) -> None:
     project.write(package, overwrite=True)
 
     with open_limelight(package) as opened:
-        page = opened.manifest_json()["story"]["page"]
+        page = opened.manifest().story.page
 
-    assert (page["width"], page["height"]) == (210.0, 297.0)
+    assert (page.width_mm, page.height_mm) == (210.0, 297.0)
 
 
 def test_a_project_that_says_nothing_has_the_default_spacing(tmp_path: Path) -> None:
@@ -131,9 +120,9 @@ def test_a_project_that_says_nothing_has_the_default_spacing(tmp_path: Path) -> 
     project.write(package, overwrite=True)
 
     with open_limelight(package) as opened:
-        spacing = opened.manifest_json()["story"]["spacing"]
+        spacing = opened.manifest().story.spacing
 
-    assert spacing["blockGap"] == DEFAULT_BLOCK_GAP_MM
+    assert spacing.block_gap_mm == DEFAULT_BLOCK_GAP_MM
 
 
 def test_the_writer_records_the_story_spacing(tmp_path: Path) -> None:
@@ -152,9 +141,8 @@ def test_the_writer_records_the_story_spacing(tmp_path: Path) -> None:
     project.write(package, overwrite=True)
 
     with open_limelight(package) as opened:
-        story = opened.manifest_json()["story"]
+        spacing = opened.manifest().story.spacing
 
-    spacing = StorySpacing.from_manifest(story["spacing"])
     assert spacing == StorySpacing(2.0, 6.0, 7.0, 1.5)
 
 
@@ -209,6 +197,6 @@ def test_the_gap_below_a_figure_survives_being_written(tmp_path: Path) -> None:
     )
     project.set_story_markdown("Prose.\n", base_dir=tmp_path)
 
-    manifest = open_limelight(project.write(tmp_path / "r.llf")).manifest_json()
+    manifest = open_limelight(project.write(tmp_path / "r.llf")).manifest()
 
-    assert StorySpacing.from_manifest(manifest["story"]["spacing"]).figure_gap_after_mm == 3.0
+    assert manifest.story.spacing.figure_gap_after_mm == 3.0

@@ -71,10 +71,9 @@ def parse_metadata_value(type_name: str, text: str) -> Any:
     raise MetadataError(f"unknown metadata type {type_name!r}; expected one of {', '.join(METADATA_TYPES)}")
 
 
-def metadata_entries(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    """The manifest's metadata as `{name, type, value}` dicts with typed values.
-    """
+def metadata_entries(manifest: Any) -> list[dict[str, Any]]:
+    """The manifest's metadata as `{name, type, value}` dicts with typed values."""
     return [
-        {"name": entry["name"], "type": entry["type"], "value": parse_metadata_value(entry["type"], entry["value"])}
-        for entry in manifest["metadata"]
+        {"name": entry.name, "type": entry.type, "value": parse_metadata_value(entry.type, entry.value)}
+        for entry in manifest.metadata
     ]

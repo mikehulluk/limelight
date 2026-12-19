@@ -10,11 +10,13 @@ from PIL import Image
 from limelight.app import LimelightRuntime
 from limelight.images import ImageConversionError
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.story_markdown import CrossReferenceError
 from limelight.writer import LimelightProject
 from limelight.writer import FigureViewBuilder
+
+from conftest import edit_manifest
 
 
 def _write_image(path: Path, size: tuple[int, int] = (2400, 1600)) -> Path:
@@ -51,15 +53,15 @@ def test_an_image_is_converted_copied_and_the_story_rewritten(tmp_path: Path) ->
     assert "assets/images/rig-" in packaged_story
 
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
-        asset = manifest["assets"][0]
+        manifest = opened.manifest()
+        check_figures(opened.figures(), opened.datasets())
+        asset = manifest.assets[0]
 
-    assert asset["id"] == "rig"
-    assert asset["format"] == "png"
-    assert (package / asset["path"]).is_file()
+    assert asset.id == "rig"
+    assert asset.format == "png"
+    assert (package / asset.path).is_file()
     # Downscaled from 2400 on the way in.
-    with Image.open(package / asset["path"]) as packaged:
+    with Image.open(package / asset.path) as packaged:
         assert packaged.width == 1600
 
 
@@ -74,7 +76,7 @@ def test_one_image_referenced_twice_is_packaged_once(tmp_path: Path) -> None:
     package = _build(tmp_path, project)
 
     with open_limelight(package) as opened:
-        assets = opened.manifest_json()["assets"]
+        assets = opened.manifest().assets
 
     assert len(assets) == 1
     assert len(list((package / "assets" / "images").iterdir())) == 1
@@ -94,14 +96,14 @@ def test_a_figure_image_is_numbered_and_an_inline_one_is_not(tmp_path: Path) -> 
     package = _build(tmp_path, project)
 
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
+        manifest = opened.manifest()
         runtime = LimelightRuntime(opened, manifest)
-        paths = {asset["id"]: asset["path"] for asset in manifest["assets"]}
+        paths = {asset.id: asset.path for asset in manifest.assets}
 
         # Numbered by the reader, from the story; the asset stores no number.
         assert runtime.image_number(paths["rig"]) == 1
         assert runtime.image_number(paths["icon"]) is None
-        assert all("storyNumber" not in asset for asset in manifest["assets"])
+        assert "storyNumber" not in (package / "project.json").read_text()
 
 
 def test_add_image_pins_the_id_and_the_conversion(tmp_path: Path) -> None:
@@ -117,10 +119,10 @@ def test_add_image_pins_the_id_and_the_conversion(tmp_path: Path) -> None:
     package = _build(tmp_path, project)
 
     with open_limelight(package) as opened:
-        asset = opened.manifest_json()["assets"][0]
+        asset = opened.manifest().assets[0]
 
-    assert asset["id"] == "bench-rig"
-    with Image.open(package / asset["path"]) as packaged:
+    assert asset.id == "bench-rig"
+    with Image.open(package / asset.path) as packaged:
         assert packaged.width == 400
 
 
@@ -136,10 +138,10 @@ def test_a_generated_story_goes_through_the_same_pipeline(tmp_path: Path) -> Non
     package = _build(tmp_path, project)
 
     with open_limelight(package) as opened:
-        assets = opened.manifest_json()["assets"]
+        assets = opened.manifest().assets
 
     assert len(assets) == 1
-    assert (package / assets[0]["path"]).is_file()
+    assert (package / assets[0].path).is_file()
 
 
 def test_a_remote_image_is_refused(tmp_path: Path) -> None:
@@ -172,7 +174,7 @@ def test_an_undeclared_image_is_caught_when_the_package_is_opened(tmp_path: Path
 
     with open_limelight(package) as opened:
         with pytest.raises(LimelightError, match="not a declared asset"):
-            LimelightRuntime(opened, opened.manifest_json())
+            LimelightRuntime(opened, opened.manifest())
 
 
 def test_the_story_signature_covers_the_rewritten_document(tmp_path: Path) -> None:
@@ -186,7 +188,7 @@ def test_the_story_signature_covers_the_rewritten_document(tmp_path: Path) -> No
     package = _build(tmp_path, project)
 
     with open_limelight(package) as opened:
-        manifest = opened.manifest_json()
+        manifest = opened.manifest()
         checks = verify_manifest_signatures(opened, manifest, opened.datasets())
 
     assert [check.ok for check in checks] == [True]
@@ -273,7 +275,7 @@ def test_an_svg_ships_a_png_to_read_and_itself_to_print(tmp_path: Path, monkeypa
 
     assert cli.main(["verify", str(package_path)]) == 0
     with open_limelight(package_path) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         (src,) = runtime.image_assets_by_path
         placed = _StoryImageFiles(runtime, tmp_path / "pdf")(src)
     assert src.endswith(".png")
@@ -290,7 +292,7 @@ def test_a_package_with_an_svg_is_the_same_each_clean_write(tmp_path: Path, monk
     for attempt in ("a", "b"):
         monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / f"cache-{attempt}"))
         with open_limelight(_svg_package(tmp_path, f"{attempt}.llf")) as package:
-            manifests.append(package.manifest_json())
+            manifests.append(package.manifest())
 
     assert manifests[0] == manifests[1]
 
@@ -298,12 +300,11 @@ def test_a_package_with_an_svg_is_the_same_each_clean_write(tmp_path: Path, monk
 def test_an_image_from_an_svg_names_its_svg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("typst")
     monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
-    with open_limelight(_svg_package(tmp_path)) as package:
-        manifest = package.manifest_json()
-        datasets = package.datasets()
-        figures = package.figures()
-    (asset,) = manifest["assets"]
-    assert (tmp_path / "r.llf" / asset["svgPath"]).is_file()
-    asset["svgPath"] = "images/rig.pdf"
-    with pytest.raises(LimelightError, match="is not an .svg file"):
-        validate_manifest_semantics(manifest, datasets, figures)
+    folder = _svg_package(tmp_path)
+    with open_limelight(folder) as package:
+        (asset,) = package.manifest().assets
+    assert (tmp_path / "r.llf" / asset.svg_path).is_file()
+    edit_manifest(folder, lambda document: document["assets"][0].update(svgPath="images/rig.pdf"))
+    with open_limelight(folder) as package:
+        with pytest.raises(LimelightError, match=r"assets\[0\]\.svgPath: 'images/rig.pdf' is not an .svg file"):
+            package.manifest()

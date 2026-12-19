@@ -341,15 +341,15 @@ def code_block_typst(code: str, tokens: list[CodeToken], style_of: StyleOf | Non
     return "#ll-code-block[" + "#linebreak()\n".join(lines) + "]"
 
 
-def verify_code_tokens(package, manifest: dict) -> None:
+def verify_code_tokens(package, manifest) -> None:
     """Every declared code tokens file is there and well formed; raises LimelightError if not."""
 
     from .reader import LimelightError
 
-    for entry in manifest["codeTokens"]:
-        context = f"CodeTokens {entry['id']!r} ({entry['path']})"
+    for entry in manifest.code_tokens:
+        context = f"CodeTokens {entry.id!r} ({entry.path})"
         try:
-            data = package.read_bytes(entry["path"])
+            data = package.read_bytes(entry.path)
         except FileNotFoundError:
             raise LimelightError(f"{context} is missing") from None
         try:

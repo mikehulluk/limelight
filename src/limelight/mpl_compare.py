@@ -3,7 +3,7 @@
 The same plotting code is run twice:
 
     A. matplotlib calls  ->  E. plain matplotlib figures  ->  F. PNG
-    A. matplotlib calls  ->  B. CapturingFigure/Axes  ->  C. package (dhall)
+    A. matplotlib calls  ->  B. CapturingFigure/Axes  ->  C. package
                          ->  matplotlib figures, drawn by the app's own static
                              renderer (what a story image or `LL pdf` uses)  ->  D. PNG
 

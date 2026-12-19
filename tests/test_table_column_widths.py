@@ -15,7 +15,7 @@ from conftest import edit_figure_document, package_figures
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_formats, table_view_column_width, table_view_row_limit
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import ColumnFormat, ColumnWidth, LimelightProject, TableViewSpec, array
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -51,7 +51,7 @@ def _package(tmp_path: Path, *column_formats: ColumnFormat) -> Path:
 
 def _manifest_and_spec(folder: Path):
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         runtime = LimelightRuntime(package, manifest)
         table_view_spec = runtime.figures["table"].figure.table
     return manifest, table_view_spec
@@ -63,7 +63,7 @@ def _table_widget(folder: Path, width: int):
     from limelight.qt_app import _populate_table_widget
 
     with open_limelight(folder) as package:
-        runtime = LimelightRuntime(package, package.manifest_json())
+        runtime = LimelightRuntime(package, package.manifest())
         table_view_spec = runtime.figures["table"].figure.table
         preview = runtime.table_preview(
             table_view_spec.data,
@@ -93,7 +93,7 @@ def test_each_kind_of_width_round_trips_and_validates(tmp_path: Path) -> None:
         )
     )
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
+    check_figures(open_limelight(tmp_path / "pkg.llf").figures(), open_limelight(tmp_path / "pkg.llf").datasets())
     assert table_view_column_width(table_view_spec, "date") == ("auto", None)
     assert table_view_column_width(table_view_spec, "event") == ("mm", 30.0)
     assert table_view_column_width(table_view_spec, "changes") == ("share", 2.0)
@@ -231,7 +231,7 @@ def test_in_the_tables_tab_the_caption_sits_under_a_short_table(qt_app, tmp_path
     from limelight.qt_app import LimelightWindow
 
     with open_limelight(_package(tmp_path)) as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
     try:
         window.resize(1100, 800)
         window.show()

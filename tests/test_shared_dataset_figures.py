@@ -22,7 +22,7 @@ matplotlib.use("Agg")
 from limelight.figure_package import FigurePackageError
 from limelight import mpl_capture, mpl_subplots
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import (
     LimelightProject,
     array,
@@ -60,8 +60,8 @@ def _report(*dataset_packages: Path) -> LimelightProject:
 
 def _written(project: LimelightProject, path: Path) -> dict:
     with open_limelight(project.write(path)) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
     return manifest
 
 
@@ -93,7 +93,7 @@ def test_a_line_from_a_package_refers_to_it(tmp_path: Path) -> None:
     assert [dataset.id for dataset in project.datasets] == ["simulation"]
     assert fig.dataset.columns == {}
     manifest = _written(project, tmp_path / "report.llf")
-    assert manifest["datasets"] == ["datasets/simulation.ssrec"]
+    assert manifest.datasets == ("datasets/simulation.ssrec",)
 
 
 def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path: Path) -> None:
@@ -262,7 +262,7 @@ def test_a_figure_package_refers_to_its_dataset(tmp_path: Path, suffix: str) -> 
     project.add_figure_package(figure_package)
     assert [dataset.id for dataset in project.datasets] == ["simulation"]
     manifest = _written(project, tmp_path / "report.llf")
-    assert manifest["figures"] == ["figures/populations.json"]
+    assert manifest.figures == ("figures/populations.json",)
 
 
 def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
@@ -277,7 +277,7 @@ def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
     project.add_figure_package(phase)
     assert [dataset.id for dataset in project.datasets] == ["simulation"]
     manifest = _written(project, tmp_path / "report.llf")
-    assert manifest["figures"] == ["figures/populations.json", "figures/phase.json"]
+    assert manifest.figures == ("figures/populations.json", "figures/phase.json",)
 
 
 def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:

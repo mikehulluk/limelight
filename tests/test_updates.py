@@ -241,7 +241,7 @@ def test_window_has_the_help_action_and_reports_up_to_date(qt_app, tmp_path: Pat
     monkeypatch.setattr(updates, "current_version", lambda: "0.0.9")
 
     with open_limelight(folder) as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
         try:
             [action] = [a for a in window.help_menu.actions() if a.objectName() == "check-for-updates"]
             assert action.text() == "Check for &Updates..."

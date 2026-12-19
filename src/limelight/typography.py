@@ -1,9 +1,9 @@
 """The document's type: the fonts it names and how each kind of text is set.
 
-A manifest carries a `fonts` list and a `story.typography` block; this module
-reads both into one model that the three renderers - the story's web view,
-the Qt widgets around it, and matplotlib for the figures - all draw from, so
-a heading, a caption and a tick label are set by the same rules on screen,
+A manifest carries a `fonts` list and a `story.typography` block, read into
+the model here (`Typography`, `TextStyle`, `SyntaxStyle`) that the three
+renderers - the story's web view, the Qt widgets around it, and matplotlib
+for the figures - all draw from, so a heading, a caption and a tick label are set by the same rules on screen,
 on paper, and on every machine.
 
 Fonts come from three places. A `builtin` font is one Limelight ships and
@@ -31,6 +31,7 @@ from .reader import LimelightError
 if TYPE_CHECKING:
     from matplotlib.font_manager import FontProperties
 
+    from .manifest import Font
     from .reader import LimelightPackage
 
 logger = logging.getLogger(__name__)
@@ -423,197 +424,71 @@ class Typography:
         }
 
 
-STYLE_NAMES = tuple(_name for _name in (
-    "body", "heading1", "heading2", "heading3", "code", "caption", "captionLabel",
-    "figureTitle", "axisLabel", "tickLabel", "legend", "annotation", "badge",
-    "tableHeading", "tableHeader", "tableCell", "tableNote",
-))
-
-
 def _manifest_name(field_name: str) -> str:
     head, *rest = field_name.split("_")
     return head + "".join(part.capitalize() for part in rest)
 
 
-def _field_name(manifest_name: str) -> str:
-    out = []
-    for character in manifest_name:
-        if character.isupper():
-            out.append("_" + character.lower())
-        else:
-            out.append(character)
-    return "".join(out)
-
-
-def text_style_from_manifest(record: dict[str, Any], context: str) -> TextStyle:
-    fonts = tuple(str(font_id) for font_id in record["fonts"])
-    if not fonts:
-        raise LimelightError(f"{context} names no fonts")
-    size_pt = float(record["sizePt"])
-    if size_pt <= 0:
-        raise LimelightError(f"{context} sizePt {size_pt!r} must be positive")
-    weight = int(record["weight"])
-    if not MIN_WEIGHT <= weight <= MAX_WEIGHT:
-        raise LimelightError(f"{context} weight {weight!r} is not between {MIN_WEIGHT} and {MAX_WEIGHT}")
-    return TextStyle(fonts=fonts, size_pt=size_pt, weight=weight, italic=bool(record["italic"]))
-
-
-def typography_from_story(story: dict[str, Any]) -> Typography:
-    """The story's typography block."""
-
-    block = story["typography"]
-    line_height = float(block["lineHeight"])
-    if line_height <= 0:
-        raise LimelightError(f"Typography lineHeight {line_height!r} must be positive")
-    axis_label_pad_pt = float(block["axisLabelPadPt"])
-    figure_title_pad_pt = float(block["figureTitlePadPt"])
-    maths_scale = float(block["mathsScale"])
-    if maths_scale <= 0:
-        raise LimelightError(f"Typography mathsScale {maths_scale!r} must be positive")
-    maths_font = str(block["mathsFont"])
-    if maths_font not in MATHS_FONTS:
-        raise LimelightError(f"Typography mathsFont {maths_font!r} is not one of {', '.join(MATHS_FONTS)}")
-    styles = {
-        _field_name(name): text_style_from_manifest(block[name], f"Typography {name}")
-        for name in STYLE_NAMES
-    }
-    syntax = tuple(
-        syntax_style_from_record(str(record["name"]), record, "Typography syntax")
-        for record in block["syntax"]
-    )
-    names = [style.name for style in syntax]
-    if len(set(names)) != len(names):
-        raise LimelightError(f"Typography syntax names a style twice: {sorted({n for n in names if names.count(n) > 1})}")
-    return Typography(
-        line_height=line_height,
-        axis_label_pad_pt=axis_label_pad_pt,
-        figure_title_pad_pt=figure_title_pad_pt,
-        maths_scale=maths_scale,
-        maths_font=maths_font,
-        syntax=syntax,
-        **styles,
-    )
-
-
-def font_source_kind(font: dict[str, Any]) -> str:
-    """`builtin`, `system` or `bundled`: the union alternative the source is."""
-
-    source = font["source"]
-    if isinstance(source, str):
-        return source
-    return "bundled"
-
-
 def default_fonts() -> dict[str, ResolvedFont]:
     """The builtin fonts the default typography names, resolved."""
 
-    return resolve_fonts({"fonts": [
-        {"id": font_id, "family": builtin_fonts()[font_id].family, "source": "builtin"}
-        for font_id in (*DEFAULT_TEXT_FONTS, *DEFAULT_CODE_FONTS)
-    ]}, None)
+    resolved = {}
+    for font_id in (*DEFAULT_TEXT_FONTS, *DEFAULT_CODE_FONTS):
+        builtin = builtin_fonts()[font_id]
+        resolved[font_id] = ResolvedFont(font_id, builtin.family, "builtin", builtin.faces, builtin.licence)
+    return resolved
 
 
-def resolve_fonts(manifest: dict[str, Any], package: "LimelightPackage | None") -> dict[str, ResolvedFont]:
-    """Every font the manifest names, with its files located; raises on one that cannot be."""
+def resolve_fonts(fonts: Iterable["Font"], package: "LimelightPackage | None") -> dict[str, ResolvedFont]:
+    """Every font a manifest names (`manifest.fonts`), with its files
+    located: a bundled font's in `package`, or as named when there is none;
+    raises on one that cannot be."""
 
     resolved: dict[str, ResolvedFont] = {}
-    for font in manifest["fonts"]:
-        font_id = font["id"]
-        family = font["family"]
-        kind = font_source_kind(font)
+    for font in fonts:
+        kind = font.source.KIND
         if kind == "builtin":
-            builtin = builtin_font_by_family(family)
+            builtin = builtin_font_by_family(font.family)
             if builtin is None:
                 known = ", ".join(sorted(entry.family for entry in builtin_fonts().values()))
-                raise LimelightError(f"Font {font_id!r}: no builtin font is called {family!r}; there are {known}")
-            resolved[font_id] = ResolvedFont(font_id, family, "builtin", builtin.faces, builtin.licence)
+                raise LimelightError(f"Font {font.id!r}: no builtin font is called {font.family!r}; there are {known}")
+            resolved[font.id] = ResolvedFont(font.id, font.family, "builtin", builtin.faces, builtin.licence)
         elif kind == "system":
-            resolved[font_id] = ResolvedFont(font_id, family, "system", ())
+            resolved[font.id] = ResolvedFont(font.id, font.family, "system", ())
         else:
-            payload = font["source"]
-            if package is None:
-                faces = tuple(
-                    FontFace(Path(face["path"]), int(face["weight"]), bool(face["italic"]))
-                    for face in payload["faces"]
-                )
-                resolved[font_id] = ResolvedFont(font_id, family, "bundled", faces, Path(payload["licence"]))
-                continue
-            faces = tuple(
-                FontFace(package.package_path(face["path"]), int(face["weight"]), bool(face["italic"]))
-                for face in payload["faces"]
-            )
-            resolved[font_id] = ResolvedFont(
-                font_id, family, "bundled", faces, package.package_path(payload["licence"])
-            )
+            locate = Path if package is None else package.package_path
+            faces = tuple(FontFace(locate(face.path), face.weight, face.italic) for face in font.source.faces)
+            resolved[font.id] = ResolvedFont(font.id, font.family, "bundled", faces, locate(font.source.licence))
     return resolved
 
 
 # --- Checks ---------------------------------------------------------------
 
 
-def validate_fonts_and_typography(manifest: dict[str, Any]) -> None:
-    """What can be checked from the manifest alone; `verify_fonts` checks the files."""
+def verify_fonts(package: "LimelightPackage", fonts: Iterable["Font"]) -> None:
+    """Check a package's bundled fonts against their files: present,
+    fingerprinted, static, licensed. What the manifest alone says is
+    checked when it is read (`manifest.check`)."""
 
-    fonts = manifest["fonts"]
-    seen: set[str] = set()
     for font in fonts:
-        font_id = font["id"]
-        if font_id in seen:
-            raise LimelightError(f"Font {font_id!r} is declared twice")
-        seen.add(font_id)
-        kind = font_source_kind(font)
-        if kind == "builtin" and builtin_font_by_family(font["family"]) is None:
-            known = ", ".join(sorted(entry.family for entry in builtin_fonts().values()))
-            raise LimelightError(f"Font {font_id!r}: no builtin font is called {font['family']!r}; there are {known}")
-        if kind == "bundled":
-            payload = font["source"]
-            if not payload["faces"]:
-                raise LimelightError(f"Font {font_id!r} bundles no faces")
-            for face in payload["faces"]:
-                weight = int(face["weight"])
-                if not MIN_WEIGHT <= weight <= MAX_WEIGHT:
-                    raise LimelightError(
-                        f"Font {font_id!r} face {face['path']!r} weight {weight!r} is not between {MIN_WEIGHT} and {MAX_WEIGHT}"
-                    )
-    kinds = {font["id"]: font_source_kind(font) for font in fonts}
-
-    typography = typography_from_story(manifest["story"])
-    for name, style in typography.styles().items():
-        for font_id in style.fonts:
-            if font_id not in kinds:
-                raise LimelightError(f"Typography {name} names unknown font {font_id!r}")
-        last = style.fonts[-1]
-        if kinds[last] not in GUARANTEED_SOURCES:
-            raise LimelightError(
-                f"Typography {name} ends its font stack with {last!r}, a system font; "
-                "the last font must be builtin or bundled, so the stack always has a face"
-            )
-
-
-def verify_fonts(package: "LimelightPackage", manifest: dict[str, Any]) -> None:
-    """Check a package's bundled fonts against their files: present, fingerprinted, static, licensed."""
-
-    for font in manifest["fonts"]:
-        if font_source_kind(font) != "bundled":
+        if font.source.KIND != "bundled":
             continue
-        font_id = font["id"]
-        payload = font["source"]
-        licence = package.package_path(payload["licence"])
+        licence = package.package_path(font.source.licence)
         if not licence.is_file():
-            raise LimelightError(f"Font {font_id!r}: licence file {payload['licence']!r} is not in the package")
-        for face in payload["faces"]:
-            path = package.package_path(face["path"])
+            raise LimelightError(f"Font {font.id!r}: licence file {font.source.licence!r} is not in the package")
+        for face in font.source.faces:
+            path = package.package_path(face.path)
             if not path.is_file():
-                raise LimelightError(f"Font {font_id!r}: face {face['path']!r} is not in the package")
+                raise LimelightError(f"Font {font.id!r}: face {face.path!r} is not in the package")
             digest = hashlib.sha256(path.read_bytes()).hexdigest()[:8]
-            if digest != face["sha256Prefix8"]:
+            if digest != face.sha256_prefix8:
                 raise LimelightError(
-                    f"Font {font_id!r}: face {face['path']!r} has fingerprint {digest}, "
-                    f"not the {face['sha256Prefix8']} the manifest records"
+                    f"Font {font.id!r}: face {face.path!r} has fingerprint {digest}, "
+                    f"not the {face.sha256_prefix8} the manifest records"
                 )
             if is_variable_font(path):
                 raise LimelightError(
-                    f"Font {font_id!r}: face {face['path']!r} is a variable font; "
+                    f"Font {font.id!r}: face {face.path!r} is a variable font; "
                     "bundle static instances, one file per weight"
                 )
 

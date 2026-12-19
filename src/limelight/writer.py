@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import builtins
 import hashlib
-import json
 import logging
 import math
 import re
@@ -26,16 +25,15 @@ from .images import (
     convert_image,
 )
 from .geometry import PageGeometry, StorySpacing
-from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .package_io import replacing, write_zip
-from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
+from . import manifest
+from .manifest import FrontMatter, MetadataEntry
+from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
 from .typography import (
     REGULAR,
-    SyntaxStyle,
-    TextStyle,
     Typography,
     builtin_fonts,
     is_variable_font,
@@ -52,10 +50,8 @@ from .story_markdown import (
 
 logger = logging.getLogger(__name__)
 
-# The Dhall types a manifest is written against. They ship inside the package
-# so that an installed limelight can write one, and are copied into every
-# package so that a package stands on its own.
-LANGUAGE_REFERENCE_DIR = Path(__file__).resolve().parent / "language-reference"
+# Where a package holds its story.
+STORY_PATH = "story/index.md"
 
 # Where a package holds its datasets: `datasets/<id>.ssrec`, each beside its files.
 DATASETS_FOLDER = "datasets"
@@ -99,93 +95,10 @@ def summary_statistics(values: Sequence[float]) -> dict[str, float]:
     }
 
 
-# Line separators that str.splitlines honours but json.dumps leaves alone once
-# ensure_ascii is off; written raw they would break the manifest's indentation.
-_ESCAPED_LINE_SEPARATORS = {ord(c): f"\\u{ord(c):04x}" for c in "\x85\u2028\u2029"}
-
-
-def _quote(value: str) -> str:
-    # Dhall shares JSON's escapes but not its surrogate pairs, so characters
-    # outside the basic plane must be written as themselves (the file is
-    # UTF-8), and "${" would otherwise start an interpolation.
-    quoted = json.dumps(value, ensure_ascii=False).translate(_ESCAPED_LINE_SEPARATORS)
-    return quoted.replace("${", "\\${")
-
-
-def _dhall_bool(value: bool) -> str:
-    return "True" if value else "False"
-
-
-def _dhall_float(value: float) -> str:
-    if not math.isfinite(value):
-        raise ValueError(f"Dhall cannot represent non-finite float {value!r}")
-
-    rendered = format(float(value), ".12g")
-    if "e" not in rendered.lower() and "." not in rendered:
-        rendered += ".0"
-    return rendered
-
-
-def _indent(text: str, spaces: int) -> str:
-    prefix = " " * spaces
-    return "\n".join(prefix + line if line else line for line in text.splitlines())
-
-
-def _field(prefix: str, name: str, value: str, indent: int) -> str:
-    if "\n" not in value:
-        return f"{' ' * indent}{prefix} {name} = {value}"
-
-    return f"{' ' * indent}{prefix} {name} =\n{_indent(value, indent + 2)}"
-
-
-def _record(fields: Sequence[tuple[str, str]], indent: int = 0) -> str:
-    if not fields:
-        return "{}"
-
-    lines = [" " * indent + "{ " + f"{fields[0][0]} = "]
-    first_value = fields[0][1]
-    if "\n" in first_value:
-        lines[0] = " " * indent + "{ " + fields[0][0] + " ="
-        lines.append(_indent(first_value, indent + 2))
-    else:
-        lines[0] += first_value
-
-    for name, value in fields[1:]:
-        lines.append(_field(",", name, value, indent))
-
-    lines.append(" " * indent + "}")
-    return "\n".join(lines)
-
-
-def _list(items: Sequence[str], item_type: str, indent: int = 0) -> str:
-    if not items:
-        return f"[] : List {item_type}"
-
-    lines = [" " * indent + "["]
-    for index, item in enumerate(items):
-        prefix = "," if index else ""
-        if "\n" in item:
-            lines.append(" " * indent + f"{prefix} " + item.splitlines()[0])
-            for line in item.splitlines()[1:]:
-                lines.append(" " * (indent + 2) + line)
-        else:
-            lines.append(" " * indent + f"{prefix} {item}")
-    lines.append(" " * indent + "]")
-    return "\n".join(lines)
-
-
 def _code_tokens_path(code_id: str) -> str:
     from .story_syntax import CODE_TOKENS_DIR
 
     return f"{CODE_TOKENS_DIR}/{code_id}.json"
-
-
-def _optional_text(value: str | None) -> str:
-    return f"Some {_quote(value)}" if value is not None else "None Text"
-
-
-def _optional_display_text(value: str | None) -> str:
-    return f"Some {_quote(value)}" if value is not None else "None Limelight.DisplayText"
 
 
 # The resolution of a figure's preview raster. One standard value, in place of
@@ -229,61 +142,6 @@ class FigureContext:
     def from_project(cls, project: "LimelightProject") -> "FigureContext":
         """The page and typography ``project`` uses, with the default dpi and watermark."""
         return cls(page=project.page, typography=project.typography)
-
-
-def _render_page(page: PageGeometry) -> str:
-    width = (
-        f"Limelight.PageWidth.millimetres {_dhall_float(page.width_mm)}"
-        if page.width_mm is not None
-        else "Limelight.PageWidth.viewport"
-    )
-    height = (
-        f"Limelight.PageHeight.millimetres {_dhall_float(page.height_mm)}"
-        if page.height_mm is not None
-        else "Limelight.PageHeight.continuous"
-    )
-    return _record(
-        [
-            ("width", width),
-            ("height", height),
-            ("marginLR", _dhall_float(page.margin_lr_mm)),
-            ("marginTB", _dhall_float(page.margin_tb_mm)),
-        ]
-    )
-
-
-def _render_spacing(spacing: StorySpacing) -> str:
-    return _record(
-        [
-            ("blockGap", _dhall_float(spacing.block_gap_mm)),
-            ("figureGap", _dhall_float(spacing.figure_gap_mm)),
-            ("figureGapAfter", _optional_double(spacing.figure_gap_after_mm)),
-            ("headingGapBefore", _dhall_float(spacing.heading_gap_before_mm)),
-            ("headingGapAfter", _dhall_float(spacing.heading_gap_after_mm)),
-        ]
-    )
-
-
-@dataclass(frozen=True)
-class FrontMatter:
-    """Reader and PDF cover and contents pages, separate from the story."""
-
-    cover_page: bool = False
-    table_of_contents: bool = False
-    table_of_figures: bool = False
-    cover_label: str | None = None
-    cover_date: str | None = None
-
-    def render(self) -> str:
-        return _record(
-            [
-                ("coverPage", _dhall_bool(self.cover_page)),
-                ("tableOfContents", _dhall_bool(self.table_of_contents)),
-                ("tableOfFigures", _dhall_bool(self.table_of_figures)),
-                ("coverLabel", _optional_display_text(self.cover_label)),
-                ("coverDate", _optional_display_text(self.cover_date)),
-            ]
-        )
 
 
 @dataclass(frozen=True)
@@ -330,71 +188,26 @@ class Font:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(self.licence_path, target)
 
-    def render(self) -> str:
+    def entry(self) -> manifest.Font:
+        """The font as the manifest declares it."""
         if self.source == "bundled":
-            faces = [
-                _record(
-                    [
-                        ("path", _quote(self._face_package_path(face))),
-                        ("sha256Prefix8", _quote(hashlib.sha256(face.source_path.read_bytes()).hexdigest()[:8])),
-                        ("weight", str(face.weight)),
-                        ("italic", _dhall_bool(face.italic)),
-                    ]
-                )
-                for face in self.faces
-            ]
-            payload = _record(
-                [
-                    ("faces", _list(faces, "Limelight.FontFace")),
-                    ("licence", _quote(self._licence_package_path())),
-                ]
+            source: manifest.FontSource = manifest.BundledSource(
+                faces=tuple(
+                    manifest.BundledFace(
+                        path=self._face_package_path(face),
+                        sha256_prefix8=hashlib.sha256(face.source_path.read_bytes()).hexdigest()[:8],
+                        weight=face.weight,
+                        italic=face.italic,
+                    )
+                    for face in self.faces
+                ),
+                licence=self._licence_package_path(),
             )
-            source = _constructor("Limelight.FontSource.bundled", payload)
+        elif self.source == "system":
+            source = manifest.SystemSource()
         else:
-            source = f"Limelight.FontSource.{self.source}"
-        return _record(
-            [
-                ("id", _quote(self.id)),
-                ("family", _quote(self.family)),
-                ("source", source),
-            ]
-        )
-
-
-def _render_text_style(style: TextStyle) -> str:
-    return _record(
-        [
-            ("fonts", _list([_quote(font_id) for font_id in style.fonts], "Text")),
-            ("sizePt", _dhall_float(style.size_pt)),
-            ("weight", str(style.weight)),
-            ("italic", _dhall_bool(style.italic)),
-        ]
-    )
-
-
-def _render_syntax_style(style: SyntaxStyle) -> str:
-    return _record(
-        [
-            ("name", _quote(style.name)),
-            ("colour", _optional_text(style.colour)),
-            ("weight", f"Some {style.weight}" if style.weight is not None else "None Natural"),
-            ("italic", f"Some {_dhall_bool(style.italic)}" if style.italic is not None else "None Bool"),
-        ]
-    )
-
-
-def _render_typography(typography: Typography) -> str:
-    return _record(
-        [
-            ("lineHeight", _dhall_float(typography.line_height)),
-            ("axisLabelPadPt", _dhall_float(typography.axis_label_pad_pt)),
-            ("figureTitlePadPt", _dhall_float(typography.figure_title_pad_pt)),
-            ("mathsScale", _dhall_float(typography.maths_scale)),
-            ("mathsFont", _quote(typography.maths_font)),
-            ("syntax", _list([_render_syntax_style(style) for style in typography.syntax], "Limelight.SyntaxStyle")),
-            *[(name, _render_text_style(style)) for name, style in typography.styles().items()],
-        ]
-    )
+            source = manifest.BuiltinSource()
+        return manifest.Font(id=self.id, family=self.family, source=source)
 
 
 @dataclass(frozen=True)
@@ -406,35 +219,8 @@ class SourceProvenance:
     url: str | None = None
 
 
-def _render_document_signature(signature: DocumentSignature) -> str:
-    return _record(
-        [
-            ("signer", _quote(signature.signer)),
-            ("algorithm", f"Limelight.SignatureAlgorithm.{signature.algorithm}"),
-            ("publicKey", _quote(signature.public_key_b64)),
-            ("signature", _quote(signature.signature_b64)),
-            ("signedDigest", _quote(signature.signed_digest)),
-            ("signedAt", _optional_text(signature.signed_at)),
-        ]
-    )
-
-
-def _render_signatures(signatures: Sequence[DocumentSignature]) -> str:
-    return _list([_render_document_signature(signature) for signature in signatures], "Limelight.DocumentSignature")
-
-
 def _sign_all(content: bytes, signers: Sequence[tuple[str, bytes]]) -> list[DocumentSignature]:
     return [sign_document(content, signer=name, private_key_bytes=private_key) for name, private_key in signers]
-
-
-def _optional_double(value: float | None) -> str:
-    return f"Some {_dhall_float(value)}" if value is not None else "None Double"
-
-
-def _constructor(name: str, payload: str | None = None) -> str:
-    if payload is None:
-        return name
-    return f"{name}\n{_indent(payload, 2)}"
 
 
 ALIGNMENTS = {"Left", "Center", "Right"}
@@ -600,27 +386,6 @@ class ImageWidth:
             return pfig.Percent(value=_float(self.percent_value))
         raise ValueError("ImageWidth must be millimetres or percent")
 
-    def render(self) -> str:
-        if self.millimetres_value is not None:
-            value, unit = self.millimetres_value, "millimetres"
-        elif self.percent_value is not None:
-            value, unit = self.percent_value, "percent"
-        else:
-            raise ValueError("ImageWidth must be millimetres or percent")
-        return _record(
-            [
-                ("value", _dhall_float(value)),
-                ("unit", f"Limelight.ImageWidthUnit.{unit}"),
-            ]
-        )
-
-
-def _optional_image_width(value: "ImageWidth | None") -> str:
-    if value is None:
-        return "None Limelight.ImageWidth"
-    return f"Some\n{_indent(value.render(), 2)}"
-
-
 @dataclass(frozen=True)
 class _DeclaredImage:
     """Settings `add_image` pinned for one source file.
@@ -682,15 +447,14 @@ class ImageAsset:
         if self.converted.svg_data is not None:
             (package_root / self.svg_path).write_bytes(self.converted.svg_data)
 
-    def render(self) -> str:
-        return _record(
-            [
-                ("id", _quote(self.id)),
-                ("path", _quote(self.path)),
-                ("format", _constructor(f"Limelight.ImageFormat.{self.converted.format}")),
-                ("displayWidth", _optional_image_width(self.display_width)),
-                ("svgPath", _optional_text(self.svg_path)),
-            ]
+    def entry(self) -> manifest.ImageAsset:
+        """The image as the manifest declares it."""
+        return manifest.ImageAsset(
+            id=self.id,
+            path=self.path,
+            format=self.converted.format,
+            display_width=None if self.display_width is None else self.display_width.build(),
+            svg_path=self.svg_path,
         )
 
 
@@ -1717,34 +1481,6 @@ class PlotArrow:
     end: tuple[float, float]
 
 
-@dataclass(frozen=True)
-class MetadataEntry:
-    """One named, typed fact attached to the package. See LimelightProject.add_metadata."""
-
-    name: str
-    type: str
-    value: str
-
-    def __post_init__(self) -> None:
-        if not self.name or not self.name.strip():
-            raise ValueError("metadata name must not be empty")
-        if self.type not in METADATA_TYPES:
-            raise ValueError(f"metadata type must be one of {', '.join(METADATA_TYPES)}, got {self.type!r}")
-        try:
-            parse_metadata_value(self.type, self.value)
-        except MetadataError as error:
-            raise ValueError(f"metadata {self.name!r}: {error}") from None
-
-    def render(self) -> str:
-        return _record(
-            [
-                ("name", _quote(self.name)),
-                ("type", f"Limelight.MetadataType.{self.type}"),
-                ("value", _quote(self.value)),
-            ]
-        )
-
-
 class Figure:
     """A figure written with the builders - panels, tables, maps, forms - made
     without a project, as a captured figure is.
@@ -2444,60 +2180,34 @@ class LimelightProject:
         dataset = self._datasets.get(dataset_id)
         return dataset is not None and ss.axis_kind(dataset.spec.tables[0]) in ("utc", "dates")
 
-    def render_project_dhall(self) -> str:
-        """project.dhall: datasets are named by their `.ssrec`s, `datasets/<id>.ssrec`."""
+    def manifest(self) -> manifest.Manifest:
+        """The project's manifest, `project.json`: its datasets named by
+        their `.ssrec`s (`datasets/<id>.ssrec`) and its figures by their
+        documents (`figures/<id>.json`)."""
         resolved = self.resolve_story()
-
-        project = _record(
-            [
-                ("title", _quote(self.title)),
-                ("subtitle", _optional_display_text(self.subtitle)),
-                ("description", _optional_display_text(self.description)),
-                ("authors", _list([_quote(author) for author in self.authors], "Text")),
-                ("created", _optional_text(self.created)),
-                ("updated", _optional_text(self.updated)),
-                ("documentVersion", _optional_text(self.document_version)),
-                (
-                    "frontMatter",
-                    "None Limelight.FrontMatter" if self.front_matter is None else f"Some {self.front_matter.render()}",
-                ),
-            ]
-        )
-        story = _record(
-            [
-                ("documentPath", _quote("story/index.md")),
-                ("format", "Limelight.StoryFormat.markdown"),
-                ("page", _render_page(self.page)),
-                ("spacing", _render_spacing(self.spacing)),
-                ("typography", _render_typography(self.typography)),
-                ("signatures", _render_signatures(resolved.signatures)),
-            ]
-        )
-        manifest = _record(
-            [
-                ("limelightVersion", _quote("1.0")),
-                ("project", project),
-                ("metadata", _list([entry.render() for entry in self._metadata], "Limelight.Metadata")),
-                ("datasets", _list([_quote(dataset_path(dataset_id)) for dataset_id in self._datasets], "Text")),
-                ("figures", _list([_quote(figure_document_path(figure.id)) for figure in self._figures], "Text")),
-                ("assets", _list([asset.render() for asset in resolved.assets], "Limelight.ImageAsset")),
-                ("codeTokens", _list(
-                    [_record([("id", _quote(code_id)), ("path", _quote(_code_tokens_path(code_id)))])
-                     for code_id in self._code_tokens],
-                    "Limelight.CodeTokens",
-                )),
-                ("fonts", _list([font.render() for font in self._fonts], "Limelight.Font")),
-                ("story", story),
-            ]
-        )
-        return "-- Generated by limelight-writer. Edit the Python authoring script instead of this file.\n\n" + "\n".join(
-            [
-                "let Limelight = ./language-reference/limelight-v1.dhall",
-                "",
-                "in    " + manifest,
-                "    : Limelight.Manifest",
-                "",
-            ]
+        return manifest.Manifest(
+            title=self.title,
+            subtitle=self.subtitle,
+            description=self.description,
+            authors=tuple(self.authors),
+            created=self.created,
+            updated=self.updated,
+            document_version=self.document_version,
+            front_matter=self.front_matter,
+            metadata=tuple(self._metadata),
+            datasets=tuple(dataset_path(dataset_id) for dataset_id in self._datasets),
+            figures=tuple(figure_document_path(figure.id) for figure in self._figures),
+            assets=tuple(asset.entry() for asset in resolved.assets),
+            code_tokens=tuple(manifest.CodeTokens(id=code_id, path=_code_tokens_path(code_id))
+                              for code_id in self._code_tokens),
+            fonts=tuple(font.entry() for font in self._fonts),
+            story=manifest.Story(
+                document_path=STORY_PATH,
+                page=self.page,
+                spacing=self.spacing,
+                typography=self.typography,
+                signatures=tuple(resolved.signatures),
+            ),
         )
 
     def render_story_markdown(self) -> str:
@@ -2709,7 +2419,6 @@ class LimelightProject:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
 
-        self._copy_schema(package_root)
         for asset in resolved.assets:
             asset.write_asset_file(package_root)
         for font in self._fonts:
@@ -2722,11 +2431,10 @@ class LimelightProject:
             target = package_root / figure_document_path(figure_id)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(pfig.dumps(document))
-        story_path = package_root / "story" / "index.md"
+        story_path = package_root / STORY_PATH
         story_path.parent.mkdir(parents=True, exist_ok=True)
         story_path.write_text(resolved.markdown, encoding="utf-8", newline="\n")
-        manifest = self.render_project_dhall()
-        (package_root / "project.dhall").write_text(manifest, encoding="utf-8")
+        (package_root / MANIFEST_NAME).write_bytes(manifest.dumps(self.manifest()))
         return package_root
 
     def figure_documents(self) -> dict[str, pfig.FigurePackage]:
@@ -2797,12 +2505,3 @@ class LimelightProject:
         )
         if problem is not None:
             raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(fig.view(id=...))")
-
-    @staticmethod
-    def _copy_schema(package_root: Path) -> None:
-        source = LANGUAGE_REFERENCE_DIR
-        if not source.exists():
-            raise FileNotFoundError(f"Cannot find Limelight language reference at {source}")
-
-        target = package_root / "language-reference"
-        shutil.copytree(source, target)

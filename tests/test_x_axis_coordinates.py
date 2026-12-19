@@ -20,7 +20,7 @@ import seriessource as ss
 from limelight import Figure, csv_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import AxisDataType, LimelightProject, array
 
 # 2026-09-19T00:00:00Z = 1_789_776_000 s since the epoch = 20715 days.
@@ -35,8 +35,8 @@ def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) ->
     project.add_figure(Figure.line(id="f", title="f", data="src", x=line_x, artists=["y"], **figure_and_x))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         [panel] = runtime.figures["f"].figure.panels
         series = runtime.plot_series(panel.artists[0])

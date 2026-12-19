@@ -517,7 +517,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     monkeypatch.setattr(qt_module.QMessageBox, "critical", lambda *args: warnings.append(args[-1]))
 
     with open_limelight(package_path) as package:
-        window = qt_module.LimelightWindow(package, package.manifest_json())
+        window = qt_module.LimelightWindow(package, package.manifest())
         try:
             window._export_story_to_pdf()
         finally:

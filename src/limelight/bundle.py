@@ -47,10 +47,10 @@ def bundle(package_path: str | Path, output: str | Path | None = None, *, overwr
 
     root = source_path.resolve()
     with open_limelight(source_path) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
     # Read where they are, so their relative paths name what they did.
     specs = {relative: load_spec(root / relative, confine="checked", what=f"dataset {relative}")
-             for relative in manifest["datasets"]}
+             for relative in manifest.datasets}
     data = {root / relative for relative in specs} | {Path(path) for spec in specs.values() for path in spec.files()}
     with TemporaryDirectory(prefix="limelight-bundle-") as tmp:
         staged = Path(tmp) / "package"

@@ -82,7 +82,7 @@ def test_writing_a_story_that_names_a_figure_is_refused_and_leaves_the_old_repor
         _project("@figure(f)\n", tmp_path).write(tmp_path / "r.llf", overwrite=True)
     with pytest.raises(ValueError, match="no figure view 'nonesuch'"):
         _project("@figure(nonesuch)\n", tmp_path).write(tmp_path / "r.limelight")
-    assert (good / "project.dhall").exists()
+    assert (good / "project.json").exists()
     assert not (tmp_path / "r.limelight").exists()
 
 

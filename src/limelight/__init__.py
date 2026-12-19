@@ -19,10 +19,10 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     # The report
     "LimelightProject": (".writer", "LimelightProject"),
     "LimelightError": (".reader", "LimelightError"),
-    "MetadataEntry": (".writer", "MetadataEntry"),
+    "MetadataEntry": (".manifest", "MetadataEntry"),
     "PageGeometry": (".geometry", "PageGeometry"),
     "StorySpacing": (".geometry", "StorySpacing"),
-    "FrontMatter": (".writer", "FrontMatter"),
+    "FrontMatter": (".manifest", "FrontMatter"),
     "ImageWidth": (".writer", "ImageWidth"),
     "Typography": (".typography", "Typography"),
     "TextStyle": (".typography", "TextStyle"),

@@ -25,7 +25,7 @@ matplotlib.use("Agg")
 from limelight import Figure, hdf_dataset  # noqa: E402
 from limelight.app import LimelightRuntime  # noqa: E402
 from limelight.reader import LimelightError, open_limelight  # noqa: E402
-from limelight.semantic import validate_manifest_semantics, verify_datasets  # noqa: E402
+from limelight.semantic import check_figures, verify_datasets  # noqa: E402
 from limelight import StatusCode  # noqa: E402
 from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402
 
@@ -76,10 +76,9 @@ def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
 def test_status_round_trips_through_the_dataset(tmp_path: Path) -> None:
     _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
-        manifest = package.manifest_json()
         datasets = package.datasets()
         figures = package.figures()
-        validate_manifest_semantics(manifest, datasets, figures)
+        check_figures(figures, datasets)
         assert verify_datasets(datasets) == []
     spec = datasets["rec"]
     assert [(c.code, c.meaning, c.label) for c in spec.status_codes] == [
@@ -147,7 +146,7 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     ))
     project.write(tmp_path / "pkg.llf")
     package = open_limelight(tmp_path / "pkg.llf")
-    runtime = LimelightRuntime(package, package.manifest_json())
+    runtime = LimelightRuntime(package, package.manifest())
     yield runtime
     runtime.close()
 

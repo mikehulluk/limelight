@@ -1,7 +1,7 @@
 """Styled decorators, filled lines and scatter edges, end to end.
 
 Each is written with the writer, read back as a manifest, validated, and
-drawn by the app - so a field the dhall schema, the validator and the
+drawn by the app - so a field the format, the validator and the
 renderer disagree about fails here rather than in a reader's window.
 """
 
@@ -18,8 +18,8 @@ from matplotlib.figure import Figure
 
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
-from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.reader import open_limelight
+from limelight.semantic import check_figures
 from limelight.writer import (
     LimelightProject,
     LineArtist,
@@ -39,8 +39,8 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, "fig")

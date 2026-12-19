@@ -48,7 +48,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
 
 def _opened(package_dir: Path) -> tuple[dict, dict, dict]:
     with LimelightPackage.open(package_dir) as package:
-        manifest = package.manifest_json()
+        manifest = package.manifest()
         return manifest, package.datasets(), package.figures()
 
 
@@ -56,7 +56,7 @@ def test_an_hdf_dataset_is_an_ssrec_naming_its_file_where_it_is(tmp_path: Path) 
     package_dir = _hdf_package(tmp_path)
     manifest, datasets, figures = _opened(package_dir)
 
-    assert manifest["datasets"] == ["datasets/bigseries.ssrec"]
+    assert manifest.datasets == ("datasets/bigseries.ssrec",)
     spec = datasets["bigseries"]
     [table] = spec.tables
     [part] = table.parts
@@ -76,7 +76,7 @@ def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> No
     assert artist.color == "#123456"
     assert artist.fill_color == "orange"
     assert artist.fill_alpha == 0.4
-    semantic.validate_manifest_semantics(manifest, datasets, figures)
+    semantic.check_figures(figures, datasets)
 
 
 @pytest.mark.parametrize(
@@ -105,7 +105,7 @@ def test_a_line_artist_may_draw_an_hdf_dataset_of_up_to_a_million_rows(tmp_path:
     manifest, datasets, figures = _opened(_hdf_package(tmp_path, rows=MAX_ARTIST_ROWS))
     _line_on(figures, datasets, "bigseries", "value", "value")
 
-    semantic.validate_manifest_semantics(manifest, datasets, figures)
+    semantic.check_figures(figures, datasets)
 
 
 def test_a_line_artist_over_a_million_rows_is_rejected(tmp_path: Path) -> None:
@@ -113,7 +113,7 @@ def test_a_line_artist_over_a_million_rows_is_rejected(tmp_path: Path) -> None:
     _line_on(figures, datasets, "bigseries", "value", "value")
 
     with pytest.raises(LimelightError, match="reads at most 1,000,000; draw it with a timeSeries artist"):
-        semantic.validate_manifest_semantics(manifest, datasets, figures)
+        semantic.check_figures(figures, datasets)
 
 
 def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
@@ -127,7 +127,7 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
     _line_on(figures, datasets, "a", "x", "y")
 
     with pytest.raises(LimelightError, match="dataset 'a' has no column 'y'"):
-        semantic.validate_manifest_semantics(manifest, datasets, figures)
+        semantic.check_figures(figures, datasets)
 
 
 def _csv_timeseries_package(tmp_path: Path, x) -> Path:
@@ -144,12 +144,12 @@ def _csv_timeseries_package(tmp_path: Path, x) -> Path:
 def test_a_timeseries_artist_may_draw_a_csv_dataset(tmp_path: Path) -> None:
     manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, ss.Range("2026-08-01T00:00:00Z", "1 h")))
 
-    semantic.validate_manifest_semantics(manifest, datasets, figures)
+    semantic.check_figures(figures, datasets)
 
 
 def test_a_timeseries_artist_may_draw_a_range_of_months(tmp_path: Path) -> None:
     manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, ss.Range("2024-01", "1 month")))
 
-    semantic.validate_manifest_semantics(manifest, datasets, figures)
+    semantic.check_figures(figures, datasets)
 
 

@@ -35,7 +35,7 @@ def test_the_typography_tab_lists_the_fonts_and_the_face_each_style_really_gets(
     project.write(tmp_path / "pkg.llf")
 
     with open_limelight(tmp_path / "pkg.llf") as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
         try:
             page = _typography_page(window.runtime)
             fonts, styles = page.findChildren(QTableWidget)
@@ -66,7 +66,7 @@ def test_the_typography_tab_lists_the_syntax_styles_and_where_each_comes_from(qt
     project.write(tmp_path / "pkg.llf")
 
     with open_limelight(tmp_path / "pkg.llf") as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
         try:
             page = _typography_page(window.runtime)
             _, _, syntax_table = page.findChildren(QTableWidget)
@@ -89,7 +89,7 @@ def test_the_spacing_tab_shows_the_page_and_the_rhythm_in_millimetres(qt_app, tm
     project.write(tmp_path / "pkg.llf")
 
     with open_limelight(tmp_path / "pkg.llf") as package:
-        window = LimelightWindow(package, package.manifest_json())
+        window = LimelightWindow(package, package.manifest())
         try:
             page = _spacing_page(window.runtime)
             texts = [label.text() for label in page.findChildren(QLabel)]

@@ -20,7 +20,7 @@ import pytest
 from limelight import Figure, LimelightProject, csv_dataset, mpl_subplots, read_dataset, write_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import validate_manifest_semantics
+from limelight.semantic import check_figures
 from limelight.writer import ScatterArtist
 
 ANGLES = np.linspace(0.0, 4.0 * math.pi, 50)
@@ -41,8 +41,8 @@ def _orbit(**x):
 def _points(project: LimelightProject, folder: Path, figure_id: str) -> list[list[tuple[float, float]]]:
     project.write(folder)
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         actions = runtime.figures[figure_id].figure.panels[0].artists
         return [runtime.plot_series(action).points for action in actions]
@@ -89,8 +89,8 @@ def test_captured_phase_plots_and_scatters_of_unordered_data(tmp_path: Path) -> 
     assert dataset.spec.tables[0].x is None
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets(), package.figures())
+        manifest = package.manifest()
+        check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         [line], [scatter] = ([runtime.plot_series(action).points for action in panel.artists]
                              for panel in runtime.figures["f"].figure.panels)
