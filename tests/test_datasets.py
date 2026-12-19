@@ -300,3 +300,22 @@ def test_the_package_ids_must_be_unique(tmp_path: Path) -> None:
     with open_limelight(report) as package:
         with pytest.raises(LimelightError, match="population-simulation"):
             package.datasets()
+
+
+def test_a_column_knows_its_dataset_and_nothing_else_keeps_the_dataset(tmp_path: Path) -> None:
+    import gc
+    import weakref
+
+    path = write_dataset(csv_dataset(id="d", arrays={"v": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")
+    dataset = read_dataset(path)
+    values = dataset["v"]
+    held = weakref.ref(dataset)
+    del dataset
+    gc.collect()
+    found = column_of(values)
+    assert found is not None and found[0] is held() and found[1] == "v"
+    # A slice, or a result computed from it, is values only.
+    assert column_of(values[1:]) is None and column_of(values * 2) is None
+    del values, found
+    gc.collect()
+    assert held() is None

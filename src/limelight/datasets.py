@@ -32,7 +32,6 @@ import os
 import re
 import shutil
 import tempfile
-import weakref
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
@@ -395,10 +394,15 @@ def _file_sha256(path: Path) -> str:
 
 # --- a dataset ----------------------------------------------------------------
 
-# Arrays a Dataset handed out, by identity, so that a figure plotting one is
-# known to plot that dataset's column (mpl_capture refers to it rather than
-# copying it).
-_handed_out: dict[int, tuple[weakref.ref, "Dataset", str]] = {}
+class ColumnValues(np.ndarray):
+    """A column's values as a `Dataset` hands them out (`dataset[column]`):
+    an ndarray that knows the dataset and column it is, so a figure plotting
+    it refers to that dataset's column rather than copying it (`column_of`).
+    It keeps its dataset alive, and nothing else keeps it: a slice or a
+    result computed from it is a plain array of values."""
+
+    dataset: "Dataset"
+    column: str
 
 
 class Dataset:
@@ -455,10 +459,10 @@ class Dataset:
         if values is None:
             if column not in self.columns:
                 raise KeyError(f"dataset {self.id!r} has no column {column!r}; it has {', '.join(self.columns)}")
-            values = read_table(self.spec, [column]).values[column]
+            values = read_table(self.spec, [column]).values[column].view(ColumnValues)
             values.setflags(write=False)
+            values.dataset, values.column = self, column
             self._values[column] = values
-            _handed_out[id(values)] = (weakref.ref(values), self, column)
         return values
 
     def __repr__(self) -> str:
@@ -468,10 +472,9 @@ class Dataset:
 
 def column_of(values: Any) -> tuple[Dataset, str] | None:
     """The dataset and column `values` is, if a `Dataset` handed it out."""
-    found = _handed_out.get(id(values))
-    if found is None or found[0]() is not values:
+    if type(values) is not ColumnValues or not hasattr(values, "dataset"):
         return None
-    return found[1], found[2]
+    return values.dataset, values.column
 
 
 def as_dataset(value: Any) -> Dataset:
