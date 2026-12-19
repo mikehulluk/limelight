@@ -2,6 +2,14 @@
 
 Status: proposed. Nothing here is built yet.
 
+> **seriessource (2026-12-18).** Datasets are replaced by seriessource
+> `RecordingSpec`s: the `Dataset`, `HdfFile`, `Index` and status types planned
+> below become the seriessource ones (tagged JSON with `"kind"`, camelCase),
+> imported from `seriessource-v1.dhall`. The rest of this plan stands. The
+> design is in lightspeed's `doc/seriessource.md`; section 15 lists every
+> limelight change and every example's. Being built on lightspeed's
+> `seriessource-design` branch; limelight changes at its step 6.
+
 Version 2 of the manifest language makes every union that carries data
 arrive in JSON tagged with its alternative, and uses the break that forces
 to put right what the v1 reference bent around the lack of tags. A v2 reader
