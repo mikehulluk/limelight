@@ -9,6 +9,8 @@ ask the runtime that reads it.
 from __future__ import annotations
 
 from pathlib import Path
+
+import pfig
 from typing import Any
 
 from limelight import csv_dataset, Figure
@@ -32,7 +34,7 @@ def _numbers(tmp_path: Path, project: LimelightProject) -> dict[str, int | None]
     project.write(tmp_path / "pkg.llf", overwrite=True)
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
-        return {view_id: runtime.figure_view_number(view) for view_id, view in runtime.figure_views.items()}
+        return {view_id: runtime.figure_view_number(view_id) for view_id in runtime.views}
 
 
 def test_story_figures_are_numbered_from_one(tmp_path: Path) -> None:
@@ -131,14 +133,18 @@ class _HeadingRuntime:
     figure_views_for_spec = LimelightRuntime.figure_views_for_spec
     figure_view_number = LimelightRuntime.figure_view_number
 
-    def __init__(self, figure_views: list[dict[str, Any]], numbers: dict[str, int] | None = None) -> None:
-        self.figure_specs = {"prey": {"id": "prey", "title": "Prey over time"}}
-        self.figure_views = {view["id"]: view for view in figure_views}
+    def __init__(self, figure_views: list[tuple[str, pfig.View]], numbers: dict[str, int] | None = None) -> None:
+        self.figures = {"prey": _package(pfig.Figure(id="prey", title="Prey over time"))}
+        self.views = {view.id: (figure_id, view) for figure_id, view in figure_views}
         self._figure_view_numbers = numbers or {}
 
 
-def _figure_view(view_id: str, ref: str = "prey") -> dict[str, Any]:
-    return {"id": view_id, "ref": ref, "actions": []}
+def _package(figure: pfig.Figure) -> pfig.FigurePackage:
+    return pfig.FigurePackage(figure=figure, views=[pfig.View(id=figure.id)])
+
+
+def _figure_view(view_id: str, ref: str = "prey") -> tuple[str, pfig.View]:
+    return ref, pfig.View(id=view_id)
 
 
 def test_a_spec_with_no_number_is_titled_without_one() -> None:
@@ -161,13 +167,13 @@ def test_views_of_a_spec_come_back_in_the_order_a_reader_meets_them() -> None:
 
     # Ordered by number, with the view the story never shows last, and nothing
     # belonging to another spec.
-    assert [view["id"] for view in views] == ["v-a", "v-c", "v-unused"]
+    assert views == ["v-a", "v-c", "v-unused"]
 
 
 def test_a_table_is_headed_and_captioned_as_a_table() -> None:
     runtime = _HeadingRuntime([])
-    runtime.figure_specs["summary"] = {"id": "summary", "title": "Summary", "tableViewSpecs": [{"id": "t"}]}
+    runtime.figures["summary"] = _package(pfig.Figure(id="summary", title="Summary", table=pfig.Table(data="t")))
 
     assert runtime.figure_view_heading("summary", index=2) == "Table 2. Summary"
     assert runtime.figure_view_heading("prey", index=2) == "Figure 2. Prey over time"
-    assert ">Table 2.</span> Summary" in figure_view_caption_markup(runtime.figure_specs["summary"], 2)
+    assert ">Table 2.</span> Summary" in figure_view_caption_markup(runtime.figures["summary"].figure, 2)

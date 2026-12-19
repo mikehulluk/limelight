@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
+import pfig
 import pytest
 
 from conftest import view_of
@@ -30,7 +31,7 @@ from limelight.pdf_export import (
 class FakeFigureViewState:
     figure_id: str
     index: int | None = None
-    actions: tuple[dict[str, Any], ...] = ()
+    actions: tuple[pfig.Action, ...] = ()
     figure_view_id: str = "figure-view-0"
 
 
@@ -41,7 +42,7 @@ class FakeRuntime:
         self,
         *,
         story_blocks: Sequence[Any],
-        figure_specs: dict[str, dict[str, Any]] | None = None,
+        figure_specs: dict[str, pfig.Figure] | None = None,
         project_title: str = "Test Project",
         table_preview: TablePreview | None = None,
         page_geometry: PageGeometry | None = None,
@@ -74,8 +75,11 @@ class FakeRuntime:
             )
         return None
 
+    def figure_model(self, figure_id: str | None) -> pfig.Figure | None:
+        return self.figure_specs.get(figure_id)
+
     def figure_view_heading(self, figure_spec_id: str, *, index: int | None = None) -> str:
-        title = self.figure_specs[figure_spec_id]["title"]
+        title = self.figure_specs[figure_spec_id].title
         if index is None:
             return title
         return f"Figure {index}. {title}"
@@ -100,23 +104,15 @@ class FakeRuntime:
     def image_display_width(self, src: str) -> str | None:
         return None
 
-    def table_view_preview(self, table_view_spec: dict[str, Any]) -> TablePreview:
+    def table_view_preview(self, table_view_spec: pfig.Table) -> TablePreview:
         assert self._table_preview is not None
         return self._table_preview
 
 
 
-def plot_figure_spec(figure_id: str, *, caption: str | None = None, aspect: float | None = None) -> dict[str, Any]:
-    spec = {
-        "id": figure_id,
-        "title": "Populations over time",
-        "caption": caption,
-        "tableViewSpecs": [],
-        "axesSpecs": [],
-    }
-    if aspect is not None:
-        spec["size"] = {"aspect": aspect}
-    return spec
+def plot_figure_spec(figure_id: str, *, caption: str | None = None, aspect: float | None = None) -> pfig.Figure:
+    return pfig.Figure(id=figure_id, title="Populations over time", caption=caption,
+                       size=None if aspect is None else pfig.Size(aspect=aspect))
 
 
 # The figures drawn for real, for the tests that want them.
@@ -261,20 +257,12 @@ def test_figure_without_a_caption_is_captioned_with_its_title(tmp_path):
 
 
 def test_table_view_figures_render_as_typst_tables(tmp_path):
-    figure_spec = {
-        "id": "summary",
-        "title": "Prey summary",
-        "caption": "Computed at build time.",
-        "tableViewSpecs": [
-            {
-                "data": "prey",
-                "columns": None,
-                "columnFormats": [],
-                "headerStyle": ["Bold"],
-                "cellStyles": [{"selector": {"row": None, "column": 0}, "styles": ["Italic"]}],
-            }
-        ],
-    }
+    figure_spec = pfig.Figure(
+        id="summary",
+        title="Prey summary",
+        caption="Computed at build time.",
+        table=pfig.Table(data="prey", header_style=["bold"], cell_styles=[pfig.CellStyle(styles=["italic"], column=0)]),
+    )
     preview = TablePreview(
         title="Prey summary",
         columns=["statistic", "prey"],

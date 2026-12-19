@@ -139,10 +139,6 @@ from .typography import (
     register_fonts_with_matplotlib,
     register_fonts_with_qt,
 )
-from .semantic import (
-    control_parameter_data_type_kind,
-    control_parameter_default_min_max,
-)
 from .logging_config import configure_logging, log_file_path
 from .pdf_export import (
     COVER_ACCENT_COLOUR,
@@ -1746,7 +1742,7 @@ class LimelightWindow(QMainWindow):
         return False
 
     def _dbg_open_figure(self, figure_id: str) -> bool:
-        if figure_id not in self.runtime.figure_specs:
+        if figure_id not in self.runtime.figures:
             return False
         self._open_or_focus_figure(figure_id)
         return True
@@ -2482,10 +2478,10 @@ class LimelightWindow(QMainWindow):
         return splitter
 
     def _plot_spec_ids(self) -> list[str]:
-        return [spec_id for spec_id in self.runtime.figure_spec_order if not _is_table_view_figure(self.runtime.figure_specs[spec_id])]
+        return [spec_id for spec_id in self.runtime.figure_order if not _is_table_view_figure(self.runtime.figures[spec_id].figure)]
 
     def _table_spec_ids(self) -> list[str]:
-        return [spec_id for spec_id in self.runtime.figure_spec_order if _is_table_view_figure(self.runtime.figure_specs[spec_id])]
+        return [spec_id for spec_id in self.runtime.figure_order if _is_table_view_figure(self.runtime.figures[spec_id].figure)]
 
     def _build_tables_tab(self) -> QWidget:
         """Every table in the package, listed on the left and shown in full on the right."""
@@ -2536,7 +2532,7 @@ class LimelightWindow(QMainWindow):
         first: QTreeWidgetItem | None = None
         for spec_id in self._table_spec_ids():
             # A table is listed under the number the story shows it at, if it shows it.
-            numbers = [self.runtime.figure_view_number(view) for view in self.runtime.figure_views_for_spec(spec_id)]
+            numbers = [self.runtime.figure_view_number(view_id) for view_id in self.runtime.figure_views_for_spec(spec_id)]
             number = next((n for n in numbers if n is not None), None)
             item = QTreeWidgetItem([self.runtime.figure_view_heading(spec_id, index=number)])
             item.setData(0, Qt.UserRole, spec_id)
@@ -2559,11 +2555,11 @@ class LimelightWindow(QMainWindow):
     def _show_table(self, spec_id: str, *, heading: str) -> None:
         if self.table_widget is None or self.table_title is None or self.table_caption is None:
             return
-        figure_spec = self.runtime.figure_specs[spec_id]
-        table_view_spec = figure_spec["tableViewSpecs"][0]
+        figure_spec = self.runtime.figures[spec_id].figure
+        table_view_spec = figure_spec.table
         preview = self.runtime.table_view_preview(table_view_spec)
         self.table_title.setText(heading)
-        caption = figure_spec.get("caption") or ""
+        caption = figure_spec.caption or ""
         if preview.truncated:
             caption = f"{caption}\n\nShowing {len(preview.rows):,} of {preview.total_rows:,} rows.".strip()
         if preview.unavailable:
@@ -2575,7 +2571,7 @@ class LimelightWindow(QMainWindow):
     def _on_save_table_csv(self) -> None:
         if self._shown_table_id is None:
             return
-        dataset_id = self.runtime.figure_specs[self._shown_table_id]["tableViewSpecs"][0]["data"]
+        dataset_id = self.runtime.figures[self._shown_table_id].figure.table.data
         path, _ = QFileDialog.getSaveFileName(self, "Save to CSV", f"{dataset_id}.csv", "CSV Files (*.csv)")
         if not path:
             return
@@ -2622,15 +2618,14 @@ class LimelightWindow(QMainWindow):
         layout.addStretch(1)
 
         for parameter_id, parameter in self.runtime.control_parameters.items():
-            kind = control_parameter_data_type_kind(parameter)
-            data_type_payload = parameter["dataType"]
+            kind = parameter.KIND
             current_value = self.runtime.control_parameter_value(parameter_id)
-            label_text = parameter.get("label") or parameter_id
+            label_text = parameter.label or parameter_id
 
             if kind == "discrete":
                 combo = QComboBox()
-                for option in data_type_payload["options"]:
-                    combo.addItem(option["label"] or option["value"], option["value"])
+                for option in parameter.options:
+                    combo.addItem(option.label or option.value, option.value)
                 current_index = combo.findData(current_value)
                 if current_index >= 0:
                     blocker = QSignalBlocker(combo)
@@ -2645,7 +2640,7 @@ class LimelightWindow(QMainWindow):
                 continue
 
             if kind == "integer":
-                _, minimum, maximum = control_parameter_default_min_max(data_type_payload, kind)
+                minimum, maximum = parameter.min, parameter.max
                 spin_box = QSpinBox()
                 spin_box.setRange(minimum, maximum)
                 blocker = QSignalBlocker(spin_box)
@@ -2660,7 +2655,7 @@ class LimelightWindow(QMainWindow):
                 continue
 
             if kind == "float":
-                _, minimum, maximum = control_parameter_default_min_max(data_type_payload, kind)
+                minimum, maximum = parameter.min, parameter.max
                 double_spin_box = QDoubleSpinBox()
                 double_spin_box.setDecimals(6)
                 double_spin_box.setRange(minimum, maximum)
@@ -2753,15 +2748,15 @@ class LimelightWindow(QMainWindow):
             if first_selectable is None:
                 first_selectable = spec_item
 
-            for figure_view in self.runtime.figure_views_for_spec(figure_spec_id):
-                number = self.runtime.figure_view_number(figure_view)
+            for figure_view_id in self.runtime.figure_views_for_spec(figure_spec_id):
+                number = self.runtime.figure_view_number(figure_view_id)
                 # An unnumbered view is one the story never shows, so its id is
                 # the only thing that tells it from its siblings.
-                word = figure_spec_label(self.runtime.figure_specs[figure_spec_id])
-                label = f"{word} {number}" if number is not None else figure_view["id"]
+                word = figure_spec_label(self.runtime.figures[figure_spec_id].figure)
+                label = f"{word} {number}" if number is not None else figure_view_id
                 view_item = QTreeWidgetItem([label])
                 view_item.setData(0, Qt.UserRole, figure_spec_id)
-                view_item.setData(0, FIGURE_VIEW_ID_ROLE, figure_view["id"])
+                view_item.setData(0, FIGURE_VIEW_ID_ROLE, figure_view_id)
                 spec_item.addChild(view_item)
 
         figure_view_tree.expandAll()
@@ -2796,12 +2791,11 @@ class LimelightWindow(QMainWindow):
         if not figure_spec_id or figure_view_id is None:
             return figure_spec_id, None, ()
 
-        figure_view = self.runtime.figure_views.get(figure_view_id)
-        if figure_view is None:
+        if figure_view_id not in self.runtime.views:
             return figure_spec_id, None, ()
         return (
             figure_spec_id,
-            self.runtime.figure_view_number(figure_view),
+            self.runtime.figure_view_number(figure_view_id),
             self.runtime.views[figure_view_id][1].actions,
         )
 
@@ -2874,11 +2868,11 @@ class LimelightWindow(QMainWindow):
         if self.figure_view_title is None or self.figure_view_caption is None or self.figure_view_panel is None:
             return
 
-        figure_spec = self.runtime.figure_specs[figure_id]
+        figure_spec = self.runtime.figures[figure_id].figure
         self.figure_view_title.setText(
             self.runtime.figure_view_heading(figure_id, index=figure_view_index)
         )
-        self.figure_view_caption.setText(figure_spec.get("caption") or "")
+        self.figure_view_caption.setText(figure_spec.caption or "")
         self.figure_view_panel.show_figure(
             figure_id,
             figure_view_index=figure_view_index,
@@ -2987,9 +2981,9 @@ class LimelightWindow(QMainWindow):
 
 
 _QT_ALIGNMENT = {
-    "Left": Qt.AlignLeft | Qt.AlignVCenter,
-    "Center": Qt.AlignCenter,
-    "Right": Qt.AlignRight | Qt.AlignVCenter,
+    "left": Qt.AlignLeft | Qt.AlignVCenter,
+    "center": Qt.AlignCenter,
+    "right": Qt.AlignRight | Qt.AlignVCenter,
 }
 
 
@@ -3158,9 +3152,9 @@ def _spacing_page(runtime: LimelightRuntime) -> QWidget:
 
 def _qt_font(styles: set[str], base: QFont | None = None) -> QFont:
     font = QFont(base) if base is not None else QFont()
-    if "Bold" in styles:
+    if "bold" in styles:
         font.setBold(True)
-    if "Italic" in styles:
+    if "italic" in styles:
         font.setItalic(True)
     return font
 
@@ -3335,7 +3329,7 @@ def _table_palette(base: QPalette) -> QPalette:
 def _populate_table_widget(
     table: QTableWidget,
     preview: TablePreview,
-    table_view_spec: dict[str, Any] | None = None,
+    table_view_spec: pfig.Table | None = None,
     *,
     runtime: LimelightRuntime | None = None,
     zoom: float = 1.0,
@@ -3398,8 +3392,8 @@ def _populate_table_widget(
     table._ll_column_sizer = _TableColumnSizer(table, widths, zoom)
 
 
-def _is_table_view_figure(figure_spec: dict[str, Any]) -> bool:
-    return bool(figure_spec["tableViewSpecs"])
+def _is_table_view_figure(figure_spec: pfig.Figure) -> bool:
+    return figure_spec.table is not None
 
 
 class TableViewWindow(QMainWindow):
@@ -3492,7 +3486,7 @@ class FigureViewWindow(QMainWindow):
         self._on_closed = on_closed
         self.setWindowIcon(_application_icon())
 
-        figure_spec = self.runtime.figure_specs[figure_id]
+        figure_spec = self.runtime.figures[figure_id].figure
         title = self.runtime.figure_view_heading(figure_id, index=figure_view_index)
         self.setWindowTitle(f"{title} - Limelight")
 
@@ -3506,7 +3500,7 @@ class FigureViewWindow(QMainWindow):
         self.figure_view_panel = InteractiveFigureViewPanel(runtime, on_parameter_changed=on_parameter_changed)
         layout.addWidget(self.figure_view_panel, stretch=1)
 
-        caption = QLabel(figure_spec.get("caption") or "")
+        caption = QLabel(figure_spec.caption or "")
         caption.setWordWrap(True)
         layout.addWidget(caption)
 
@@ -3661,7 +3655,7 @@ class StoryFigureViewPanel(QWidget):
         self.figure_id = figure_id
         self.figure_view_index = figure_view_index
         self.figure_view_actions = tuple(figure_view_actions)
-        figure_spec = self.runtime.figure_specs.get(figure_id)
+        figure_spec = self.runtime.figure_model(figure_id)
         caption = (
             self.runtime.figure_view_caption_markup(figure_id, index=figure_view_index)
             if figure_spec is not None
@@ -3670,7 +3664,7 @@ class StoryFigureViewPanel(QWidget):
         self.caption.setText(caption)
         self.caption.setVisible(bool(caption))
         if figure_spec is not None and _is_table_view_figure(figure_spec):
-            self.heading.setText(figure_spec["title"])
+            self.heading.setText(figure_spec.title)
             self.heading.show()
             self._show_table(figure_spec)
             return
@@ -3703,7 +3697,7 @@ class StoryFigureViewPanel(QWidget):
         self.render_status.setFont(_qfont_for(typography.table_note, fonts, self._zoom))
         self.heading.setFont(_qfont_for(typography.table_heading, fonts, self._zoom))
         if self.mode == "table" and self.figure_id is not None:
-            figure_spec = self.runtime.figure_specs.get(self.figure_id)
+            figure_spec = self.runtime.figure_model(self.figure_id)
             if figure_spec is not None:
                 self._show_table(figure_spec)
         self.heading.setContentsMargins(0, 0, 0, round(5 * self._zoom))
@@ -3722,7 +3716,7 @@ class StoryFigureViewPanel(QWidget):
             return
 
         if self.mode == "table":
-            figure_spec = self.runtime.figure_specs.get(self.figure_id) if self.figure_id is not None else None
+            figure_spec = self.runtime.figure_model(self.figure_id)
             if figure_spec is not None:
                 self._show_table(figure_spec)
             return
@@ -3765,7 +3759,7 @@ class StoryFigureViewPanel(QWidget):
     def _static_size(self) -> tuple[int, int]:
         """The pixels a static render of this figure fills, at the current width."""
 
-        figure_spec = self.runtime.figure_specs.get(self.figure_id) if self.figure_id is not None else None
+        figure_spec = self.runtime.figure_model(self.figure_id)
         column = max(320, self.width())
         width = figure_width_px(figure_spec, column, CSS_PIXELS_PER_INCH * self._zoom)
         return width, max(1, int(width * figure_aspect(figure_spec)))
@@ -3881,13 +3875,13 @@ class StoryFigureViewPanel(QWidget):
         self.table.hide()
         self.image_label.show()
 
-    def _show_table(self, figure_spec: dict[str, Any]) -> None:
+    def _show_table(self, figure_spec: pfig.Figure) -> None:
         self.mode = "table"
         self.render_timer.stop()
         if self.plot_panel is not None:
             self.plot_panel.hide()
         self.image_label.hide()
-        table_view_spec = figure_spec["tableViewSpecs"][0]
+        table_view_spec = figure_spec.table
         preview = self.runtime.table_view_preview(table_view_spec)
         _populate_table_widget(self.table, preview, table_view_spec, runtime=self.runtime, zoom=self._zoom)
         # In the scrolling story a table shows all its rows, up to a screenful;
@@ -4649,7 +4643,7 @@ class StoryBlockPanel(QScrollArea):
         self.figure_pool.waitForDone()
 
 
-def _figure_natural_size_px(runtime: LimelightRuntime, figure_spec: dict[str, Any]) -> tuple[int, int]:
+def _figure_natural_size_px(runtime: LimelightRuntime, figure_spec: pfig.Figure | None) -> tuple[int, int]:
     """The pixels a figure is drawn at on a story column at screen resolution."""
     column = runtime.page_geometry.content_width_px(CSS_PIXELS_PER_INCH) or int(7.2 * CSS_PIXELS_PER_INCH)
     width = figure_width_px(figure_spec, column, CSS_PIXELS_PER_INCH)
@@ -4760,14 +4754,14 @@ class InteractiveFigureViewPanel(QWidget):
         self._clear_controls()
         self.controls_container.hide()
 
-        figure_spec = self.runtime.figure_specs.get(self.figure_id) if self.figure_id is not None else None
+        figure_spec = self.runtime.figure_model(self.figure_id)
         if figure_spec is not None:
             self._show_controls(figure_controls(figure_spec))
 
         if figure_spec is not None and _is_table_view_figure(figure_spec):
             self.toolbar.hide()
             self.canvas.hide()
-            table_view_spec = figure_spec["tableViewSpecs"][0]
+            table_view_spec = figure_spec.table
             preview = self.runtime.table_view_preview(table_view_spec)
             _populate_table_widget(self.table, preview, table_view_spec, runtime=self.runtime)
             self.table.show()
@@ -4841,19 +4835,19 @@ class InteractiveFigureViewPanel(QWidget):
         self._hover_points = []
         QToolTip.hideText()
 
-    def _show_controls(self, form_specs: Sequence[dict[str, Any]]) -> None:
+    def _show_controls(self, form_specs: Sequence[pfig.Form]) -> None:
         self._clear_controls()
 
         rendered_any = False
         for form_spec in form_specs:
-            if form_spec["title"]:
-                title_label = QLabel(form_spec["title"])
+            if form_spec.title:
+                title_label = QLabel(form_spec.title)
                 font = title_label.font()
                 font.setBold(True)
                 title_label.setFont(font)
                 self.controls_layout.addWidget(title_label)
                 rendered_any = True
-            for control in form_spec["controls"]:
+            for control in form_spec.controls:
                 if self._show_control(control):
                     rendered_any = True
 
@@ -4861,19 +4855,18 @@ class InteractiveFigureViewPanel(QWidget):
             self.controls_layout.addStretch(1)
         self.controls_container.setVisible(rendered_any)
 
-    def _show_control(self, control: dict[str, Any]) -> bool:
-        parameter_id = control["controlParameter"]
+    def _show_control(self, control: pfig.Control) -> bool:
+        parameter_id = control.parameter
         parameter = self.runtime.control_parameters.get(parameter_id)
         if parameter is None:
             return False
-        kind = control_parameter_data_type_kind(parameter)
-        label = QLabel(control.get("label") or parameter.get("label") or parameter_id)
+        kind = parameter.KIND
+        label = QLabel(control.label or parameter.label or parameter_id)
 
         if kind == "discrete":
-            discrete_parameter = parameter["dataType"]
             combo = QComboBox()
-            for option in discrete_parameter["options"]:
-                combo.addItem(option["label"] or option["value"], option["value"])
+            for option in parameter.options:
+                combo.addItem(option.label or option.value, option.value)
 
             current_value = self.runtime.control_parameter_value(parameter_id)
             current_index = combo.findData(current_value)
@@ -4893,8 +4886,7 @@ class InteractiveFigureViewPanel(QWidget):
             return True
 
         if kind in ("integer", "float"):
-            data_type_payload = parameter["dataType"]
-            _, minimum, maximum = control_parameter_default_min_max(data_type_payload, kind)
+            minimum, maximum = parameter.min, parameter.max
             current_value = self.runtime.control_parameter_value(parameter_id)
 
             slider = QSlider(Qt.Horizontal)

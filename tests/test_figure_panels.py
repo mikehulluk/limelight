@@ -17,6 +17,7 @@ from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import FigureViewAction, LimelightProject
+from conftest import package_figure
 
 
 def _two_panel_package(tmp_path: Path) -> Path:
@@ -183,8 +184,9 @@ def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
 def test_figure_aspect_grows_with_each_panel() -> None:
     from limelight.app import figure_aspect
 
-    def spec(n: int) -> dict:
-        return {"axesSpecs": [{} for _ in range(n)]}
+    def spec(n: int) -> pfig.Figure:
+        axis = pfig.ContinuousAxis()
+        return pfig.Figure(id="f", title="f", panels=[pfig.Panel(id=f"p{i}", x=axis, y=axis) for i in range(n)])
 
     assert figure_aspect(None) == 0.58
     assert figure_aspect(spec(1)) == 0.58
@@ -256,14 +258,13 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
     validate_manifest_semantics(manifest, package.datasets())
-    [figure_spec] = manifest["figures"]
-    assert figure_spec["size"] == {"width": {"value": 50.0, "unit": "percent"}, "aspect": 1.25}
+    figure_spec = package_figure(folder)
+    assert figure_spec.size == pfig.Size(width=pfig.Percent(value=50.0), aspect=1.25)
     assert figure_aspect(figure_spec) == 1.25
     assert figure_width_px(figure_spec, 800, 96.0) == 400
 
     folder = _sized_package(tmp_path / "mm", size=FigureSize(width=ImageWidth.millimetres(50.8)))
-    with open_limelight(folder) as package:
-        [figure_spec] = package.manifest_json()["figures"]
+    figure_spec = package_figure(folder)
     assert figure_width_px(figure_spec, 800, 96.0) == 192  # 2 inches at 96 dpi
     assert figure_width_px(figure_spec, 800, 192.0) == 384  # and at a zoomed resolution
     assert figure_width_px(figure_spec, 100, 96.0) == 100  # never wider than the column

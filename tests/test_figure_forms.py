@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import package_figure
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_controls
 from limelight.reader import LimelightError, open_limelight
@@ -46,14 +47,13 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
 
-    [figure_spec] = manifest["figures"]
-    first, second = figure_spec["formSpecs"]
-    assert first["title"] == "Series" and second["caption"] == "How it is drawn."
+    first, second = package_figure(folder).forms
+    assert first.title == "Series" and second.caption == "How it is drawn."
 
     # And the app reads both, in order.
-    forms = figure_controls(runtime.figure_specs["fig"])
-    assert [form["title"] for form in forms] == ["Series", "Display"]
-    assert [control["controlParameter"] for form in forms for control in form["controls"]] == ["pick", "level"]
+    forms = figure_controls(runtime.figures["fig"].figure)
+    assert [form.title for form in forms] == ["Series", "Display"]
+    assert [control.parameter for form in forms for control in form.controls] == ["pick", "level"]
 
 
 def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Path) -> None:
@@ -74,11 +74,9 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
 
-    by_id = {figure["id"]: figure for figure in manifest["figures"]}
-    [form_spec] = by_id["with"]["formSpecs"]
-    assert form_spec["title"] == "Controls"
-    assert "frame" not in form_spec
-    assert by_id["without"]["formSpecs"] == []
+    [form_spec] = package_figure(folder, "with").forms
+    assert form_spec.title == "Controls"
+    assert package_figure(folder, "without").forms == ()
 
 
 # --- the parameters' one check ---------------------------------------------------

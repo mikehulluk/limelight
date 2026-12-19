@@ -41,10 +41,10 @@ def _preview(folder: Path):
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
-        [table_view_spec] = runtime.figure_specs["table"]["tableViewSpecs"]
+        table_view_spec = runtime.figures["table"].figure.table
         preview = runtime.table_preview(
-            table_view_spec["data"],
-            table_view_spec.get("columns"),
+            table_view_spec.data,
+            None if table_view_spec.columns is None else list(table_view_spec.columns),
             limit=table_view_row_limit(table_view_spec),
             column_formats=table_view_column_formats(table_view_spec),
         )
@@ -68,7 +68,7 @@ def test_numeric_columns_are_known_by_dtype_and_aligned_right(tmp_path: Path) ->
 
     assert preview.column_kinds == ["text", "numeric", "numeric"]
     alignments = [table_view_column_alignment(table_view_spec, preview, index) for index in range(3)]
-    assert alignments == ["Left", "Right", "Right"]
+    assert alignments == ["left", "right", "right"]
     assert preview.rows[2] == ["2026-04-08", "2469.0", "2"]
 
 
@@ -102,7 +102,7 @@ def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
 def test_row_limit_round_trips_and_caps_the_rows(tmp_path: Path) -> None:
     manifest, table_view_spec, preview = _preview(_package(tmp_path, rows=10, row_limit=4))
 
-    assert table_view_spec["rowLimit"] == 4
+    assert table_view_spec.row_limit == 4
     assert len(preview.rows) == 4
     assert preview.total_rows == 10
     assert preview.truncated

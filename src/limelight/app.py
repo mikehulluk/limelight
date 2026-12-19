@@ -27,10 +27,9 @@ from .datasets import (
 )
 from .logging_config import configure_logging
 from .reader import LimelightError, LimelightPackage, open_limelight
+from . import pfig_adapter
 from .semantic import (
     figure_packages,
-    control_parameter_data_type_kind,
-    control_parameter_default_min_max,
     optional_field,
 )
 from .story_markdown import (
@@ -255,73 +254,63 @@ def _normalize_columns_filter(column: str | Sequence[str] | None) -> list[str] |
     return list(column)
 
 
-def table_view_column_formats(table_view_spec: dict[str, Any] | None) -> dict[str, str]:
-    if table_view_spec is None:
+def _column_format(table: pfig.Table | None, column_name: str) -> pfig.ColumnFormat | None:
+    if table is not None:
+        for column_format in table.column_formats:
+            if column_format.column == column_name:
+                return column_format
+    return None
+
+
+def table_view_column_formats(table: pfig.Table | None) -> dict[str, str]:
+    """Each column's format spec, by column, where the table gives one."""
+    if table is None:
         return {}
-    return {
-        column_format["column"]: format_spec
-        for column_format in table_view_spec.get("columnFormats", [])
-        if (format_spec := column_format.get("format")) is not None
-    }
+    return {item.column: item.format for item in table.column_formats if item.format is not None}
 
 
 DEFAULT_TABLE_ROW_LIMIT = 2000
 
 
-def table_view_row_limit(table_view_spec: dict[str, Any] | None) -> int:
-    if table_view_spec is None:
+def table_view_row_limit(table: pfig.Table | None) -> int:
+    if table is None or table.row_limit is None:
         return DEFAULT_TABLE_ROW_LIMIT
-    row_limit = optional_field(table_view_spec, "rowLimit")
-    return DEFAULT_TABLE_ROW_LIMIT if row_limit is None else int(row_limit)
+    return int(table.row_limit)
 
 
-def table_view_column_width(table_view_spec: dict[str, Any] | None, column_name: str) -> tuple[str, float | None]:
+def table_view_column_width(table: pfig.Table | None, column_name: str) -> tuple[str, float | None]:
     """A column's width as ("auto", None), ("mm", millimetres) or ("share", share)."""
 
-    if table_view_spec is not None:
-        for column_format in table_view_spec.get("columnFormats", []):
-            if column_format["column"] == column_name:
-                width = optional_field(column_format, "width")
-                if isinstance(width, dict) and "widthMm" in width:
-                    return ("mm", float(width["widthMm"]))
-                if isinstance(width, dict) and "widthShare" in width:
-                    return ("share", float(width["widthShare"]))
-                break
+    column_format = _column_format(table, column_name)
+    width = None if column_format is None else column_format.width
+    if isinstance(width, pfig.Millimetres):
+        return ("mm", float(width.value))
+    if isinstance(width, pfig.Share):
+        return ("share", float(width.value))
     return ("auto", None)
 
 
-def table_view_column_alignment(
-    table_view_spec: dict[str, Any] | None, preview: TablePreview, column_index: int
-) -> str:
-    column_name = preview.columns[column_index]
-    if table_view_spec is not None:
-        for column_format in table_view_spec.get("columnFormats", []):
-            if column_format["column"] == column_name:
-                alignment = column_format.get("alignment")
-                if alignment is not None:
-                    return alignment
-                break
-    return "Right" if preview.column_kinds[column_index] == "numeric" else "Left"
+def table_view_column_alignment(table: pfig.Table | None, preview: TablePreview, column_index: int) -> str:
+    """"left", "center" or "right": as the table says, else numbers right and text left."""
+    column_format = _column_format(table, preview.columns[column_index])
+    if column_format is not None and column_format.alignment is not None:
+        return column_format.alignment
+    return "right" if preview.column_kinds[column_index] == "numeric" else "left"
 
 
-def table_view_header_styles(table_view_spec: dict[str, Any] | None) -> set[str]:
-    if table_view_spec is None:
-        return set()
-    return set(table_view_spec.get("headerStyle", []))
+def table_view_header_styles(table: pfig.Table | None) -> set[str]:
+    """The header row's styles: "bold", "italic"."""
+    return set() if table is None else set(table.header_style)
 
 
-def table_view_cell_styles(
-    table_view_spec: dict[str, Any] | None, row_index: int, column_index: int
-) -> set[str]:
-    if table_view_spec is None:
+def table_view_cell_styles(table: pfig.Table | None, row_index: int, column_index: int) -> set[str]:
+    """One cell's styles ("bold", "italic"): those of every cell style that selects it."""
+    if table is None:
         return set()
     styles: set[str] = set()
-    for rule in table_view_spec.get("cellStyles", []):
-        selector = rule["selector"]
-        row_match = selector.get("row") is None or selector["row"] == row_index
-        column_match = selector.get("column") is None or selector["column"] == column_index
-        if row_match and column_match:
-            styles.update(rule["styles"])
+    for rule in table.cell_styles:
+        if (rule.row is None or rule.row == row_index) and (rule.column is None or rule.column == column_index):
+            styles.update(rule.styles)
     return styles
 
 
@@ -362,19 +351,19 @@ class StoryFigureEntry:
         return f"{self.label} {self.number}. {self.caption}"
 
 
-def figure_spec_label(figure_spec: dict[str, Any]) -> str:
-    """The word a figure spec is numbered under: tables have their own count."""
+def figure_spec_label(figure: pfig.Figure) -> str:
+    """The word a figure is numbered under: tables have their own count."""
 
-    return "Table" if figure_spec.get("tableViewSpecs") else "Figure"
+    return "Table" if figure.table is not None else "Figure"
 
 
-def figure_list_caption(figure_spec: dict[str, Any]) -> str:
+def figure_list_caption(figure: pfig.Figure) -> str:
     """What the table of figures calls a figure."""
 
-    return optional_field(figure_spec, "caption") or figure_spec["title"]
+    return figure.caption or figure.title
 
 
-def figure_view_caption_markup(figure_spec: dict[str, Any], number: int | None, *, label_style: str = "") -> str:
+def figure_view_caption_markup(figure: pfig.Figure, number: int | None, *, label_style: str = "") -> str:
     """The caption under a figure view: its number, then its caption.
 
     A view with no caption is captioned with its title instead, so the number
@@ -383,9 +372,9 @@ def figure_view_caption_markup(figure_spec: dict[str, Any], number: int | None, 
 
     return figure_caption_markup(
         number,
-        figure_spec.get("caption") or figure_spec["title"],
+        figure.caption or figure.title,
         label_style=label_style,
-        label=figure_spec_label(figure_spec),
+        label=figure_spec_label(figure),
     )
 
 
@@ -548,7 +537,10 @@ class LimelightRuntime:
         # View > Debug Mode and from a figure window's toolbar; one flag, so
         # every window agrees.
         self.debug_ui = False
-        self.control_parameters = {item["id"]: item for item in manifest["controlParameters"]}
+        # The control parameters, pfig's model, by id: each is shared by
+        # every figure that uses it.
+        self.control_parameters: dict[str, pfig.Parameter] = {
+            item["id"]: pfig_adapter.parameter(item) for item in manifest["controlParameters"]}
         self.control_parameter_values = {
             control_parameter_id: self._default_control_parameter_value(control_parameter)
             for control_parameter_id, control_parameter in self.control_parameters.items()
@@ -557,8 +549,6 @@ class LimelightRuntime:
         # The datasets, seriessource RecordingSpecs by id: every spec is made
         # when the package opens; values are read when first drawn.
         self.datasets: dict[str, ss.RecordingSpec] = package.datasets()
-        manifest_figure_specs = manifest["figures"]
-        self.figure_specs = {item["id"]: item for item in manifest_figure_specs}
         # Each figure as pfig's model: its document, with its views and the
         # parameters it uses. What the renderers draw.
         self.figures: dict[str, pfig.FigurePackage] = figure_packages(manifest, self.datasets)
@@ -567,17 +557,8 @@ class LimelightRuntime:
             view.id: (figure_id, view) for figure_id, package in self.figures.items() for view in package.views
             if view.id in {item["id"] for item in manifest["figureViews"]}
         }
-        self.figure_views = {item["id"]: item for item in manifest["figureViews"]}
-        self.figure_spec_order = [
-            figure_spec["id"]
-            for figure_spec in manifest_figure_specs
-        ]
-        self.figure_order = self.figure_spec_order
-        self.figure_spec_indices = {
-            figure_spec_id: index
-            for index, figure_spec_id in enumerate(self.figure_spec_order, start=1)
-        }
-        self.figure_indices = self.figure_spec_indices
+        # The figures in the order the project lists them.
+        self.figure_order = list(self.figures)
 
         story = manifest["story"]
         self.story_path = story["documentPath"]
@@ -608,19 +589,18 @@ class LimelightRuntime:
             for block in self.story_blocks
             if _is_story_figure_block(block)
         ]
-        problem = unknown_story_figure_views(self.story_markdown, self.figure_views, self.figure_specs)
+        problem = unknown_story_figure_views(self.story_markdown, self.views, self.figures)
         if problem is not None:
             raise LimelightError(f"Story document {self.story_path!r}: {problem}")
 
         # Every "Figure N." and "Table N." is worked out here, from the story,
         # in the order a reader meets each view and image; the manifest stores
         # none of them. Tables are counted on their own.
-        table_spec_ids = {spec_id for spec_id, spec in self.figure_specs.items() if spec.get("tableViewSpecs")}
         self._figure_view_numbers: dict[str, int] = {}
         self._image_numbers: dict[str, int] = {}
         for item in numbered_story_items(
             self.story_markdown,
-            is_table=lambda view_id: (self.figure_views.get(view_id) or {}).get("ref") in table_spec_ids,
+            is_table=self._is_table_view,
         ):
             numbers = self._figure_view_numbers if item.kind == "figureView" else self._image_numbers
             numbers.setdefault(item.key, item.number)
@@ -639,7 +619,7 @@ class LimelightRuntime:
                     f"Story document {self.story_path!r} references image {reference.src!r}, "
                     "which is not a declared asset"
                 )
-        self.story_figure_entries = self._figure_entries(table_spec_ids)
+        self.story_figure_entries = self._figure_entries()
         # Story images are read from the package and base64 encoded on demand,
         # from the markdown render worker, so the cache needs a lock like the
         # others here.
@@ -663,14 +643,12 @@ class LimelightRuntime:
             raise KeyError(f"Unknown dataset {dataset_id!r}")
         return spec
 
-    def _default_control_parameter_value(self, control_parameter: dict[str, Any]) -> str | int | float:
-        data_type = control_parameter["dataType"]
-        kind = control_parameter_data_type_kind(control_parameter)
-        if kind == "discrete":
-            default = data_type.get("default")
-            return default if default is not None else data_type["options"][0]["value"]
-        default, _, _ = control_parameter_default_min_max(data_type, kind)
-        return int(default) if kind == "integer" else float(default)
+    def _default_control_parameter_value(self, control_parameter: pfig.Parameter) -> str | int | float:
+        if isinstance(control_parameter, pfig.DiscreteParameter):
+            return control_parameter.default
+        if isinstance(control_parameter, pfig.IntegerParameter):
+            return int(control_parameter.default)
+        return float(control_parameter.default)
 
     def close(self) -> None:
         self.package.close()
@@ -684,15 +662,13 @@ class LimelightRuntime:
             raise KeyError(f"Unknown control parameter {control_parameter_id!r}")
 
         normalized_value: str | int | float
-        data_type = control_parameter["dataType"]
-        kind = control_parameter_data_type_kind(control_parameter)
-        if kind == "discrete":
+        if isinstance(control_parameter, pfig.DiscreteParameter):
             normalized_value = str(value)
-            allowed = {str(option["value"]) for option in data_type["options"]}
+            allowed = {option.value for option in control_parameter.options}
             if normalized_value not in allowed:
                 raise ValueError(f"{normalized_value!r} is not a valid value for control parameter {control_parameter_id!r}")
         else:
-            if kind == "integer":
+            if isinstance(control_parameter, pfig.IntegerParameter):
                 if isinstance(value, bool):
                     raise ValueError(f"{value!r} is not a valid integer for control parameter {control_parameter_id!r}")
                 normalized_value = int(value)
@@ -701,7 +677,7 @@ class LimelightRuntime:
                 if float_value is None:
                     raise ValueError(f"{value!r} is not a valid float for control parameter {control_parameter_id!r}")
                 normalized_value = float_value
-            _, minimum, maximum = control_parameter_default_min_max(data_type, kind)
+            minimum, maximum = control_parameter.min, control_parameter.max
             if not minimum <= normalized_value <= maximum:
                 raise ValueError(
                     f"{normalized_value!r} is outside {minimum!r}..{maximum!r} for control parameter {control_parameter_id!r}"
@@ -753,13 +729,18 @@ class LimelightRuntime:
         cells = [column_cells(data.values[name], table.columns[name]) for name in names]
         return [dict(zip(names, row)) for row in zip(*cells)]
 
-    def table_view_preview(self, table_view_spec: dict[str, Any]) -> TablePreview:
-        """What a table view shows: its columns, rows and formats."""
+    def table_view_preview(self, table: pfig.Table) -> TablePreview:
+        """What a table figure shows: its columns (those it names, else every
+        column of the table it names, else of its dataset's first), rows and
+        formats."""
+        columns = table.columns
+        if columns is None and table.table is not None:
+            columns = self.dataset(table.data).table(table.table).columns.names()
         return self.table_preview(
-            table_view_spec["data"],
-            table_view_spec.get("columns"),
-            limit=table_view_row_limit(table_view_spec),
-            column_formats=table_view_column_formats(table_view_spec),
+            table.data,
+            None if columns is None else list(columns),
+            limit=table_view_row_limit(table),
+            column_formats=table_view_column_formats(table),
         )
 
     def table_preview(
@@ -942,11 +923,15 @@ class LimelightRuntime:
         )
         return series
 
-    def figure_spec_index(self, figure_spec_id: str) -> int | None:
-        return self.figure_spec_indices.get(figure_spec_id)
+    def figure_model(self, figure_id: str | None) -> pfig.Figure | None:
+        """Figure `figure_id` (pfig's model), or None if there is no such figure."""
+        package = self.figures.get(figure_id) if figure_id is not None else None
+        return None if package is None else package.figure
 
-    def figure_index(self, figure_id: str) -> int | None:
-        return self.figure_spec_index(figure_id)
+    def _is_table_view(self, view_id: str) -> bool:
+        """Whether a view is of a table figure (tables are numbered on their own)."""
+        found = self.views.get(view_id)
+        return found is not None and self.figures[found[0]].figure.table is not None
 
     def image_number(self, src: str) -> int | None:
         """The figure number of a story image, if it has one.
@@ -959,7 +944,7 @@ class LimelightRuntime:
             return None
         return self._image_numbers.get(src)
 
-    def _figure_entries(self, table_spec_ids: set[str]) -> list[StoryFigureEntry]:
+    def _figure_entries(self) -> list[StoryFigureEntry]:
         """The table of figures: each figure and table once, where a reader first meets it."""
 
         image_references = {
@@ -970,12 +955,12 @@ class LimelightRuntime:
         entries: dict[tuple[str, str], StoryFigureEntry] = {}
         for item in numbered_story_items(
             self.story_markdown,
-            is_table=lambda view_id: (self.figure_views.get(view_id) or {}).get("ref") in table_spec_ids,
+            is_table=self._is_table_view,
         ):
             if (item.kind, item.key) in entries:
                 continue
             if item.kind == "figureView":
-                figure_spec = self.figure_specs[self.figure_views[item.key]["ref"]]
+                figure_spec = self.figures[self.views[item.key][0]].figure
                 caption = figure_list_caption(figure_spec)
                 anchor = item.key
                 label = figure_spec_label(figure_spec)
@@ -1048,12 +1033,12 @@ class LimelightRuntime:
             self._image_data_urls[src] = data_url
         return data_url
 
-    def figure_view_number(self, figure_view: dict[str, Any]) -> int | None:
+    def figure_view_number(self, figure_view_id: str) -> int | None:
         """The number printed for one figure view: its place among the figures,
         or the tables, as the story shows them. None for a view the story never shows.
         """
 
-        return self._figure_view_numbers.get(figure_view["id"])
+        return self._figure_view_numbers.get(figure_view_id)
 
     def figure_view_heading(self, figure_spec_id: str, *, index: int | None = None) -> str:
         """How one figure is titled, with its number when it has one.
@@ -1065,8 +1050,8 @@ class LimelightRuntime:
         which is exactly what the Figures tab used to show.
         """
 
-        figure_spec = self.figure_specs[figure_spec_id]
-        title = figure_spec["title"]
+        figure_spec = self.figures[figure_spec_id].figure
+        title = figure_spec.title
         if index is None:
             return title
         return f"{figure_spec_label(figure_spec)} {index}. {title}"
@@ -1107,47 +1092,44 @@ class LimelightRuntime:
         """
 
         return figure_view_caption_markup(
-            self.figure_specs[figure_spec_id],
+            self.figures[figure_spec_id].figure,
             index,
             label_style=self.typography.caption_label.inline_css(self.fonts),
         )
 
-    def figure_views_for_spec(self, figure_spec_id: str) -> list[dict[str, Any]]:
-        """Every figure view rendering one spec, in the order a reader meets them.
+    def figure_views_for_spec(self, figure_spec_id: str) -> list[str]:
+        """The id of every view of one figure, in the order a reader meets them.
 
         Views the story never shows have no number and come last.
         """
 
-        views = [
-            figure_view
-            for figure_view in self.figure_views.values()
-            if figure_view["ref"] == figure_spec_id
-        ]
+        views = [view_id for view_id, (figure_id, _) in self.views.items() if figure_id == figure_spec_id]
         return sorted(
             views,
-            key=lambda view: (
-                self.figure_view_number(view) is None,
-                self.figure_view_number(view) or 0,
+            key=lambda view_id: (
+                self.figure_view_number(view_id) is None,
+                self.figure_view_number(view_id) or 0,
             ),
         )
 
-    def figure_view_by_id(self, figure_view_id: str) -> dict[str, Any]:
-        figure_view = self.figure_views.get(figure_view_id)
-        if figure_view is None:
+    def figure_view_by_id(self, figure_view_id: str) -> tuple[str, pfig.View]:
+        """A view, with the id of the figure it is of."""
+        found = self.views.get(figure_view_id)
+        if found is None:
             raise LimelightError(f"Unknown FigureView {figure_view_id!r}")
-        return figure_view
+        return found
 
     def figure_view_state(self, block: Any) -> StoryFigureViewState | None:
         """The figure view a story block places; None for a block of text."""
 
         if not isinstance(block, dict) or "figureView" not in block:
             return None
-        figure_view = self.figure_view_by_id(block["figureView"])
+        figure_id, view = self.figure_view_by_id(block["figureView"])
         return StoryFigureViewState(
-            figure_view_id=figure_view["id"],
-            figure_id=figure_view["ref"],
-            index=self.figure_view_number(figure_view),
-            actions=self.views[figure_view["id"]][1].actions,
+            figure_view_id=view.id,
+            figure_id=figure_id,
+            index=self.figure_view_number(view.id),
+            actions=view.actions,
         )
 
 
@@ -1161,51 +1143,40 @@ FIGURE_PANEL_ASPECT = 0.58
 FIGURE_EXTRA_PANEL_ASPECT = 0.47
 
 
-def figure_aspect(figure_spec: dict[str, Any] | None) -> float:
+def figure_aspect(figure: pfig.Figure | None) -> float:
     """Height as a fraction of width for a figure.
 
     The figure's own `size.aspect` when it gives one; otherwise from how many
     panels it stacks.
     """
-    if figure_spec is None:
+    if figure is None:
         return FIGURE_PANEL_ASPECT
-    size = optional_field(figure_spec, "size") or {}
-    aspect = optional_field(size, "aspect")
-    if aspect is not None:
-        return float(aspect)
-    panels = sum(1 for spec in figure_spec["axesSpecs"] if optional_field(spec, "frame") is None)
+    if figure.size is not None and figure.size.aspect is not None:
+        return float(figure.size.aspect)
+    panels = sum(1 for panel in figure.panels if panel.frame is None)
     return FIGURE_PANEL_ASPECT + FIGURE_EXTRA_PANEL_ASPECT * max(0, panels - 1)
 
 
-def figure_width_px(figure_spec: dict[str, Any] | None, column_px: int, dots_per_inch: float) -> int:
+def figure_width_px(figure: pfig.Figure | None, column_px: int, dots_per_inch: float) -> int:
     """The pixels a figure is drawn across, within a column `column_px` wide.
 
     `size.width` in millimetres is a physical width, resolved at the
     resolution the column is laid out at; in percent it is of the column.
     Neither exceeds the column; without one the figure fills it.
     """
-    if figure_spec is None:
-        return column_px
-    size = optional_field(figure_spec, "size") or {}
-    width = optional_field(size, "width")
+    width = None if figure is None or figure.size is None else figure.size.width
     if width is None:
         return column_px
-    if width["unit"] == "millimetres":
-        pixels = mm_to_px(float(width["value"]), dots_per_inch)
+    if isinstance(width, pfig.Millimetres):
+        pixels = mm_to_px(float(width.value), dots_per_inch)
     else:
-        pixels = int(round(column_px * float(width["value"]) / 100.0))
+        pixels = int(round(column_px * float(width.value) / 100.0))
     return max(1, min(column_px, pixels))
 
 
-def figure_controls(figure_spec: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {
-            "title": form_spec.get("title"),
-            "caption": form_spec.get("caption"),
-            "controls": form_spec["controls"],
-        }
-        for form_spec in figure_spec["formSpecs"]
-    ]
+def figure_controls(figure: pfig.Figure) -> tuple[pfig.Form, ...]:
+    """A figure's forms of controls, in order."""
+    return figure.forms
 
 
 def axis_label(axis: pfig.Axis) -> str:

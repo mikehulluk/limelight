@@ -224,12 +224,12 @@ def _render_preview(project: Any, figure_id: str, context: FigureContext | None)
         package = open_limelight(str(folder))
         manifest, _ = package.checked()
         runtime = LimelightRuntime(package, manifest)
-        spec = runtime.figure_specs[figure_id]
+        spec = runtime.figures[figure_id].figure
         page = printed_page(runtime)
         width = figure_width_px(spec, page.content_width_px, CSS_PIXELS_PER_INCH)
         height = int(width * figure_aspect(spec))
-        if spec.get("tableViewSpecs") and not spec.get("axesSpecs"):
-            figure = _table_preview_figure(runtime, spec, width)
+        if spec.table is not None:
+            figure = _table_preview_figure(runtime, spec.table, width)
         else:
             figure = static_figure_view(
                 runtime,
@@ -253,7 +253,7 @@ def _render_preview(project: Any, figure_id: str, context: FigureContext | None)
         return output.getvalue()
 
 
-def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any:
+def _table_preview_figure(runtime: Any, table_spec: pfig.Table, width: int) -> Any:
     """A table figure's first table, with the cells `LL pdf` sets, drawn as a matplotlib table."""
     from matplotlib.figure import Figure
 
@@ -262,7 +262,6 @@ def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any
         table_view_header_styles,
     )
 
-    table_spec = spec["tableViewSpecs"][0]
     preview = runtime.table_view_preview(table_spec)
     headers = preview.headers or preview.columns
     row_height_px = 22
@@ -279,7 +278,7 @@ def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any
         bbox=(0.0, 1.0 - row_height_px * (len(preview.rows) + 1) / height, 1.0, row_height_px * (len(preview.rows) + 1) / height),
     )
     table.auto_set_font_size(False)
-    bold = "Bold" in table_view_header_styles(table_spec)
+    bold = "bold" in table_view_header_styles(table_spec)
     # Each column as wide as its longest text, in proportion.
     lengths = [
         max(len(str(text)) for text in [header, *(row[index] for row in preview.rows)]) + 2

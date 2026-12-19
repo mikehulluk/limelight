@@ -281,3 +281,21 @@ def https_server(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
 def view_of(project, ref: str, *, id: str):
     """A view of the project's figure `ref`, for `project.add_figure_view`."""
     return next(spec for spec in project.figures if spec.id == ref).view(id=id)
+
+
+def package_figures(folder) -> dict[str, Any]:
+    """The figures of the package at `folder`, pfig's model (`pfig.FigurePackage`), by id."""
+    from limelight.reader import open_limelight
+    from limelight.semantic import figure_packages
+
+    with open_limelight(folder) as package:
+        return figure_packages(package.manifest_json(), package.datasets())
+
+
+def package_figure(folder, figure_id: str | None = None) -> Any:
+    """One figure of the package at `folder` (its only one, unless `figure_id` says which), a `pfig.Figure`."""
+    figures = package_figures(folder)
+    if figure_id is None:
+        [package] = figures.values()
+        return package.figure
+    return figures[figure_id].figure

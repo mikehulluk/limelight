@@ -20,6 +20,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, Mapping, Sequence
 
+import pfig
+
 from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM, MM_PER_INCH
 from .app import (
     CSS_PIXELS_PER_INCH,
@@ -549,23 +551,23 @@ def _figure_typst(
 ) -> str:
     """A figure's block. ``marker`` goes first inside it, or before a notice in its place."""
 
-    figure_spec = runtime.figure_specs.get(state.figure_id)
+    figure_spec = runtime.figure_model(state.figure_id)
     if figure_spec is None:
         if problems is not None:
             problems.append(f"Unknown figure {state.figure_id!r}")
         return marker + _notice_typst(f"Unknown figure {state.figure_id!r}")
 
     caption = typst_caption(
-        state.index, figure_spec.get("caption") or figure_spec["title"], label=figure_spec_label(figure_spec)
+        state.index, figure_spec.caption or figure_spec.title, label=figure_spec_label(figure_spec)
     )
     caption_argument = f", caption: [{caption}]" if caption else ""
     heading = runtime.figure_view_heading(state.figure_id, index=state.index)
     try:
-        if figure_spec["tableViewSpecs"]:
+        if figure_spec.table is not None:
             # Tables carry no drawn-in title, so they get one of their own.
             body = (
-                f"[{marker}#ll-table-heading[{typst_text(figure_spec['title'])}]\n"
-                f"{_table_view_typst(runtime, figure_spec)}]"
+                f"[{marker}#ll-table-heading[{typst_text(figure_spec.title)}]\n"
+                f"{_table_view_typst(runtime, figure_spec.table)}]"
             )
             # A table may be longer than a page, so it runs on across pages
             # (repeating its header row) instead of being kept in one piece.
@@ -586,7 +588,7 @@ def _figure_image_typst(
     runtime: LimelightRuntime,
     figure_options: FigurePdfOptions,
     state: Any,
-    figure_spec: dict[str, Any],
+    figure_spec: pfig.Figure,
     page: PrintedPage,
     root: Path,
 ) -> tuple[str, str]:
@@ -640,8 +642,7 @@ def _cell_typst(value: str) -> str:
     return " \\ ".join(typst_text(line) for line in value.split("\n"))
 
 
-def _table_view_typst(runtime: LimelightRuntime, figure_spec: dict[str, Any]) -> str:
-    table_view_spec = figure_spec["tableViewSpecs"][0]
+def _table_view_typst(runtime: LimelightRuntime, table_view_spec: pfig.Table) -> str:
     preview = runtime.table_view_preview(table_view_spec)
 
     alignments = ", ".join(
@@ -675,15 +676,15 @@ def _table_view_typst(runtime: LimelightRuntime, figure_spec: dict[str, Any]) ->
 
 
 def _styled(markup: str, styles: set[str]) -> str:
-    if "Bold" in styles:
+    if "bold" in styles:
         markup = f"#text(weight: 700)[{markup}]"
-    if "Italic" in styles:
+    if "italic" in styles:
         markup = f"#emph[{markup}]"
     return markup
 
 
 def _alignment_typst(alignment: str) -> str:
-    return {"Left": "left", "Center": "center", "Right": "right"}[alignment]
+    return {"left": "left", "center": "center", "right": "right"}[alignment]
 
 
 def _notice_typst(message: str) -> str:

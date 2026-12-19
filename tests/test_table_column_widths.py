@@ -52,7 +52,7 @@ def _manifest_and_spec(folder: Path):
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
-        [table_view_spec] = runtime.figure_specs["table"]["tableViewSpecs"]
+        table_view_spec = runtime.figures["table"].figure.table
     return manifest, table_view_spec
 
 
@@ -63,10 +63,10 @@ def _table_widget(folder: Path, width: int):
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest_json())
-        [table_view_spec] = runtime.figure_specs["table"]["tableViewSpecs"]
+        table_view_spec = runtime.figures["table"].figure.table
         preview = runtime.table_preview(
-            table_view_spec["data"],
-            table_view_spec.get("columns"),
+            table_view_spec.data,
+            None if table_view_spec.columns is None else list(table_view_spec.columns),
             limit=table_view_row_limit(table_view_spec),
             column_formats=table_view_column_formats(table_view_spec),
         )
@@ -112,9 +112,8 @@ def test_a_non_positive_width_is_refused_by_the_writer(make) -> None:
 
 
 def test_a_non_positive_width_in_a_manifest_is_rejected(tmp_path: Path) -> None:
-    manifest, table_view_spec = _manifest_and_spec(_package(tmp_path, ColumnFormat(column="event", width=ColumnWidth.mm(30.0))))
-    table_view_spec["columnFormats"][0]["width"] = {"widthMm": 0.0}
-    manifest["figures"][0]["tableViewSpecs"][0] = table_view_spec
+    manifest, _ = _manifest_and_spec(_package(tmp_path, ColumnFormat(column="event", width=ColumnWidth.mm(30.0))))
+    manifest["figures"][0]["tableViewSpecs"][0]["columnFormats"][0]["width"] = {"widthMm": 0.0}
 
     with pytest.raises(LimelightError, match="must be greater than 0"):
         validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
