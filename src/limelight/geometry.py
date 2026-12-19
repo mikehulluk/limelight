@@ -36,31 +36,15 @@ class PageGeometry:
     text column. ``margin_lr_mm`` is the space either side of the column and
     ``margin_tb_mm`` the space above and below it. ``None`` means "not a
     physical measurement": a width fills whatever the document is shown in,
-    and a height runs as long as the content.
+    and a height runs as long as the content. `PageGeometry(...)` is a page
+    of a fixed size, broken across pages like A4; `continuous` and `fluid`
+    run as long as the content.
     """
 
     width_mm: float | None = DEFAULT_PAGE_WIDTH_MM
     height_mm: float | None = DEFAULT_PAGE_HEIGHT_MM
     margin_lr_mm: float = DEFAULT_PAGE_MARGIN_MM
     margin_tb_mm: float = DEFAULT_PAGE_MARGIN_MM
-
-    @classmethod
-    def paged(
-        cls,
-        *,
-        width_mm: float = DEFAULT_PAGE_WIDTH_MM,
-        height_mm: float = DEFAULT_PAGE_HEIGHT_MM,
-        margin_lr_mm: float = DEFAULT_PAGE_MARGIN_MM,
-        margin_tb_mm: float = DEFAULT_PAGE_MARGIN_MM,
-    ) -> "PageGeometry":
-        """A page of a fixed size, broken across pages like A4."""
-
-        return cls(
-            width_mm=width_mm,
-            height_mm=height_mm,
-            margin_lr_mm=margin_lr_mm,
-            margin_tb_mm=margin_tb_mm,
-        )
 
     @classmethod
     def continuous(

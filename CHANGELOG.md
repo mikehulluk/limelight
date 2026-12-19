@@ -98,6 +98,14 @@ versions may break things.
   by `ss.write_json` (the same bytes as before) and a code tokens file and
   a GeoJSON layer are read by `ss.read_json`, strictly: a duplicate key or
   a lone surrogate is refused.
+- **One way to say each thing.** `PageGeometry.paged(...)` →
+  `PageGeometry(...)`; `FigureContext.default()` → `FigureContext()`;
+  `mpl_subplots(share_x=, share_y=)` → `mpl_subplots(x_group=,
+  y_group=)`, which no longer reads like matplotlib's `sharex`;
+  `limelight.StatusCode` → `seriessource.StatusCode`;
+  `limelight.summary_statistics` is gone (example 1 has its own).
+  `project.add_control_parameter(p)` returns the parameter as the project
+  holds it, pfig's model, as the other `add_*` methods do (was `p`).
 - Gone: `FigureSpec`, `carried_control_parameters`,
   `LimelightProject.figure_document` (`limelight.writer.figure_document`),
   `pfig_values.CALENDARS`.

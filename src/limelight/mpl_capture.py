@@ -2565,8 +2565,8 @@ def mpl_subplots(
     *,
     sharex: bool | str = False,
     sharey: bool | str = False,
-    share_x: str | None = None,
-    share_y: str | None = None,
+    x_group: str | None = None,
+    y_group: str | None = None,
     squeeze: bool = True,
     dataset: "CapturingDataset | None" = None,
     **kwargs: Any,
@@ -2577,8 +2577,9 @@ def mpl_subplots(
     squeezed as `nrows`/`ncols`/`squeeze` say - so existing code
     (`fig, (ax1, ax2) = subplots(2, 1)`, `axs[0, 1]`, `axs.flat`) is
     unaffected. `sharex`/`sharey` link the panels' axes in the real figure
-    as they do in matplotlib (`True`, `"col"`, `"row"`); `share_x`/
-    `share_y` name that group explicitly. A single column's `height_ratios`
+    as they do in matplotlib (`True`, `"col"`, `"row"`); `x_group`/
+    `y_group` name that group, the axes' `share_group` (a panel with an
+    x axis in a named group pans and zooms with the others in it). A single column's `height_ratios`
     become the panels' heights; a grid of more than one column keeps the
     layout matplotlib gives it, each panel placed where the preview has it.
 
@@ -2598,8 +2599,8 @@ def mpl_subplots(
     uncaptured = _Uncaptured("subplots")
     height_ratios = kwargs.get("height_ratios") or (kwargs.get("gridspec_kw") or {}).get("height_ratios")
 
-    x_groups = _share_groups(nrows, ncols, sharex, share_x, axis="x")
-    y_groups = _share_groups(nrows, ncols, sharey, share_y, axis="y")
+    x_groups = _share_groups(nrows, ncols, sharex, x_group, axis="x")
+    y_groups = _share_groups(nrows, ncols, sharey, y_group, axis="y")
     dataset = dataset if dataset is not None else CapturingDataset()
     wrapped = np.empty((nrows, ncols), dtype=object)
     panels: list[CapturingAxes] = []

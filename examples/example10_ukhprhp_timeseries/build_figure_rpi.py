@@ -11,7 +11,7 @@ from limelight.build import step
 def main() -> None:
     out = step(__file__)
     package = read_dataset(dataset_path("uk-rpi-index"))
-    fig, ax = mpl_subplots(share_x="rpi-calendar-day", figsize=(8, 4))
+    fig, ax = mpl_subplots(x_group="rpi-calendar-day", figsize=(8, 4))
     ax.plot(package["date"], package["annual-yoy-change"], label="Annual RPI YoY")
     ax.plot(package["date"], package["monthly-yoy-change"], label="Monthly RPI YoY")
     ax.set_xlabel("Date")

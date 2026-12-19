@@ -3,7 +3,6 @@ from __future__ import annotations
 import builtins
 import hashlib
 import logging
-import math
 import re
 import shutil
 import dataclasses
@@ -79,26 +78,6 @@ def write_datasets(datasets: Iterable[Dataset], package_root: Path, *, bundle: b
     return written
 
 
-def summary_statistics(values: Sequence[float]) -> dict[str, float]:
-    """Compute min/max/mean/sd (population standard deviation) for `values`.
-
-    Intended for precomputing small summary tables at example-build time -
-    the result is ordinary Python data meant to be written straight into an
-    column()/pfig.Table, not evaluated by any Limelight runtime transform.
-    """
-    if not values:
-        raise ValueError("summary_statistics requires at least one value")
-    count = len(values)
-    mean = sum(values) / count
-    variance = sum((value - mean) ** 2 for value in values) / count
-    return {
-        "min": min(values),
-        "max": max(values),
-        "mean": mean,
-        "sd": math.sqrt(variance),
-    }
-
-
 def _code_tokens_path(code_id: str) -> str:
     from .story_syntax import CODE_TOKENS_DIR
 
@@ -136,11 +115,6 @@ class FigureContext:
     def __post_init__(self) -> None:
         if self.preview_dpi <= 0:
             raise ValueError(f"preview_dpi must be more than zero, not {self.preview_dpi}")
-
-    @classmethod
-    def default(cls) -> "FigureContext":
-        """The context when nothing says otherwise: an A4 page and the built-in typography."""
-        return cls()
 
     @classmethod
     def from_project(cls, project: "LimelightProject") -> "FigureContext":
@@ -1166,7 +1140,7 @@ class LimelightProject:
     def story_markdown(self) -> str | None:
         return self._story_markdown
 
-    def add_control_parameter(self, parameter: ControlParameter) -> ControlParameter:
+    def add_control_parameter(self, parameter: ControlParameter) -> pfig.Parameter:
         """Add a control parameter, made with `ControlParameter.discrete(...)` and the like.
 
         A figure brings the parameters it uses - in a `visible_when=` match,
@@ -1176,8 +1150,9 @@ class LimelightProject:
         """
         if not isinstance(parameter, ControlParameter):
             raise TypeError(f"add_control_parameter takes a ControlParameter, not {type(parameter).__name__}")
-        self._add_parameter(parameter.build())
-        return parameter
+        model = parameter.build()
+        self._add_parameter(model)
+        return self._control_parameters[model.id]
 
     def _add_parameter(self, parameter: pfig.Parameter) -> None:
         existing = self._control_parameters.setdefault(parameter.id, parameter)

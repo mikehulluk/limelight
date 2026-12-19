@@ -13,7 +13,7 @@ def main() -> None:
     package = read_dataset(dataset_path("uk-house-price-rent-inflation"))
     # The month-start dates as months: a monthly calendar axis.
     months = package["date"].astype("datetime64[M]")
-    fig, ax = mpl_subplots(share_x="calendar-month", figsize=(8, 4))
+    fig, ax = mpl_subplots(x_group="calendar-month", figsize=(8, 4))
     ax.plot(months, package["pipr"], label="PIPR")
     ax.plot(months, package["uk-hpi"], label="UK HPI")
     ax.set_xlabel("Month")

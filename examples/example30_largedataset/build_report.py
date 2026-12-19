@@ -23,7 +23,7 @@ def main() -> None:
             "re-leveling in the Qt app."
         ),
         authors=["Limelight examples"],
-        page=PageGeometry.paged(margin_lr_mm=5.0),
+        page=PageGeometry(margin_lr_mm=5.0),
         document_version="0.1",
     )
     project.add_dataset(SERIES_PACKAGE)

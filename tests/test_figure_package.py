@@ -188,7 +188,7 @@ def test_the_preview_follows_the_context(tmp_path: Path) -> None:
     default = size(None, "default.pfigf")
     # A4 with 15mm margins: a 180mm column at 150dpi.
     assert abs(default[0] - 180 / 25.4 * 150) <= 1
-    narrow = size(FigureContext(page=PageGeometry.paged(width_mm=110.0, margin_lr_mm=15.0), preview_dpi=100), "n.pfigf")
+    narrow = size(FigureContext(page=PageGeometry(width_mm=110.0, margin_lr_mm=15.0), preview_dpi=100), "n.pfigf")
     assert abs(narrow[0] - 80 / 25.4 * 100) <= 1
 
 

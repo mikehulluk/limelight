@@ -17,7 +17,7 @@ from limelight.writer import (
 
 
 def test_the_default_is_an_a4_page_the_built_in_typography_and_150_dpi() -> None:
-    context = FigureContext.default()
+    context = FigureContext()
     assert context == FigureContext()
     assert context.page == PageGeometry()
     assert (context.page.width_mm, context.page.height_mm) == (210.0, 297.0)
@@ -36,17 +36,17 @@ def test_from_project_takes_the_projects_page_and_typography() -> None:
 
 
 def test_from_a_default_project_is_the_default() -> None:
-    assert FigureContext.from_project(LimelightProject(title="t", authors=["Test"])) == FigureContext.default()
+    assert FigureContext.from_project(LimelightProject(title="t", authors=["Test"])) == FigureContext()
 
 
 def test_the_draft_watermark_is_on_however_the_context_is_made() -> None:
-    assert FigureContext.default().draft_watermark is True
+    assert FigureContext().draft_watermark is True
     assert FigureContext.from_project(LimelightProject(title="t", authors=["Test"])).draft_watermark is True
-    assert dataclasses.replace(FigureContext.default(), draft_watermark=False).draft_watermark is False
+    assert dataclasses.replace(FigureContext(), draft_watermark=False).draft_watermark is False
 
 
 def test_a_context_is_plain_immutable_data() -> None:
-    context = FigureContext.default()
+    context = FigureContext()
     with pytest.raises(dataclasses.FrozenInstanceError):
         context.preview_dpi = 300  # type: ignore[misc]
     assert hash(context) == hash(FigureContext())

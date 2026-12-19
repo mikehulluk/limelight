@@ -22,7 +22,7 @@ def main() -> None:
         subtitle="Placeholder package for map example development",
         description="Barebones Limelight package for developing map-oriented stories and figures.",
         authors=["Limelight examples"],
-        page=PageGeometry.paged(margin_lr_mm=5.0),
+        page=PageGeometry(margin_lr_mm=5.0),
         document_version="0.1",
     )
     wiki_map = Figure(

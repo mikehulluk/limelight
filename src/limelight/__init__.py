@@ -36,8 +36,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "column": (".datasets", "column"),
     "hdf_column": (".datasets", "hdf_column"),
     "SourceProvenance": (".writer", "SourceProvenance"),
-    "StatusCode": ("seriessource", "StatusCode"),
-    "summary_statistics": (".writer", "summary_statistics"),
     "Dataset": (".datasets", "Dataset"),
     "read_dataset": (".datasets", "read_dataset"),
     "write_dataset": (".datasets", "write_dataset"),

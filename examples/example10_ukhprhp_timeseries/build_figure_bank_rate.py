@@ -13,7 +13,7 @@ def main() -> None:
     steps = read_dataset(dataset_path("bank-rate-history-step"))
     changes = read_dataset(dataset_path("bank-rate-history"))
     # Dates on x, whole days, make a calendar-day axis.
-    fig, ax = mpl_subplots(share_x="bank-rate-date", figsize=(8, 4))
+    fig, ax = mpl_subplots(x_group="bank-rate-date", figsize=(8, 4))
     ax.plot(steps["date"], steps["rate"], label="Bank Rate")
     ax.scatter(changes["date"], changes["rate"], s=changes["dot-size"])
     ax.set_xlabel("Date")

@@ -158,7 +158,7 @@ def draw_figure(figure_number: int, package: Dataset) -> CapturingFigure:
     the raw values, their rolling mean and the values as dots, shown while the
     Scenario dropdown is on that scenario."""
 
-    fig, ax = mpl_subplots(share_x="performance-sample", figsize=(8, 4))
+    fig, ax = mpl_subplots(x_group="performance-sample", figsize=(8, 4))
     sample = package["sample"]
     for scenario_id, scenario_label in SCENARIOS:
         shown = SCENARIO.when(scenario_id)

@@ -20,7 +20,7 @@ def main() -> None:
     # The magnitude panel carries the story, so it gets twice the height of
     # the phase panel beneath it.
     fig, (magnitude, phase) = mpl_subplots(
-        2, 1, sharex=True, share_x="bode-frequency", height_ratios=[2.0, 1.0], figsize=(8, 6)
+        2, 1, sharex=True, x_group="bode-frequency", height_ratios=[2.0, 1.0], figsize=(8, 6)
     )
     for ax, prefix, suffix in ((magnitude, "magnitude-db", "Magnitude"), (phase, "phase-deg", "Phase")):
         for config in FILTERS:

@@ -7,10 +7,13 @@ refers to it.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Sequence
+
 from common import dataset_path
 from model import simulations
 
-from limelight import SourceProvenance, column, csv_dataset, summary_statistics, write_dataset
+from limelight import SourceProvenance, column, csv_dataset, write_dataset
 from limelight.build import step
 
 TITLES = {
@@ -20,6 +23,14 @@ TITLES = {
     "large-pulse-input-constant-state": ("Large pulse input from constant state", "Prey population", "Predator population"),
 }
 STATISTICS = ["min", "max", "mean", "sd"]
+
+
+def summary_statistics(values: Sequence[float]) -> dict[str, float]:
+    """The min, max, mean and (population) standard deviation of `values`."""
+    count = len(values)
+    mean = sum(values) / count
+    variance = sum((value - mean) ** 2 for value in values) / count
+    return {"min": min(values), "max": max(values), "mean": mean, "sd": math.sqrt(variance)}
 
 
 def main() -> None:

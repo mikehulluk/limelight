@@ -26,7 +26,7 @@ def main() -> None:
             "and cutoff frequencies."
         ),
         authors=["Limelight examples"],
-        page=PageGeometry.paged(margin_lr_mm=10.0),
+        page=PageGeometry(margin_lr_mm=10.0),
         document_version="0.1",
         typography=Typography(syntax=SYNTAX),
     )

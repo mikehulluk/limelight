@@ -28,7 +28,7 @@ from limelight.app import LimelightRuntime  # noqa: E402
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight  # noqa: E402
 from limelight.semantic import check_figures, verify_datasets  # noqa: E402
-from limelight import StatusCode  # noqa: E402
+from seriessource import StatusCode  # noqa: E402
 from limelight.writer import LimelightProject, Panel, hdf_column  # noqa: E402
 
 N = 20_000

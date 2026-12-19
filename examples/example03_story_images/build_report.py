@@ -26,7 +26,7 @@ def build_project() -> LimelightProject:
         title="Story Images",
         subtitle="Photographs and diagrams inside a story document",
         authors=["Limelight Examples"],
-        page=PageGeometry.paged(margin_lr_mm=10.0),
+        page=PageGeometry(margin_lr_mm=10.0),
         description="How images are authored, converted and numbered in a Limelight story.",
     )
 

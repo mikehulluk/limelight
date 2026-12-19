@@ -79,7 +79,7 @@ def _built_page(tmp_path: Path, geometry: PageGeometry) -> tuple[PageGeometry, d
 
 
 def test_the_writer_records_a_paged_document(tmp_path: Path) -> None:
-    geometry = PageGeometry.paged(width_mm=148.0, height_mm=210.0, margin_lr_mm=12.0, margin_tb_mm=18.0)
+    geometry = PageGeometry(width_mm=148.0, height_mm=210.0, margin_lr_mm=12.0, margin_tb_mm=18.0)
     page, written = _built_page(tmp_path, geometry)
 
     assert page == geometry

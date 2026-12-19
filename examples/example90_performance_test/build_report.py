@@ -103,7 +103,7 @@ def main() -> None:
             "plot rendering, CSV loading, and shared controls."
         ),
         authors=["Limelight examples"],
-        page=PageGeometry.paged(margin_lr_mm=5.0),
+        page=PageGeometry(margin_lr_mm=5.0),
         document_version="0.1",
     )
     figure_ids = []

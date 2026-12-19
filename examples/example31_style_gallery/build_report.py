@@ -26,7 +26,7 @@ def main() -> None:
             "categorical colorBy with per-category legend entries."
         ),
         authors=["Limelight examples"],
-        page=PageGeometry.paged(margin_lr_mm=5.0),
+        page=PageGeometry(margin_lr_mm=5.0),
         document_version="0.1",
     )
     for dataset_id in DATASETS:

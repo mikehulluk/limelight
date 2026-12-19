@@ -13,7 +13,7 @@ def main() -> None:
     out = step(__file__)
     signal = read_dataset(dataset_path("composite-signal"))
     time = signal["time"]
-    fig, ax = mpl_subplots(share_x="signal-time")
+    fig, ax = mpl_subplots(x_group="signal-time")
     ax.plot(time, signal["input-signal"], label="Input signal", alpha=0.3)
     for config in FILTERS:
         ax.plot(time, signal[f"output-{config.id}"], label=config.label, visible_when=FILTER.when(config.id))

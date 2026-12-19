@@ -12,7 +12,7 @@ from limelight.build import step
 def main() -> None:
     out = step(__file__)
     package = read_dataset(dataset_path("indexed-prices"))
-    fig, ax = mpl_subplots(share_x="trading-days", figsize=(8, 4.5))
+    fig, ax = mpl_subplots(x_group="trading-days", figsize=(8, 4.5))
     for ticker in CHIPS + PLATFORMS:
         ax.plot(package["date"], package[ticker], label=package.column(ticker).label)
     ax.set_yscale("log")

@@ -13,7 +13,7 @@ def main() -> None:
     out = step(__file__)
     package = read_dataset(dataset_path("share-prices"))
     # Whole days on x make a calendar-day axis, shared with the other price figure.
-    fig, (chips, platforms) = mpl_subplots(2, 1, sharex=True, share_x="trading-days", figsize=(8, 6))
+    fig, (chips, platforms) = mpl_subplots(2, 1, sharex=True, x_group="trading-days", figsize=(8, 6))
     for ax, title, tickers in ((chips, "Chip companies", CHIPS), (platforms, "Platform companies", PLATFORMS)):
         for ticker in tickers:
             ax.plot(package["date"], package[ticker], label=package.column(ticker).label)

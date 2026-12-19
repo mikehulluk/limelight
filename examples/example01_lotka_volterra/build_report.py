@@ -27,7 +27,7 @@ def main() -> None:
             "population cycles."
         ),
         authors=["Limelight examples"],
-        page=PageGeometry.paged(margin_lr_mm=10.0),
+        page=PageGeometry(margin_lr_mm=10.0),
         created="2026-08-05",
         document_version="0.1",
     )
