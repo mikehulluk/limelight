@@ -39,14 +39,13 @@ def _line_artist(folder: Path):
 
 
 def _drawn_line(folder: Path):
-    from limelight.figure_render import _draw_plot_contents
+    from limelight.figure_render import render_figure_view
 
     with open_limelight(folder) as package:
-        manifest = package.manifest()
-        runtime = LimelightRuntime(package, manifest)
-        [axes_spec] = runtime.figures["fig"].figure.panels
-        axes = Figure().add_subplot(111)
-        _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])
+        runtime = LimelightRuntime(package, package.manifest())
+        figure = Figure()
+        render_figure_view(runtime, figure, "fig")
+    [axes] = figure.axes
     [line] = axes.get_lines()
     return line
 
@@ -105,8 +104,7 @@ def test_the_linewidth_reaches_matplotlib_and_defaults_to_pfigs_one_and_a_half(t
 
 
 def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
-    from limelight.figure_render import _draw_plot_contents
-
+    from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="Log", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 10.0, 100.0]}))
@@ -115,9 +113,9 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
 
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest())
-        [axes_spec] = runtime.figures["fig"].figure.panels
-        axes = Figure().add_subplot(111)
-        _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])
+        figure = Figure()
+        render_figure_view(runtime, figure, "fig")
+    [axes] = figure.axes
 
     assert axes.get_yscale() == "log"
     assert axes.get_xscale() == "linear"

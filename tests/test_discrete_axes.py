@@ -40,14 +40,13 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
 
 
 def _drawn_axes(folder: Path):
-    from limelight.figure_render import _draw_plot_contents
+    from limelight.figure_render import render_figure_view
 
     with open_limelight(folder) as package:
-        manifest = package.manifest()
-        runtime = LimelightRuntime(package, manifest)
-        [axes_spec] = runtime.figures["fig"].figure.panels
-        axes = Figure().add_subplot(111)
-        _draw_plot_contents(runtime, axes, "fig", axes_spec, figure_view_actions=[])
+        runtime = LimelightRuntime(package, package.manifest())
+        figure = Figure()
+        render_figure_view(runtime, figure, "fig")
+    [axes] = figure.axes
     return axes
 
 
