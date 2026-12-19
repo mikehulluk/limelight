@@ -1629,15 +1629,14 @@ class LimelightProject:
         self.page = page if page is not None else PageGeometry()
         self.spacing = spacing if spacing is not None else StorySpacing()
         # The typography names fonts by id; the builtin ones it names are
-        # declared for it, so a project that says nothing gets a complete
+        # declared for it when the manifest is made (`fonts`), so it can be
+        # set at any time, a project that says nothing gets a complete
         # `fonts` list, and one that adds its own extends it.
         self.typography = typography if typography is not None else Typography()
+        # The fonts declared with add_*_font.
         self._fonts: list[Font] = []
         # A labelled code block's tokens by id: (line, start, length, label).
         self._code_tokens: dict[str, list[tuple[int, int, int, str]]] = {}
-        for font_id in self.typography.font_ids():
-            if font_id in builtin_fonts():
-                self.add_builtin_font(font_id)
         self.title = title
         self.authors = list(authors)
         self.subtitle = subtitle
@@ -1699,7 +1698,12 @@ class LimelightProject:
 
     @property
     def fonts(self) -> tuple[Font, ...]:
-        return tuple(self._fonts)
+        """The fonts the manifest declares: the builtin ones the typography
+        names (as it is now), then those added with `add_*_font`."""
+        added = {font.id for font in self._fonts}
+        named = [Font(id=font_id, family=builtin_fonts()[font_id].family, source="builtin")
+                 for font_id in self.typography.font_ids() if font_id in builtin_fonts() and font_id not in added]
+        return (*named, *self._fonts)
 
     @property
     def code_tokens(self) -> Mapping[str, list[tuple[int, int, int, str]]]:
@@ -2171,7 +2175,7 @@ class LimelightProject:
             assets=tuple(asset.entry() for asset in resolved.assets),
             code_tokens=tuple(manifest.CodeTokens(id=code_id, path=_code_tokens_path(code_id))
                               for code_id in self._code_tokens),
-            fonts=tuple(font.entry() for font in self._fonts),
+            fonts=tuple(font.entry() for font in self.fonts),
             story=manifest.Story(
                 document_path=STORY_PATH,
                 page=self.page,
@@ -2396,7 +2400,7 @@ class LimelightProject:
 
         for asset in resolved.assets:
             asset.write_asset_file(package_root)
-        for font in self._fonts:
+        for font in self.fonts:
             font.write_files(package_root)
         for code_id, tokens in self._code_tokens.items():
             tokens_path = package_root / _code_tokens_path(code_id)

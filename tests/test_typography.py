@@ -408,3 +408,40 @@ def test_the_face_in_use_is_the_first_of_the_stack_this_machine_has() -> None:
     face = figure_face_in_use(TextStyle(fonts=("absent",), size_pt=10.5), fonts)
     assert face.substitute and face.family not in ("No Such Family",)
     assert face.describe().endswith("- substitute")
+
+
+# --- typography set after the project is made ------------------------------
+
+
+def _dejavu_body() -> Typography:
+    return replace(Typography(), body=TextStyle(fonts=("dejavu-sans",), size_pt=10.0))
+
+
+def test_a_typography_assigned_later_declares_its_builtin_fonts_as_one_given_at_first(tmp_path: Path) -> None:
+    given = _project(typography=_dejavu_body())
+    assigned = _project()
+    assigned.typography = _dejavu_body()
+    assert [font.id for font in assigned.fonts] == [font.id for font in given.fonts]
+    assert "dejavu-sans" in [font.id for font in assigned.fonts]
+    with open_limelight(assigned.write(tmp_path / "assigned.llf")) as package:
+        assert "dejavu-sans" in [font.id for font in package.checked()[0].fonts]
+
+
+def test_a_builtin_font_the_typography_names_may_still_be_declared_once(tmp_path: Path) -> None:
+    project = _project()
+    project.add_builtin_font("dejavu-sans")
+    project.typography = _dejavu_body()
+    assert [font.id for font in project.fonts].count("dejavu-sans") == 1
+    _written(tmp_path, project)
+    with pytest.raises(ValueError, match="already declared"):
+        project.add_builtin_font("dejavu-sans")
+
+
+def test_write_pfig_previews_with_a_context_naming_another_builtin_font(tmp_path: Path) -> None:
+    from limelight import FigureContext, mpl_subplots
+
+    fig, ax = mpl_subplots()
+    ax.plot([0.0, 1.0], [1.0, 3.0])
+    fig.configure(id="line", title="Line")
+    written = fig.write_pfig(tmp_path / "line.pfig", context=FigureContext(typography=_dejavu_body()))
+    assert written.is_file()

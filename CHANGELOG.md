@@ -278,6 +278,11 @@ versions may break things.
   documents' views. `add_figure_view(fig.view(id=fig.id))` is not needed.
 - **`AxisDataType.discrete` takes no `unit`**: it dropped the one given,
   since a discrete axis has none.
+- **`project.typography` set after the project is made** is written: the
+  builtin fonts it names are declared when the manifest is made, not when
+  the project is. Setting it used to fail at write with "names unknown
+  font", and so did `write_pfig` with a `FigureContext` whose typography
+  named another builtin font.
 
 ## [0.0.29] - 2026-12-06
 
