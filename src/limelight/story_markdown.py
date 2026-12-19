@@ -21,6 +21,7 @@ rendered by the application. On top of that they use two conventions:
 
 from __future__ import annotations
 
+import functools
 import html
 import re
 from dataclasses import dataclass
@@ -118,6 +119,14 @@ def _figure_directive(state: Any, start_line: int, end_line: int, silent: bool) 
     return True
 
 
+@functools.lru_cache(maxsize=16)
+def story_tokens(markdown: str) -> tuple[Token, ...]:
+    """The story's block tokens, parsed once for each text: the blocks, the
+    images, the numbering and the checks all read these. Read-only: they
+    are shared."""
+    return tuple(story_markdown_parser().parse(markdown))
+
+
 @dataclass(frozen=True)
 class StorySection:
     """A heading of the story: where the contents go to."""
@@ -142,7 +151,7 @@ def parse_story_blocks(markdown: str) -> tuple[list[Any], list[StorySection]]:
         if text:
             blocks.append({"markdown": text})
 
-    tokens = story_markdown_parser().parse(markdown)
+    tokens = story_tokens(markdown)
     for index, token in enumerate(tokens):
         if token.level != 0 or token.map is None:
             continue
@@ -214,8 +223,7 @@ def story_image_references(markdown: str) -> list[StoryImageReference]:
     already resolved and is indistinguishable from the inline form.
     """
 
-    parser = story_markdown_parser()
-    tokens = parser.parse(markdown)
+    tokens = story_tokens(markdown)
     references: list[StoryImageReference] = []
     for token, is_figure in _image_tokens(tokens):
         reference = _image_reference(token)
@@ -233,7 +241,7 @@ def story_image_references(markdown: str) -> list[StoryImageReference]:
 def story_figure_view_ids(markdown: str) -> list[str]:
     """The figure views a story places, `@figure(view-id)`, in story order."""
 
-    return [token.info for token in story_markdown_parser().parse(markdown) if token.type == FIGURE_DIRECTIVE]
+    return [token.info for token in story_tokens(markdown) if token.type == FIGURE_DIRECTIVE]
 
 
 def unknown_story_figure_views(
@@ -290,7 +298,7 @@ def numbered_story_items(
     """
 
     found: list[tuple[str, str]] = []
-    tokens = story_markdown_parser().parse(markdown)
+    tokens = story_tokens(markdown)
     for index, token in enumerate(tokens):
         if token.type == FIGURE_DIRECTIVE:
             found.append(("figureView", token.info))
@@ -359,9 +367,8 @@ def unparsed_attribute_text(markdown: str) -> list[str]:
     would print in the story. Finding it here turns that into a build error.
     """
 
-    parser = story_markdown_parser()
     found: list[str] = []
-    for token in parser.parse(markdown):
+    for token in story_tokens(markdown):
         if token.type != "inline":
             continue
         for child in token.children or []:
