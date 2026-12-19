@@ -34,7 +34,7 @@ def _two_panel_package(tmp_path: Path) -> Path:
             Panel(lines=["phase"], data="src", x="f"),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 
@@ -84,7 +84,7 @@ def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
         title="Fig",
         panels=[Panel(lines=["wide"], data="src", x="f"), Panel(lines=["narrow"], data="src", x="f")],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     figure, _ = _render(folder, "fig")
@@ -112,7 +112,7 @@ def _three_panel_package(tmp_path: Path) -> Path:
             Panel(lines=[("c", "C")], data="src", x="t", id="custom-third"),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 
@@ -153,7 +153,7 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
         title="Mixed",
         panels=[Panel(lines=[name], data="src", x="t") for name in ("a", "b", "c")],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     with open_limelight(folder) as package:
@@ -199,7 +199,7 @@ def _sized_package(tmp_path: Path, *, panels=None, **figure_kwargs: object) -> P
     if panels is None:
         panels = [Panel(lines=["a"], data="src", x="t")]
     project.add_figure(BuiltFigure(id="fig", title="Fig", panels=panels, **figure_kwargs))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 
@@ -317,7 +317,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
             Panel(stems=[StemArtist(array="c", label="C")], data="src", x="t"),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
@@ -345,7 +345,7 @@ def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -
             Panel(lines=["b"], data="src", x="t", title="Below"),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
@@ -370,7 +370,7 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
             Panel(lines=["b"], data="two", x="u"),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     with open_limelight(folder) as package:
@@ -405,7 +405,7 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
             )
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
@@ -438,7 +438,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
             ),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
@@ -460,7 +460,7 @@ def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
     project = LimelightProject(title="One", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="t", y=["a"]))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     figure, manifest = _render(folder, "fig")
@@ -500,7 +500,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     view = figure_view_builder("fig", id="view").ylim(0.0, 10.0, panel=2)
     view.actions.append(FigureViewAction(ref="named", action=axes_action_set_y_limits(-1.0, 1.0)))
     project.add_figure_view(view)
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     with open_limelight(folder) as package:
@@ -542,7 +542,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
             )
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     with open_limelight(folder) as package:

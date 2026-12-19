@@ -67,7 +67,7 @@ def _signed_package(tmp_path: Path) -> Path:
         arrays={"value": [1, 2, 3]},
         signers=[("alice", private_key)],
     ))
-    out_dir = tmp_path / "pkg"
+    out_dir = tmp_path / "pkg.llf"
     project.write(out_dir)
     return out_dir
 

@@ -73,10 +73,21 @@ def test_write_makes_a_folder_of_a_folder_name(tmp_path: Path) -> None:
     assert _project(_h5(tmp_path / "rec.h5")).write(tmp_path / "r.llf").is_dir()
 
 
-@pytest.mark.parametrize("name", ["r.llf.local", "r.pfigf.local", "r.lldsf"])
-def test_the_retired_names_are_not_packages(tmp_path: Path, name: str) -> None:
-    with pytest.raises((ValueError, LimelightError)):
+@pytest.mark.parametrize("name", ["r.llf.local", "r.lldsf", "results"])
+def test_only_a_package_name_is_written(tmp_path: Path, name: str) -> None:
+    with pytest.raises(ValueError, match="a report is named"):
         _project(_h5(tmp_path / "rec.h5")).write(tmp_path / name)
+    assert not (tmp_path / name).exists()
+
+
+def test_a_failed_write_leaves_the_last_package(tmp_path: Path) -> None:
+    target = _project(_h5(tmp_path / "rec.h5")).write(tmp_path / "r.llf")
+    before = sorted(path.relative_to(target) for path in target.rglob("*"))
+    project = _project(_h5(tmp_path / "rec.h5"))
+    project.set_story_markdown("![](figure:missing)\n")
+    with pytest.raises(Exception):
+        project.write(target, overwrite=True)
+    assert sorted(path.relative_to(target) for path in target.rglob("*")) == before
 
 
 # --- a folder names files where they are ------------------------------------

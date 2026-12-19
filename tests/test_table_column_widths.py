@@ -43,7 +43,7 @@ def _package(tmp_path: Path, *column_formats: ColumnFormat) -> Path:
         title="Events",
         table_views=[TableViewSpec(id="events-table", data="events", columns=["date", "event", "changes"], column_formats=list(column_formats))],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 
@@ -92,7 +92,7 @@ def test_each_kind_of_width_round_trips_and_validates(tmp_path: Path) -> None:
         )
     )
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
     assert table_view_column_width(table_view_spec, "date") == ("auto", None)
     assert table_view_column_width(table_view_spec, "event") == ("mm", 30.0)
     assert table_view_column_width(table_view_spec, "changes") == ("share", 2.0)
@@ -117,7 +117,7 @@ def test_a_non_positive_width_in_a_manifest_is_rejected(tmp_path: Path) -> None:
     manifest["figures"][0]["tableViewSpecs"][0] = table_view_spec
 
     with pytest.raises(LimelightError, match="must be greater than 0"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 def test_the_pdf_table_takes_its_widths_as_typst_tracks() -> None:

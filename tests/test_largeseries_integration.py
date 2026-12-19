@@ -39,7 +39,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
         time_series=[TimeSeriesArtist(data="bigseries", array="value", **artist_fields)],
     ))
 
-    out_dir = tmp_path / "pkg"
+    out_dir = tmp_path / "pkg.llf"
     project.write(out_dir)
     return out_dir
 
@@ -118,8 +118,8 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
     project.add_dataset(csv_dataset(id="a", arrays={"x": [1.0, 2.0]}))
     project.add_dataset(csv_dataset(id="b", arrays={"y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="a", x="x", y=[]))
-    project.write(tmp_path / "pkg")
-    manifest, datasets = _opened(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
+    manifest, datasets = _opened(tmp_path / "pkg.llf")
     _line_on(manifest, "a['x']", "b['y']")
 
     with pytest.raises(LimelightError, match="pairs columns of datasets 'b' and 'a'"):
@@ -134,8 +134,8 @@ def _csv_timeseries_package(tmp_path: Path, x) -> Path:
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
         time_series=[TimeSeriesArtist(data="csvsrc", array="y")],
     ))
-    project.write(tmp_path / "pkg")
-    return tmp_path / "pkg"
+    project.write(tmp_path / "pkg.llf")
+    return tmp_path / "pkg.llf"
 
 
 def test_a_timeseries_artist_may_draw_a_csv_dataset(tmp_path: Path) -> None:

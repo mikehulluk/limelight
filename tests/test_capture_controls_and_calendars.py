@@ -26,6 +26,7 @@ from limelight import (
     write_dataset,
 )
 from limelight.figure_package import read_figure_package
+from limelight.figure_package import FigurePackageError
 
 SCENARIO = ControlParameter.discrete(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
 FORM = FormSpec(controls=[SCENARIO.dropdown()])
@@ -119,7 +120,7 @@ def test_the_figure_package_carries_the_parameter_and_the_report_gets_it(tmp_pat
 
     other = _project()
     other.add_control_parameter(ControlParameter.discrete(id="scenario", label="Other", options=[("a", "A")]))
-    with pytest.raises(ValueError, match="different one under that id"):
+    with pytest.raises(FigurePackageError, match="different one under that id"):
         other.add_figure_package(package)
 
 

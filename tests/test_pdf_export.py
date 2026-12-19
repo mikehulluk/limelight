@@ -518,7 +518,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     project.add_figure_view(id="fig-view", ref="fig")
     view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\nProse with $x^2$.\n\n{view}\n", base_dir=tmp_path)
-    package_path = project.write(tmp_path / "pkg")
+    package_path = project.write(tmp_path / "pkg.llf")
     destination = tmp_path / "out" / "story.pdf"
 
     monkeypatch.setattr(pdf_export, "render_figure_pdf", REAL_RENDER_FIGURE_PDF)

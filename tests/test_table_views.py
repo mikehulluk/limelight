@@ -32,7 +32,7 @@ def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     spec = {"id": "income-table", "data": "income"}
     spec.update(table_view)
     project.add_figure(Figure(id="table", title="Income", table_views=[TableViewSpec(**spec)]))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 
@@ -54,7 +54,7 @@ def _preview(folder: Path):
 def test_a_table_only_figure_needs_no_panels_and_validates(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 def test_a_format_spec_applies_to_a_numeric_csv_column(tmp_path: Path) -> None:
@@ -92,8 +92,8 @@ def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
     project.add_dataset(csv_dataset(id="monthly", arrays={"v": [1.0, 2.0, 3.0]},
                                     x=ss.Range("2024-11", "1 month"), x_column=ss.Column("month", "calendarPeriod")))
     project.add_figure(Figure(id="table", title="Monthly", table_views=[TableViewSpec(id="t", data="monthly")]))
-    project.write(tmp_path / "pkg")
-    _, _, preview = _preview(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
+    _, _, preview = _preview(tmp_path / "pkg.llf")
 
     assert preview.columns == ["month", "v"]
     assert [row[0] for row in preview.rows] == ["2024-11", "2024-12", "2025-01"]
@@ -125,7 +125,7 @@ def test_a_zero_row_limit_is_rejected(tmp_path: Path) -> None:
     manifest, _, _ = _preview(_package(tmp_path, row_limit=0))
 
     with pytest.raises(LimelightError, match="rowLimit"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 def test_a_multi_line_cell_is_set_on_several_lines_in_the_pdf() -> None:

@@ -23,13 +23,13 @@ def _package(tmp_path: Path, *, line_x: str = "", **x) -> dict:
         id="fig", title="Fig", data="src", x=line_x, y=["y"],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
     ))
-    project.write(tmp_path / "pkg")
-    with open_limelight(tmp_path / "pkg") as package:
+    project.write(tmp_path / "pkg.llf")
+    with open_limelight(tmp_path / "pkg.llf") as package:
         return package.manifest_json()
 
 
 def _validate(tmp_path: Path, manifest: dict) -> None:
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 def test_a_calendar_axis_over_a_table_without_x_is_rejected(tmp_path: Path) -> None:

@@ -27,6 +27,7 @@ from .images import (
 from .geometry import PageGeometry, StorySpacing
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
+from .package_io import replacing, write_zip
 from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
@@ -62,10 +63,6 @@ DATASETS_FOLDER = "datasets"
 def dataset_path(dataset_id: str) -> str:
     """A dataset's `.ssrec` in a package."""
     return f"{DATASETS_FOLDER}/{dataset_id}.ssrec"
-
-
-# Names a package had before seriessource (15.2): refused, not written as a plain folder.
-_RETIRED_SUFFIXES = (".local", ".llds", ".lldsf")
 
 
 def write_datasets(datasets: Iterable[Dataset], package_root: Path, *, bundle: bool) -> list[str]:
@@ -3041,46 +3038,38 @@ class LimelightProject:
 
         - `name.limelight` (or `name.ll`): one zip, always self-contained:
           every dataset's files are copied in;
-        - any other name, `name.llf` by convention: a folder, which holds the
-          files the writer API wrote and names the files a script named
-          (`hdf_dataset(hdf5_path=...)`) where they are; `LL bundle` copies
-          them in.
+        - `name.llf`: a folder, which holds the files the writer API wrote
+          and names the files a script named (`hdf_dataset(hdf5_path=...)`)
+          where they are; `LL bundle` copies them in.
 
-        Each dataset is `datasets/<id>.ssrec` with its files beside it.
+        Each dataset is `datasets/<id>.ssrec` with its files beside it. Any
+        other name is refused. The package takes `path`'s place only once
+        written whole (`package_io.replacing`), so a failure leaves the last
+        one in place.
 
         A story that places a figure view the report does not have is
         refused before anything is written.
         """
         target = Path(path)
-        if target.name.endswith(_RETIRED_SUFFIXES):
-            raise ValueError(
-                f"{target}: the .local and dataset package names are retired; a report is a .llf folder, "
-                "which may name files outside it, or a .limelight zip"
-            )
-        if target.name.endswith(ZIP_SUFFIXES):
-            return self._write_archive(target, overwrite=overwrite)
-        return self._write_folder(target, overwrite=overwrite, bundle=False)
-
-    def _write_folder(self, path: str | Path, *, overwrite: bool, bundle: bool) -> Path:
-        """Write the package as a folder; `bundle` copies every file in."""
-        package_root = Path(path)
-        # Checked before anything is written, so a bad report leaves the last one in place.
+        if not target.name.endswith(PACKAGE_SUFFIXES):
+            raise ValueError(f"{target}: a report is named {' or '.join(PACKAGE_SUFFIXES)}")
         self._check_story_figure_views()
+        as_zip = target.name.endswith(ZIP_SUFFIXES)
+        with replacing(target, folder=not as_zip, overwrite=overwrite) as staged:
+            if not as_zip:
+                self._write_members(staged, bundle=False)
+            else:
+                with TemporaryDirectory() as tmp:
+                    folder = self._write_members(Path(tmp) / "package", bundle=True)
+                    # Sorted, with fixed times: the same project is the same bytes, so
+                    # a build tool that compares contents sees nothing changed.
+                    write_zip(staged, {item.relative_to(folder).as_posix(): item for item in folder.rglob("*") if item.is_file()})
+        return target
+
+    def _write_members(self, package_root: Path, *, bundle: bool) -> Path:
+        """Write the package's files into the new folder `package_root`; `bundle` copies every file in."""
         map_files = self._map_files()
         resolved = self.resolve_story()
-        if package_root.exists():
-            if not overwrite:
-                raise FileExistsError(f"{package_root} already exists")
-            if package_root.is_file():
-                package_root.unlink()
-            else:
-                if not package_root.name.endswith(PACKAGE_SUFFIXES):
-                    raise ValueError(
-                        f"Refusing to recursively overwrite folder {package_root}; "
-                        f"a package folder ends in one of {', '.join(PACKAGE_SUFFIXES)}"
-                    )
-                shutil.rmtree(package_root)
-
         package_root.mkdir(parents=True, exist_ok=True)
         write_datasets(self._datasets.values(), package_root, bundle=bundle)
         for package_path, content in map_files.items():
@@ -3103,27 +3092,6 @@ class LimelightProject:
         manifest = self.render_project_dhall()
         (package_root / "project.dhall").write_text(manifest, encoding="utf-8")
         return package_root
-
-    def _write_archive(self, path: Path, *, overwrite: bool) -> Path:
-        """Write the package as one self-contained zip."""
-        archive_path = Path(path)
-        if archive_path.exists():
-            if not overwrite:
-                raise FileExistsError(f"{archive_path} already exists")
-            archive_path.unlink()
-
-        from .package_io import write_zip
-
-        archive_path.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory() as tmp:
-            folder = self._write_folder(Path(tmp) / "package", overwrite=True, bundle=True)
-            # Sorted, with fixed times: the same project is the same bytes, so
-            # a build tool that compares contents sees nothing changed.
-            write_zip(
-                archive_path,
-                {item.relative_to(folder).as_posix(): item for item in folder.rglob("*") if item.is_file()},
-            )
-        return archive_path
 
     def _map_files(self) -> dict[str, bytes]:
         """The files the maps' layers draw from, by their path in the package."""

@@ -28,7 +28,7 @@ def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)
     project.add_figure_view(id="view", ref="fig", actions=[FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds))])
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 

@@ -28,6 +28,14 @@ versions may break things.
 
 ### Changed
 
+- **`add_figure_package` refuses with one error,** `FigurePackageError`,
+  whatever about the package keeps it out (an id already in the project, a
+  dataset to add first, a stale recording, a different control parameter).
+- **`LimelightProject.write` takes only a package name**: `.limelight`/`.ll`
+  (a zip) or `.llf` (a folder); any other name is refused. Both forms take
+  the path's place only once written whole.
+- **`LL mpl-compare` runs the comparison**; it used to open the app, as
+  `LL` did not know the command.
 - **A figure is one thing: panels, one table or one map** (pfig's rule);
   the writer refuses a figure that mixes them or has two tables or maps.
 - **A map's GeoJSON layers go into figure packages.** A layer's file must be

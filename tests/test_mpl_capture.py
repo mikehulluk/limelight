@@ -35,7 +35,7 @@ def _close_figures():
 def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, dict]:
     from limelight.figure_render import render_figure_view
 
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()

@@ -46,12 +46,12 @@ def test_a_figures_only_package_shows_just_the_figures_tab(qt_app, tmp_path: Pat
     project = LimelightProject(title="Figures only", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
-    project.write(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
 
     # No story was set, so none is written: the package is its figures.
-    assert (tmp_path / "pkg" / "story" / "index.md").read_text() == ""
+    assert (tmp_path / "pkg.llf" / "story" / "index.md").read_text() == ""
 
-    window = _open_window(qt_app, tmp_path / "pkg")
+    window = _open_window(qt_app, tmp_path / "pkg.llf")
     try:
         titles, shown = _tabs(window)
         assert titles == ["Story", "Figures", "Tables", "Data", "Parameters"]
@@ -66,9 +66,9 @@ def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path:
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", y=["y"]))
     project.add_control_parameter(ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0))
     project.set_story_markdown("# A story\n\nWith a paragraph.\n", base_dir=tmp_path)
-    project.write(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
 
-    window = _open_window(qt_app, tmp_path / "pkg")
+    window = _open_window(qt_app, tmp_path / "pkg.llf")
     try:
         _, shown = _tabs(window)
         assert shown == ["Story", "Figures", "Data", "Parameters"]
@@ -92,8 +92,8 @@ def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
     ))
     project.add_figure_view(id="tbl-view", ref="tbl")
     project.set_story_markdown("# Story\n\n@figure(tbl-view)\n", base_dir=tmp_path)
-    project.write(tmp_path / "pkg")
-    return tmp_path / "pkg"
+    project.write(tmp_path / "pkg.llf")
+    return tmp_path / "pkg.llf"
 
 
 def test_tables_have_a_tab_of_their_own_and_plots_keep_the_figures_tab(qt_app, tmp_path: Path) -> None:

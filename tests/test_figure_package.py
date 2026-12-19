@@ -235,10 +235,10 @@ def test_an_existing_package_is_replaced_only_when_asked(tmp_path: Path) -> None
 def test_ids_already_in_the_project_are_refused(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
     project = _project(package)
-    with pytest.raises(ValueError, match="already has a figure 'sine'"):
+    with pytest.raises(FigurePackageError, match="already has a figure 'sine'"):
         project.add_figure_package(package)
     other = _small_figure("other").configure(dataset_id="sine-data").write_pfig(tmp_path / "b.pfigf")
-    with pytest.raises(ValueError, match="already has a dataset 'sine-data'"):
+    with pytest.raises(FigurePackageError, match="already has a dataset 'sine-data'"):
         project.add_figure_package(other)
 
 

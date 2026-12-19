@@ -28,8 +28,8 @@ def _project() -> LimelightProject:
 def _numbers(tmp_path: Path, project: LimelightProject) -> dict[str, int | None]:
     """Each figure view's number, as the runtime reading the written package gives it."""
 
-    project.write(tmp_path / "pkg", overwrite=True)
-    with open_limelight(tmp_path / "pkg") as package:
+    project.write(tmp_path / "pkg.llf", overwrite=True)
+    with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
         return {view_id: runtime.figure_view_number(view) for view_id, view in runtime.figure_views.items()}
 
@@ -83,9 +83,9 @@ def test_the_manifest_stores_no_number(tmp_path: Path) -> None:
     project.add_figure_view(id="view-prey", ref="prey")
     shown = "@figure(view-prey)"
     project.set_story_markdown(f"# Numbering\n\n{shown}\n", base_dir=tmp_path)
-    project.write(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
 
-    manifest = (tmp_path / "pkg" / "project.dhall").read_text()
+    manifest = (tmp_path / "pkg.llf" / "project.dhall").read_text()
     assert "storyNumber" not in manifest
 
 

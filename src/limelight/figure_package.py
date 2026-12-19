@@ -437,23 +437,24 @@ def read_figure_package(path: str | os.PathLike[str]) -> pfig.OpenedPackage:
 
 
 def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec:
-    """See `LimelightProject.add_figure_package`."""
+    """See `LimelightProject.add_figure_package`. Whatever about the package
+    keeps it out of the project is a FigurePackageError."""
     opened = read_figure_package(path)
     package = opened.package
     figure_id = package.figure.id
     if any(spec.id == figure_id for spec in project.figures):
-        raise ValueError(f"{path}: this project already has a figure {figure_id!r}")
+        raise FigurePackageError(f"{path}: this project already has a figure {figure_id!r}")
     view_ids = {view.id for view in project.figure_views if view.id is not None}
     for view in package.views:
         if view.id in view_ids:
-            raise ValueError(f"{path}: this project already has a figure view {view.id!r}")
+            raise FigurePackageError(f"{path}: this project already has a figure view {view.id!r}")
     for dataset in package.datasets:
         if isinstance(dataset, pfig.ReferencedDataset):
             if dataset.id not in project._datasets:
-                raise ValueError(f"{path}: the figure plots dataset {dataset.id!r}: add it first, with "
+                raise FigurePackageError(f"{path}: the figure plots dataset {dataset.id!r}: add it first, with "
                                  "project.add_dataset(...)")
         elif dataset.id in project._datasets:
-            raise ValueError(
+            raise FigurePackageError(
                 f"{path}: this project already has a dataset {dataset.id!r}. Data two figures share is a "
                 "dataset each figure plots from (read_dataset) and the report adds; otherwise give "
                 "each figure a dataset_id of its own"
@@ -463,13 +464,13 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
     try:
         pfig.check(package, recordings)
     except pfig.Error as error:
-        raise ValueError(f"{path}: {error}") from None
+        raise FigurePackageError(f"{path}: {error}") from None
     with _figure_errors():
         figure_spec, views, parameters = figure_from_pfig(package, recordings, opened.map_files)
     for parameter in package.parameters:
         existing = next((item for item in project.control_parameters if item.id == parameter.id), None)
         if existing is not None and pfig_adapter.parameter(pfig_adapter.evaluate(existing.render())) != parameter:
-            raise ValueError(
+            raise FigurePackageError(
                 f"{path}: the figure uses control parameter {parameter.id!r} ({parameter.label!r}), but this "
                 f"project has a different one under that id ({existing.label!r}); declare it once, in a module "
                 "the figure script and the report both import"

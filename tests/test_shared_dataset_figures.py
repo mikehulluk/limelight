@@ -18,6 +18,7 @@ import seriessource as ss
 
 matplotlib.use("Agg")
 
+from limelight.figure_package import FigurePackageError
 from limelight import mpl_capture
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
@@ -283,16 +284,16 @@ def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
     figure_package = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
 
-    with pytest.raises(ValueError, match="add it first"):
+    with pytest.raises(FigurePackageError, match="add it first"):
         LimelightProject(title="r", authors=["a"]).add_figure_package(figure_package)
 
     declared = LimelightProject(title="r", authors=["a"])
     declared.add_dataset(csv_dataset(id="simulation", arrays={"time": [1.0], "prey": [1.0], "predator": [1.0]}))
-    with pytest.raises(ValueError, match="stale"):
+    with pytest.raises(FigurePackageError, match="stale"):
         declared.add_figure_package(figure_package)
 
     rebuilt = _package(tmp_path, scale=3.0, name="rebuilt.ssrec")
-    with pytest.raises(ValueError, match="stale"):
+    with pytest.raises(FigurePackageError, match="stale"):
         _report(rebuilt).add_figure_package(figure_package)
 
 
@@ -313,7 +314,7 @@ def test_a_tampered_reference_is_refused(tmp_path: Path) -> None:
     document["datasets"][0]["dataSha256"] = "0" * 64
     (figure_package / "spec.json").write_text(json.dumps(document))
     project = _report(_package(tmp_path))
-    with pytest.raises(ValueError, match="stale"):
+    with pytest.raises(FigurePackageError, match="stale"):
         project.add_figure_package(figure_package)
 
 

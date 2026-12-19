@@ -92,7 +92,7 @@ def test_matches_dhall_to_json_on_written_package(tmp_path: Path) -> None:
         id="readings",
         arrays={"value": [1.5, 2.0, 3.25], "count": [1, 2, 3]},
     ))
-    package_root = tmp_path / "pkg"
+    package_root = tmp_path / "pkg.llf"
     project.write(package_root)
 
     manifest = package_root / "project.dhall"
@@ -101,7 +101,7 @@ def test_matches_dhall_to_json_on_written_package(tmp_path: Path) -> None:
 
 def test_reader_uses_the_evaluator_without_a_tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project = LimelightProject(title="No Tool", authors=["Test"])
-    package_root = tmp_path / "pkg"
+    package_root = tmp_path / "pkg.llf"
     project.write(package_root)
 
     # Point the tool lookup at nothing so a fallback would fail loudly.
@@ -308,7 +308,7 @@ def test_unsupported_constructs_are_named(source: str, construct: str) -> None:
 
 
 def test_a_manifest_beyond_the_subset_is_refused(tmp_path: Path) -> None:
-    package_root = tmp_path / "pkg"
+    package_root = tmp_path / "pkg.llf"
     package_root.mkdir()
     (package_root / "project.dhall").write_text('{ title = "a" ++ "b" }', encoding="utf-8")
 

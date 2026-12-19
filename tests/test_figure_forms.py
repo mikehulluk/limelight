@@ -39,7 +39,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
             ),
         ],
     ))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     with open_limelight(folder) as package:
@@ -70,7 +70,7 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
         forms=[FormSpec(controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")], title="Controls")],
     ))
     project.add_figure(Figure.line(id="without", title="Without", data="src", x="t", y=["a"]))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
 
     with open_limelight(folder) as package:
@@ -108,7 +108,7 @@ def test_the_writer_refuses_a_parameter_by_the_rule_the_reader_checks(make, mess
 
 
 def test_the_reader_refuses_a_hand_written_parameter_by_the_same_rule(tmp_path: Path) -> None:
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     _project().write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()

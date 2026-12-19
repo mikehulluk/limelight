@@ -101,5 +101,5 @@ def test_overwrite_is_allowed_only_for_package_suffixed_folders(tmp_path: Path, 
 
     plain = tmp_path / "pkg.data"
     plain.mkdir()
-    with pytest.raises(ValueError, match=r"\.limelight, \.ll"):
+    with pytest.raises(ValueError, match="a report is named"):
         project.write(plain, overwrite=True)

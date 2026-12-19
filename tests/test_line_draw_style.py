@@ -24,7 +24,7 @@ def _package_with_line(tmp_path: Path, **line: object) -> Path:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", y=[LineArtist("y", **line)]))
-    folder = tmp_path / "pkg"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 
@@ -90,7 +90,7 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
     manifest = _manifest(_package_with_line(tmp_path, linewidth=4.0, draw_style="stepsPost"))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
     artist = _line_artist(manifest)
     assert artist["linewidth"] == 4.0
     assert artist["drawStyle"] == "stepsPost"
@@ -100,7 +100,7 @@ def test_a_non_positive_linewidth_is_rejected(tmp_path: Path) -> None:
     manifest = _manifest(_package_with_line(tmp_path, linewidth=0.0))
 
     with pytest.raises(LimelightError, match="lineWidth: 0 must be greater than 0"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
+        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
 
 
 @pytest.mark.parametrize(
@@ -127,9 +127,9 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
     project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="x", y=["y"], y_axis=AxisDataType.continuous(label="y", scale="Log")
     ))
-    project.write(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
 
-    with open_limelight(tmp_path / "pkg") as package:
+    with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest_json())
         [axes_spec] = runtime.figure_specs["fig"]["axesSpecs"]
         axes = Figure().add_subplot(111)

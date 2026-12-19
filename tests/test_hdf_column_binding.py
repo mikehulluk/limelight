@@ -51,8 +51,8 @@ def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path
     project = LimelightProject(title="wide", authors=["Test"])
     project.add_dataset(_dataset(h5, [hdf_array("a", "/values", column=0), hdf_array("c", "/values", column=2)]))
     project.add_figure(Figure.line(id="f", title="f", data="rec", x="", y=[], time_series=[TimeSeriesArtist(data="rec", array="c")]))
-    project.write(tmp_path / "pkg")
-    with open_limelight(tmp_path / "pkg") as package:
+    project.write(tmp_path / "pkg.llf")
+    with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)

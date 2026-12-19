@@ -31,7 +31,7 @@ def _package(tmp_path: Path) -> Path:
     project.add_figure_view(id="fig-view", ref="fig")
     view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\n{view}\n", base_dir=tmp_path)
-    return project.write(tmp_path / "pkg")
+    return project.write(tmp_path / "pkg.llf")
 
 
 def test_debug_mode_is_one_flag_shared_by_menu_and_figure_toolbar(qt_app, tmp_path: Path) -> None:

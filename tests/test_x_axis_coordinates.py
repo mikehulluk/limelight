@@ -32,8 +32,8 @@ def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) ->
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays=arrays or {"y": [1.0, 2.0, 3.0]}, **x))
     project.add_figure(Figure.line(id="f", title="f", data="src", x=line_x, y=["y"], **figure_and_x))
-    project.write(tmp_path / "pkg")
-    with open_limelight(tmp_path / "pkg") as package:
+    project.write(tmp_path / "pkg.llf")
+    with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)

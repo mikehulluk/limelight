@@ -74,8 +74,8 @@ def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
 
 
 def test_status_round_trips_through_the_dataset(tmp_path: Path) -> None:
-    _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg")
-    with open_limelight(tmp_path / "pkg") as package:
+    _project(_recording(tmp_path / "rec.h5")).write(tmp_path / "pkg.llf")
+    with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
         validate_manifest_semantics(manifest, datasets)
@@ -127,10 +127,10 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
 
 def test_verify_fails_on_a_code_the_dataset_does_not_declare(tmp_path: Path) -> None:
     h5 = _recording(tmp_path / "rec.h5")
-    _project(h5).write(tmp_path / "pkg")
+    _project(h5).write(tmp_path / "pkg.llf")
     with h5py.File(h5, "a") as handle:
         handle["/status"][7, 1] = 42
-    with open_limelight(tmp_path / "pkg") as package:
+    with open_limelight(tmp_path / "pkg.llf") as package:
         with pytest.raises(LimelightError, match="dataset 'rec'"):
             verify_datasets(package.datasets())
 
@@ -152,8 +152,8 @@ def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             y_axis=AxisDataType.continuous(label="Value"),
         )],
     ))
-    project.write(tmp_path / "pkg")
-    package = open_limelight(tmp_path / "pkg")
+    project.write(tmp_path / "pkg.llf")
+    package = open_limelight(tmp_path / "pkg.llf")
     runtime = LimelightRuntime(package, package.manifest_json())
     yield runtime
     runtime.close()

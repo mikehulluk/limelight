@@ -40,7 +40,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, dict]:
     from limelight.figure_render import render_figure_view
 
-    folder = tmp_path / f"pkg-{figure_id}"
+    folder = tmp_path / f"pkg-{figure_id}.llf"
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()

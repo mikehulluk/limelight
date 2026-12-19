@@ -12,6 +12,7 @@ import pytest
 
 matplotlib.use("Agg")
 
+from limelight.figure_package import FigurePackageError
 from limelight import Figure
 from limelight.figure_package import read_figure_package
 from limelight.pfig_adapter import evaluate, to_pfig, used_datasets
@@ -121,12 +122,12 @@ def test_a_report_without_the_dataset_package_or_with_other_data_is_refused(tmp_
     figure = _figure(waves).write_pfig(tmp_path / "waves.pfigf")
 
     bare = LimelightProject(title="report", authors=["tests"])
-    with pytest.raises(ValueError, match="add it first"):
+    with pytest.raises(FigurePackageError, match="add it first"):
         bare.add_figure_package(figure)
 
     stale = LimelightProject(title="report", authors=["tests"])
     stale.add_dataset(read_dataset(_waves(tmp_path, scale=2.0)))
-    with pytest.raises(ValueError, match="stale"):
+    with pytest.raises(FigurePackageError, match="stale"):
         stale.add_figure_package(figure)
 
 
