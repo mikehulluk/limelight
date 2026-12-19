@@ -15,6 +15,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pfig
 import pytest
 from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
@@ -32,18 +33,18 @@ def _close_figures():
     plt.close("all")
 
 
-def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, dict]:
+def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
     from limelight.figure_render import render_figure_view
 
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, figure_id)
-    return figure, manifest
+        return figure, runtime.figures[figure_id].figure
 
 
 def test_a_two_panel_figure_round_trips_with_one_shared_x_column(tmp_path: Path) -> None:
@@ -456,11 +457,10 @@ def test_dates_on_x_make_a_time_axis_in_the_app(tmp_path: Path) -> None:
     ax.set_xlim(np.datetime64("2025-12-31"), np.datetime64("2026-01-04"))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    figure, manifest = _write_and_render(project, tmp_path, "fig")
+    figure, model = _write_and_render(project, tmp_path, "fig")
 
-    [axes_spec] = manifest["figures"][0]["axesSpecs"]
-    # A time axis, as dhall-to-json flattens the union: its dataType has a calendar.
-    assert "calendar" in axes_spec["xAxis"]["dataType"]
+    [panel] = model.panels
+    assert isinstance(panel.x, pfig.TimeAxis)
     [line] = [line for line in figure.axes[0].get_lines() if line.get_linestyle() != ":"]
     assert np.allclose(line.get_xdata(), mdates.date2num(days))
     lower, upper = figure.axes[0].get_xlim()
@@ -520,9 +520,10 @@ def test_calls_after_add_to_draw_in_the_preview_only_and_warn(tmp_path: Path) ->
         ax.axvline(0.5)
     assert len(ax.mpl_axes.get_lines()) == 3  # the preview has all three
 
-    _, manifest = _write_and_render(project, tmp_path, "fig")
-    [axes_spec] = manifest["figures"][0]["axesSpecs"]
-    assert len(axes_spec["actions"]) == 1  # the interactive figure has only the first line
+    _, model = _write_and_render(project, tmp_path, "fig")
+    [panel] = model.panels
+    # The interactive figure has only the first line.
+    assert len(panel.artists) == 1 and panel.decorations == ()
 
 
 def test_every_one_character_matplotlib_marker_is_captured_as_it_is(tmp_path: Path) -> None:
@@ -550,12 +551,10 @@ def test_strings_on_an_axis_make_it_discrete(tmp_path: Path) -> None:
     by_event.scatter(times, ["start", "stop", "start"])
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    figure, manifest = _write_and_render(project, tmp_path, "fig")
+    figure, model = _write_and_render(project, tmp_path, "fig")
 
-    region_axis = manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
-    assert region_axis["categories"] == ["north", "south", "east", "west"]
-    event_axis = manifest["figures"][0]["axesSpecs"][1]["yAxis"]["dataType"]
-    assert event_axis["categories"] == ["start", "stop"]
+    assert model.panels[0].x.categories == ("north", "south", "east", "west")
+    assert model.panels[1].y.categories == ("start", "stop")
     assert [tick.get_text() for tick in figure.axes[0].get_xticklabels()][:4] == ["north", "south", "east", "west"]
 
 
@@ -571,6 +570,6 @@ def test_stems_are_captured_with_their_colour_and_baseline(tmp_path: Path) -> No
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    figure, manifest = _write_and_render(project, tmp_path, "fig")
-    stems = [action for action in manifest["figures"][0]["axesSpecs"][0]["actions"] if "baseline" in action]
+    figure, model = _write_and_render(project, tmp_path, "fig")
+    stems = [artist for artist in model.panels[0].artists if isinstance(artist, pfig.Stem)]
     assert len(stems) == 2

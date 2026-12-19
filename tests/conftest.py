@@ -286,10 +286,9 @@ def view_of(project, ref: str, *, id: str):
 def package_figures(folder) -> dict[str, Any]:
     """The figures of the package at `folder`, pfig's model (`pfig.FigurePackage`), by id."""
     from limelight.reader import open_limelight
-    from limelight.semantic import figure_packages
 
     with open_limelight(folder) as package:
-        return figure_packages(package.manifest_json(), package.datasets())
+        return package.figures()
 
 
 def package_figure(folder, figure_id: str | None = None) -> Any:
@@ -299,3 +298,15 @@ def package_figure(folder, figure_id: str | None = None) -> Any:
         [package] = figures.values()
         return package.figure
     return figures[figure_id].figure
+
+
+def edit_figure_document(folder, figure_id, edit) -> None:
+    """Edits figure `figure_id`'s document in the package folder by hand:
+    `edit` is given the document as JSON (pfig's `spec.json`) to change in place."""
+    import json
+    from pathlib import Path
+
+    path = Path(folder) / "figures" / f"{figure_id}.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    edit(document)
+    path.write_text(json.dumps(document), encoding="utf-8")

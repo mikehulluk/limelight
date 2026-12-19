@@ -135,7 +135,6 @@ def test_add_figure_view_takes_a_view_and_refuses_a_taken_id(tmp_path: Path) -> 
 
 
 def test_a_view_that_adds_an_artist_is_refused(tmp_path: Path) -> None:
-    from limelight.reader import LimelightError, open_limelight
     from limelight.writer import AxesAction, FigureViewAction
 
     project = _project("@figure(marked)\n", tmp_path)
@@ -145,6 +144,5 @@ def test_a_view_that_adds_an_artist_is_refused(tmp_path: Path) -> None:
     view = figure.view(id="marked")
     view.actions.append(FigureViewAction(ref=panel, action=AxesAction(add_line)))
     project.add_figure_view(view)
-    with open_limelight(project.write(tmp_path / "r.llf")) as package:
-        with pytest.raises(LimelightError, match="adds an artist"):
-            package.checked()
+    with pytest.raises(ValueError, match="adds an artist"):
+        project.write(tmp_path / "r.llf")

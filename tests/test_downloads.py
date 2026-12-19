@@ -71,7 +71,8 @@ def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
-        validate_manifest_semantics(manifest, datasets)
+        figures = package.figures()
+        validate_manifest_semantics(manifest, datasets, figures)
     assert datasets["rec"].files() == []
     [file] = datasets["rec"].urls()
     assert file == _url(h5)
@@ -150,6 +151,7 @@ def test_verify_leaves_an_undownloaded_file_unchecked(tmp_path: Path, capsys) ->
     folder, h5 = _package(tmp_path)
     with open_limelight(folder) as package:
         datasets = package.datasets()
+        figures = package.figures()
         [note] = verify_datasets(datasets)
         assert URL in note and note.startswith("rec:")
     # Nobody allowed data.example.org: verify fetches nothing.

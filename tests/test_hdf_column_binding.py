@@ -55,7 +55,8 @@ def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path
     with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
-        validate_manifest_semantics(manifest, datasets)
+        figures = package.figures()
+        validate_manifest_semantics(manifest, datasets, figures)
         assert verify_datasets(datasets) == []
     [part] = datasets["rec"].tables[0].parts
     assert [(array.dataset, array.column) for array in part.arrays.values()] == [("/values", 0), ("/values", 2)]

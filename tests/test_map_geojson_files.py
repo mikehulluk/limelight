@@ -38,8 +38,9 @@ def test_the_layers_file_is_held_by_the_report(tmp_path: Path, name: str) -> Non
     shapes = _geojson(tmp_path / "src" / "countries.geojson")
     with open_limelight(_project(shapes).write(tmp_path / name)) as package:
         assert json.loads(package.read_text("maps/countries.geojson")) == SHAPES
-        layer = package.manifest_json()["figures"][0]["mapSpecs"][0]["actions"][0]
-        assert layer["path"] == "maps/countries.geojson"
+        [figure] = package.figures().values()
+        [layer] = figure.figure.map.layers
+        assert layer.file == "maps/countries.geojson"
 
 
 def test_two_different_files_of_one_name_are_refused(tmp_path: Path) -> None:
@@ -65,6 +66,7 @@ def test_a_figure_package_carries_its_geojson_layer_into_a_report(tmp_path: Path
     project.add_figure_package(package)
     with open_limelight(project.write(tmp_path / "r.llf")) as written:
         assert json.loads(written.read_text("maps/s.geojson")) == SHAPES
-        manifest, _ = written.checked()
-        [layer] = manifest["figures"][0]["mapSpecs"][0]["actions"]
-        assert layer["path"] == "maps/s.geojson"
+        written.checked()
+        [figure] = written.figures().values()
+        [layer] = figure.figure.map.layers
+        assert layer.file == "maps/s.geojson"

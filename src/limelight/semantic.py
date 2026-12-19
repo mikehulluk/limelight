@@ -1,10 +1,10 @@
-"""`verify`'s checks of a manifest against itself and its datasets.
+"""`verify`'s checks of a manifest against itself, its datasets and its figures.
 
-A figure's rules are the `.pfig` format's, checked by pfig: each figure is
-turned into pfig's model (`pfig_adapter.to_pfig`, as writing a figure
-package does) with the views of it, and `pfig.check`ed against the
-datasets. What a project holds beyond the format (GeoJSON map layers, time
-parameters, metadata, assets, the story, fonts) is checked here.
+A project's figures are pfig's documents (`figures/<id>.json`, read by
+`LimelightPackage.figures`): their rules are the `.pfig` format's, and each
+is `pfig.check`ed against the project's datasets here. What a project holds
+beyond one figure (views and parameters across its figures, metadata,
+assets, the story, fonts) is checked here too.
 """
 
 from __future__ import annotations
@@ -14,7 +14,6 @@ from typing import Any
 import pfig
 import seriessource as ss
 
-from . import pfig_adapter
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .reader import LimelightError
 from .typography import validate_fonts_and_typography
@@ -38,10 +37,12 @@ def verify_datasets(datasets: dict[str, Any]) -> list[str]:
     return unchecked
 
 
-def validate_manifest_semantics(manifest: dict[str, Any], datasets: dict[str, Any]) -> None:
-    """Checks the manifest against itself and its `datasets` (seriessource
-    `RecordingSpec`s by id, as `LimelightPackage.datasets()` loads them)."""
-    validator = _SemanticValidator(manifest, datasets)
+def validate_manifest_semantics(manifest: dict[str, Any], datasets: dict[str, Any],
+                                figures: dict[str, pfig.FigurePackage]) -> None:
+    """Checks the manifest against itself, its `datasets` (seriessource
+    `RecordingSpec`s by id, as `LimelightPackage.datasets()` loads them) and
+    its `figures` (as `LimelightPackage.figures()` reads them)."""
+    validator = _SemanticValidator(manifest, datasets, figures)
     validator.validate()
 
 
@@ -87,49 +88,21 @@ def check_control_parameter(control_parameter: dict[str, Any]) -> None:
         raise LimelightError(f"ControlParameter {name!r} default {default!r} is outside min..max ({minimum!r}..{maximum!r})")
 
 
-def figure_packages(manifest: dict[str, Any], datasets: dict[str, Any]) -> dict[str, pfig.FigurePackage]:
-    """Each figure of the manifest as pfig's model, by id, in order: its
-    document, with its views and the control parameters it uses. Every
-    dataset is held (a project holds its datasets). LimelightError for a
-    figure the format cannot hold."""
-    parameters = {parameter["id"]: parameter for parameter in manifest["controlParameters"]}
-    figure_ids = {figure["id"] for figure in manifest["figures"]}
-    views: dict[str, list[dict[str, Any]]] = {}
-    for figure_view in manifest["figureViews"]:
-        if figure_view["ref"] not in figure_ids:
-            raise LimelightError(f"FigureView {figure_view['id']!r} references unknown FigureSpec {figure_view['ref']!r}")
-        views.setdefault(figure_view["ref"], []).append(figure_view)
-    packages = {}
-    for figure in manifest["figures"]:
-        try:
-            packages[figure["id"]] = pfig_adapter.to_pfig(figure, views.get(figure["id"], []), parameters, datasets,
-                                                          held=datasets)
-        except (pfig.Error, pfig_adapter.AdapterError) as error:
-            raise LimelightError(f"FigureSpec {figure['id']!r}: {error}") from None
-    return packages
-
-
 def optional_field(record: dict[str, Any], field: str) -> Any | None:
     return record[field] if field in record else None
 
 
 class _SemanticValidator:
-    def __init__(self, manifest: dict[str, Any], datasets: dict[str, Any]) -> None:
+    def __init__(self, manifest: dict[str, Any], datasets: dict[str, Any],
+                 figures: dict[str, pfig.FigurePackage]) -> None:
         self.manifest = manifest
-        self.control_parameters = {control_parameter["id"]: control_parameter for control_parameter in manifest["controlParameters"]}
         self.datasets = datasets
-        self.figures = {figure["id"]: figure for figure in manifest["figures"]}
-        self.figure_views = {figure_view["id"]: figure_view for figure_view in manifest["figureViews"]}
+        self.figures = figures
 
     def validate(self) -> None:
         self._validate_metadata()
-        self._require_unique_ids("ControlParameter", self.manifest["controlParameters"])
-        self._require_unique_ids("FigureSpec", self.manifest["figures"])
-        self._require_unique_ids("FigureView", self.manifest["figureViews"])
         self._require_unique_ids("ImageAsset", self.manifest["assets"])
         self._require_unique_ids("CodeTokens", self.manifest["codeTokens"])
-        self._validate_control_parameters()
-        self._require_unique_axes_ids()
         self._validate_figures()
         self._validate_assets()
         self._validate_story()
@@ -161,25 +134,27 @@ class _SemanticValidator:
                 raise LimelightError(f"{label} id {item_id!r} is declared more than once")
             seen.add(item_id)
 
-    def _require_unique_axes_ids(self) -> None:
-        """A view names a panel by its AxesSpec id: each is unique."""
-        seen_axes: set[str] = set()
-        for figure in self.manifest["figures"]:
-            for axes_spec in figure["axesSpecs"]:
-                if axes_spec["id"] in seen_axes:
-                    raise LimelightError(f"AxesSpec id {axes_spec['id']!r} is declared more than once")
-                seen_axes.add(axes_spec["id"])
-
-    def _validate_control_parameters(self) -> None:
-        for control_parameter in self.manifest["controlParameters"]:
-            check_control_parameter(control_parameter)
-
     def _validate_figures(self) -> None:
-        for figure_id, package in figure_packages(self.manifest, self.datasets).items():
+        """Each figure against the datasets (pfig's rules); across figures,
+        one view of each id (the story names a view by it) and one
+        parameter of each id (every figure that uses it shares its value)."""
+        views: dict[str, str] = {}
+        parameters: dict[str, tuple[str, pfig.Parameter]] = {}
+        for figure_id, package in self.figures.items():
             try:
                 pfig.check(package, self.datasets)
             except pfig.Error as error:
-                raise LimelightError(f"FigureSpec {figure_id!r}: {error}") from None
+                raise LimelightError(f"figure {figure_id!r}: {error}") from None
+            for view in package.views:
+                if view.id in views:
+                    raise LimelightError(f"figures {views[view.id]!r} and {figure_id!r} both have a view {view.id!r}")
+                views[view.id] = figure_id
+            for parameter in package.parameters:
+                found = parameters.setdefault(parameter.id, (figure_id, parameter))
+                if found[1] != parameter:
+                    raise LimelightError(f"figures {found[0]!r} and {figure_id!r} use different control parameters "
+                                         f"called {parameter.id!r}; a parameter is one value every figure using it "
+                                         "shares")
 
     def _require_safe_package_path(self, path: str, context: str) -> None:
         """Every path in a manifest names a file inside the package."""

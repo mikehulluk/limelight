@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import edit_figure_document, package_figures
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_formats, table_view_column_width, table_view_row_limit
 from limelight.reader import LimelightError, open_limelight
@@ -92,7 +93,7 @@ def test_each_kind_of_width_round_trips_and_validates(tmp_path: Path) -> None:
         )
     )
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
     assert table_view_column_width(table_view_spec, "date") == ("auto", None)
     assert table_view_column_width(table_view_spec, "event") == ("mm", 30.0)
     assert table_view_column_width(table_view_spec, "changes") == ("share", 2.0)
@@ -112,11 +113,16 @@ def test_a_non_positive_width_is_refused_by_the_writer(make) -> None:
 
 
 def test_a_non_positive_width_in_a_manifest_is_rejected(tmp_path: Path) -> None:
-    manifest, _ = _manifest_and_spec(_package(tmp_path, ColumnFormat(column="event", width=ColumnWidth.mm(30.0))))
-    manifest["figures"][0]["tableViewSpecs"][0]["columnFormats"][0]["width"] = {"widthMm": 0.0}
+    folder = _package(tmp_path, ColumnFormat(column="event", width=ColumnWidth.mm(30.0)))
+    [figure_id] = package_figures(folder)
 
-    with pytest.raises(LimelightError, match="must be greater than 0"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    def zero_width(document: dict) -> None:
+        document["figure"]["table"]["columnFormats"][0]["width"]["value"] = 0.0
+
+    edit_figure_document(folder, figure_id, zero_width)
+    with open_limelight(folder) as package:
+        with pytest.raises(LimelightError, match="must be greater than 0"):
+            package.figures()
 
 
 def test_the_pdf_table_takes_its_widths_as_typst_tracks() -> None:

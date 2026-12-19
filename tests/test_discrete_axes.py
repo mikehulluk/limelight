@@ -83,7 +83,7 @@ def test_the_writer_refuses_empty_or_repeated_categories(categories: list[str]) 
 def test_categories_round_trip_and_validate(tmp_path: Path) -> None:
     manifest = _manifest(_event_package(tmp_path, categories=EVENTS))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
     y_axis = package_figure(tmp_path / "pkg.llf").panels[0].y
     assert isinstance(y_axis, pfig.DiscreteAxis)
     assert list(y_axis.categories) == EVENTS
@@ -92,7 +92,7 @@ def test_categories_round_trip_and_validate(tmp_path: Path) -> None:
 def test_no_categories_round_trip_as_first_appearance(tmp_path: Path) -> None:
     manifest = _manifest(_event_package(tmp_path))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
     y_axis = package_figure(tmp_path / "pkg.llf").panels[0].y
     assert isinstance(y_axis, pfig.DiscreteAxis)
     assert y_axis.categories is None
@@ -140,11 +140,8 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
             x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(categories=["pay"]),
         )],
     ))
-    folder = tmp_path / "pkg.llf"
-    project.write(folder)
-
-    with pytest.raises(LimelightError, match="a stem artist cannot use a discrete y axis"):
-        validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets())
+    with pytest.raises(ValueError, match="a stem artist cannot use a discrete y axis"):
+        project.write(tmp_path / "pkg.llf")
 
 
 def test_text_on_a_continuous_axis_is_refused_when_opened(tmp_path: Path) -> None:
@@ -155,7 +152,7 @@ def test_text_on_a_continuous_axis_is_refused_when_opened(tmp_path: Path) -> Non
     with open_limelight(project.write(tmp_path / "text.llf")) as package:
         manifest = package.manifest_json()
         with pytest.raises(LimelightError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
-            validate_manifest_semantics(manifest, package.datasets())
+            validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
 
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:
@@ -168,7 +165,7 @@ def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> Non
     ))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
-    validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets())
+    validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(), open_limelight(folder).figures())
 
     [line] = _drawn_axes(folder).get_lines()
     assert line.get_linestyle() == "None"
@@ -199,7 +196,7 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
     folder = _stacked_package(tmp_path, AxisDataType.discrete(), AxisDataType.discrete())
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         figure = Figure()
         render_figure_view(LimelightRuntime(package, manifest), figure, "fig")
 
@@ -211,12 +208,10 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
 
 def test_stacked_panels_with_different_categories_and_no_share_group_are_refused(tmp_path: Path) -> None:
     # x axes without a shareGroup are one group (pfig-format.md, 7), so they are alike.
-    folder = _stacked_package(
-        tmp_path, AxisDataType.discrete(categories=["a", "b"]), AxisDataType.discrete(categories=["b", "c"])
-    )
-    with open_limelight(folder) as package:
-        with pytest.raises(LimelightError, match="is not the same kind of axis"):
-            validate_manifest_semantics(package.manifest_json(), package.datasets())
+    with pytest.raises(ValueError, match="is not the same kind of axis"):
+        _stacked_package(
+            tmp_path, AxisDataType.discrete(categories=["a", "b"]), AxisDataType.discrete(categories=["b", "c"])
+        )
 
 
 def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path) -> None:
@@ -228,7 +223,7 @@ def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path)
     )
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         figure = Figure()
         render_figure_view(LimelightRuntime(package, manifest), figure, "fig")
 
@@ -281,11 +276,8 @@ def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
         artists=[LineArtist("event", linestyle="none")],
         x_axis=AxisDataType.continuous(), y_axis=AxisDataType.discrete(),
     ))
-    folder = tmp_path / "pkg.llf"
-    project.write(folder)
-
-    with pytest.raises(LimelightError, match="no marker"):
-        validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets())
+    with pytest.raises(ValueError, match="no marker"):
+        project.write(tmp_path / "pkg.llf")
 
 
 def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path: Path) -> None:
@@ -295,4 +287,4 @@ def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path:
         AxisDataType.discrete(categories=["b", "c"], share_group="bottom"),
     )
 
-    validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets())
+    validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets(), open_limelight(folder).figures())

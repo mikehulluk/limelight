@@ -73,7 +73,8 @@ def _written_manifest(project: LimelightProject, path: Path) -> tuple[dict, dict
     with open_limelight(project.write(path)) as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
-        validate_manifest_semantics(manifest, datasets)
+        figures = package.figures()
+        validate_manifest_semantics(manifest, datasets, figures)
         assert verify_datasets(datasets) == []
     return manifest, datasets
 

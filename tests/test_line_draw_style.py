@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 from matplotlib.figure import Figure
 
+from conftest import package_figure
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
-from limelight.reader import LimelightError, open_limelight
+from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import LimelightProject, LineArtist
 
@@ -34,12 +35,10 @@ def _manifest(folder: Path) -> dict:
         return package.manifest_json()
 
 
-def _line_artist(manifest: dict) -> dict:
-    [figure] = manifest["figures"]
-    [axes_spec] = figure["axesSpecs"]
-    [action] = axes_spec["actions"]
-    payload = action
-    return payload.get("line", payload)
+def _line_artist(folder: Path):
+    [panel] = package_figure(folder).panels
+    [artist] = panel.artists
+    return artist
 
 
 def _drawn_line(folder: Path):
@@ -90,17 +89,15 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
     manifest = _manifest(_package_with_line(tmp_path, linewidth=4.0, draw_style="stepsPost"))
 
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
-    artist = _line_artist(manifest)
-    assert artist["linewidth"] == 4.0
-    assert artist["drawStyle"] == "stepsPost"
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
+    artist = _line_artist(tmp_path / "pkg.llf")
+    assert artist.line_width == 4.0
+    assert artist.draw_style == "stepsPost"
 
 
 def test_a_non_positive_linewidth_is_rejected(tmp_path: Path) -> None:
-    manifest = _manifest(_package_with_line(tmp_path, linewidth=0.0))
-
-    with pytest.raises(LimelightError, match="lineWidth: 0 must be greater than 0"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    with pytest.raises(ValueError, match="lineWidth: 0 must be greater than 0"):
+        _package_with_line(tmp_path, linewidth=0.0)
 
 
 @pytest.mark.parametrize(

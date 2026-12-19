@@ -63,7 +63,7 @@ def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> MplFig
     folder = project.write(tmp_path / "report.llf")
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         figure = MplFigure()
         render_figure_view(LimelightRuntime(package, manifest), figure, figure_id)
     return figure
@@ -228,7 +228,7 @@ def test_a_category_image_with_a_continuous_colormap_is_refused(tmp_path: Path):
     folder = _land(tmp_path, "viridis").write(tmp_path / "report.llf")
     with open_limelight(folder) as package:
         with pytest.raises(LimelightError, match="tab10"):
-            validate_manifest_semantics(package.manifest_json(), package.datasets())
+            validate_manifest_semantics(package.manifest_json(), package.datasets(), package.figures())
 
 
 def test_a_captured_image_round_trips_through_a_figure_package(tmp_path: Path):

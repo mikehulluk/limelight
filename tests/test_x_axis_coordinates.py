@@ -36,7 +36,7 @@ def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) ->
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         runtime = LimelightRuntime(package, manifest)
         [panel] = runtime.figures["f"].figure.panels
         series = runtime.plot_series(panel.artists[0])

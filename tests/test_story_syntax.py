@@ -159,7 +159,7 @@ def test_code_tokens_are_written_declared_and_verified(tmp_path: Path) -> None:
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
         assert manifest["codeTokens"] == [{"id": "source", "path": "story/code/source.json"}]
-        validate_manifest_semantics(manifest, opened.datasets())
+        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
         verify_code_tokens(opened, manifest)
     (package / "story" / "code" / "source.json").write_text('{"tokens": [[0, 0]]}')
     with open_limelight(package) as opened, pytest.raises(LimelightError, match="not \\[line, start, length, label\\]"):

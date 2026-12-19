@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pfig
 import pytest
 from matplotlib.collections import PathCollection
 from matplotlib.colors import to_rgba
@@ -29,7 +30,7 @@ from limelight.writer import (
 )
 
 
-def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figure, dict]:
+def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figure, pfig.Figure]:
     from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="Styles", authors=["Test"])
@@ -39,21 +40,18 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, "fig")
-    return figure, manifest
+        return figure, runtime.figures["fig"].figure
 
 
-def _manifest(tmp_path: Path, **panel: object) -> dict:
+def _write(tmp_path: Path, **panel: object) -> Path:
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(data="src", x="x", artists=[*panel.pop("lines", ()), *panel.pop("scatters", ())], **panel)]))
-    folder = tmp_path / "pkg.llf"
-    project.write(folder)
-    with open_limelight(folder) as package:
-        return package.manifest_json()
+    return project.write(tmp_path / "pkg.llf")
 
 
 def test_a_horizontal_line_is_drawn_at_its_y_value_in_its_style(tmp_path: Path) -> None:
@@ -85,7 +83,7 @@ def test_a_horizontal_band_shades_between_its_y_values(tmp_path: Path) -> None:
 
 
 def test_a_vertical_line_takes_its_colour(tmp_path: Path) -> None:
-    figure, manifest = _render(
+    figure, model = _render(
         tmp_path,
         lines=["y"],
         actions=[axes_action_add_axis_window_decorator(lower=1.5, upper=1.5, label="mark", color="#00ff00")],
@@ -94,9 +92,8 @@ def test_a_vertical_line_takes_its_colour(tmp_path: Path) -> None:
     [vline] = [line for line in axes.get_lines() if line.get_linestyle() == ":"]
     assert list(vline.get_xdata()) == [1.5, 1.5]
     assert vline.get_color() == "#00ff00"
-    actions = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    [decorator] = [action for action in actions if "xLimit" in action]
-    assert decorator["floatingLabel"] == "mark"
+    [decorator] = model.panels[0].decorations
+    assert isinstance(decorator, pfig.XSpan) and decorator.label == "mark"
 
 
 def test_a_filled_line_shades_down_to_its_baseline_and_carries_the_legend_label(tmp_path: Path) -> None:
@@ -126,12 +123,10 @@ def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Pat
 
 
 def test_a_negative_scatter_edge_width_is_rejected(tmp_path: Path) -> None:
-    manifest = _manifest(tmp_path, scatters=[ScatterArtist(array="y", edge_width=-1.0)])
-    with pytest.raises(LimelightError, match="edgeWidth"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    with pytest.raises(ValueError, match="edgeWidth"):
+        _write(tmp_path, scatters=[ScatterArtist(array="y", edge_width=-1.0)])
 
 
 def test_a_horizontal_band_with_a_bad_alpha_is_rejected(tmp_path: Path) -> None:
-    manifest = _manifest(tmp_path, lines=["y"], actions=[axes_action_add_y_axis_window_decorator(lower=0.0, upper=1.0, alpha=2.0)])
-    with pytest.raises(LimelightError, match=r"decorations\[0\]\.alpha: 2 must be within 0..1"):
-        validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    with pytest.raises(ValueError, match=r"decorations\[0\]\.alpha: 2 must be within 0..1"):
+        _write(tmp_path, lines=["y"], actions=[axes_action_add_y_axis_window_decorator(lower=0.0, upper=1.0, alpha=2.0)])

@@ -306,15 +306,14 @@ def _summarize(package: LimelightPackage, manifest: dict[str, Any]) -> str:
     project = manifest["project"]
     story = manifest["story"]
     datasets = manifest["datasets"]
-    figure_specs = manifest["figures"]
-    figure_views = manifest["figureViews"]
+    figures = package.figures()
 
     lines = [
         f"Package: {package.path}",
         f"Project: {project['title']}",
         f"Datasets: {len(datasets)}",
-        f"Figure specs: {len(figure_specs)}",
-        f"Figure views: {len(figure_views)}",
+        f"Figure specs: {len(figures)}",
+        f"Figure views: {sum(len(figure.views) for figure in figures.values())}",
         f"Story: {story['documentPath']} ({story['format']})",
     ]
 
@@ -324,12 +323,12 @@ def _summarize(package: LimelightPackage, manifest: dict[str, Any]) -> str:
         lines.append("Metadata:")
         lines.extend(f"- {entry['name']} ({entry['type']}): {entry['value']}" for entry in metadata)
 
-    if figure_specs:
+    if figures:
         lines.append("")
         lines.append("Figure specs:")
         lines.extend(
-            f"- Figure spec {index}. {figure_spec['id']}: {figure_spec['title']}"
-            for index, figure_spec in enumerate(figure_specs, start=1)
+            f"- Figure spec {index}. {figure_id}: {figure.figure.title}"
+            for index, (figure_id, figure) in enumerate(figures.items(), start=1)
         )
 
     return "\n".join(lines)
@@ -381,8 +380,8 @@ def _verify_story_figure_views(package: Any, manifest: dict[str, Any]) -> None:
     story_path = manifest["story"]["documentPath"]
     problem = unknown_story_figure_views(
         package.read_text(story_path),
-        [view["id"] for view in manifest["figureViews"]],
-        [figure["id"] for figure in manifest["figures"]],
+        [view.id for figure in package.figures().values() for view in figure.views],
+        list(package.figures()),
     )
     if problem is not None:
         raise LimelightError(f"Story document {story_path!r}: {problem}")

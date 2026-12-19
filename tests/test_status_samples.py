@@ -78,7 +78,8 @@ def test_status_round_trips_through_the_dataset(tmp_path: Path) -> None:
     with open_limelight(tmp_path / "pkg.llf") as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
-        validate_manifest_semantics(manifest, datasets)
+        figures = package.figures()
+        validate_manifest_semantics(manifest, datasets, figures)
         assert verify_datasets(datasets) == []
     spec = datasets["rec"]
     assert [(c.code, c.meaning, c.label) for c in spec.status_codes] == [

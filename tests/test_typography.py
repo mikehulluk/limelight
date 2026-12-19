@@ -73,7 +73,7 @@ def test_a_project_that_says_nothing_writes_the_full_block_and_it_reads_back(tmp
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets())
+        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
         verify_fonts(opened, manifest)
         assert [font["id"] for font in manifest["fonts"]] == ["ubuntu", "noto-sans", "ubuntu-mono", "dejavu-sans-mono"]
         assert typography_from_story(manifest["story"]) == Typography()
@@ -93,7 +93,7 @@ def test_a_custom_typography_round_trips(tmp_path: Path) -> None:
     package = _written(tmp_path, _project(typography=typography))
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets())
+        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
         read = typography_from_story(manifest["story"])
     assert read == typography
     # Only the fonts the typography names are declared.
@@ -256,7 +256,7 @@ def test_a_system_font_goes_first_in_a_stack_never_last(tmp_path: Path) -> None:
     package = _written(tmp_path, project)
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets())
+        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
         fonts = resolve_fonts(manifest, opened)
     assert fonts["segoe"].source == "system" and fonts["segoe"].faces == ()
 
@@ -280,7 +280,7 @@ def test_a_bundled_font_is_copied_in_with_its_licence_and_fingerprinted(tmp_path
 
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets())
+        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
         verify_fonts(opened, manifest)
         fonts = resolve_fonts(manifest, opened)
         assert fonts["my-ubuntu"].source == "bundled"

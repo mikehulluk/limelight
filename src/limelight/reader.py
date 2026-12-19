@@ -24,6 +24,15 @@ FOLDER_SUFFIXES: tuple[str, ...] = (".llf",)
 # Every name a package may have, for file dialogs.
 PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES)
 
+# Where a project holds each figure's document (pfig's `spec.json`).
+FIGURES_FOLDER = "figures"
+
+
+def figure_document_path(figure_id: str) -> str:
+    """The path in a package of figure `figure_id`'s document."""
+    return f"{FIGURES_FOLDER}/{figure_id}.json"
+
+
 # What a package made by an older Limelight is told.
 REBUILD = "it was made by an older Limelight (its datasets are not seriessource recordings); rebuild it with this one"
 
@@ -50,6 +59,7 @@ class LimelightPackage:
         self.confine = confine
         self._temporary_directory = temporary_directory
         self._datasets: dict[str, Any] | None = None
+        self._figures: dict[str, Any] | None = None
 
     @classmethod
     def open(cls, path: str | Path, *, confine: bool | str | None = None) -> "LimelightPackage":
@@ -138,6 +148,41 @@ class LimelightPackage:
             self._datasets = self._load_datasets(self.manifest_json())
         return self._datasets
 
+    def figures(self) -> dict[str, Any]:
+        """Its figures, pfig's model (`pfig.FigurePackage`, a figure with its
+        views and the parameters it uses) by id, in the order the manifest
+        names them: each `figures/<id>.json`, a figure package's document
+        (pfig's `spec.json`), read (once) by `pfig.loads`, which checks it
+        against the format. A document that is not one, or not named after
+        its figure, makes the package invalid (`LimelightError`). Checking
+        them against the datasets is `checked`'s."""
+        if self._figures is None:
+            self._figures = self._load_figures(self.manifest_json())
+        return self._figures
+
+    def _load_figures(self, manifest: dict[str, Any]) -> dict[str, Any]:
+        import pfig
+
+        found: dict[str, Any] = {}
+        for relative in manifest["figures"]:
+            if not isinstance(relative, str):
+                raise LimelightError(f"{self.path}: its figures are not figure documents: it was made by an older "
+                                     "Limelight; rebuild it with this one")
+            try:
+                package = pfig.loads(self.read_bytes(relative))
+            except FileNotFoundError:
+                raise LimelightError(f"figure {relative}: the package has no such file") from None
+            except pfig.Error as error:
+                raise LimelightError(f"figure {relative}: {error}") from None
+            figure_id = package.figure.id
+            if relative != figure_document_path(figure_id):
+                raise LimelightError(f"figure {relative} is figure {figure_id!r}, which is "
+                                     f"{figure_document_path(figure_id)}")
+            if figure_id in found:
+                raise LimelightError(f"two figures are called {figure_id!r}")
+            found[figure_id] = package
+        return found
+
     def checked(self) -> tuple[dict[str, Any], dict[str, Any]]:
         """Its manifest and datasets, the package checked whole
         (`validate_manifest_semantics`): what every reader of a package opens
@@ -147,7 +192,7 @@ class LimelightPackage:
         manifest = self.manifest_json()
         if self._datasets is None:
             self._datasets = self._load_datasets(manifest)
-        validate_manifest_semantics(manifest, self._datasets)
+        validate_manifest_semantics(manifest, self._datasets, self.figures())
         return manifest, self._datasets
 
     def _load_datasets(self, manifest: dict[str, Any]) -> dict[str, Any]:

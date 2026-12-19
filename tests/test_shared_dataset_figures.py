@@ -60,7 +60,7 @@ def _report(*dataset_packages: Path) -> LimelightProject:
 def _written(project: LimelightProject, path: Path) -> dict:
     with open_limelight(project.write(path)) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
     return manifest
 
 
@@ -261,8 +261,7 @@ def test_a_figure_package_refers_to_its_dataset(tmp_path: Path, suffix: str) -> 
     project.add_figure_package(figure_package)
     assert [dataset.id for dataset in project.datasets] == ["simulation"]
     manifest = _written(project, tmp_path / "report.llf")
-    (figure,) = manifest["figures"]
-    assert figure["id"] == "populations"
+    assert manifest["figures"] == ["figures/populations.json"]
 
 
 def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
@@ -277,7 +276,7 @@ def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
     project.add_figure_package(phase)
     assert [dataset.id for dataset in project.datasets] == ["simulation"]
     manifest = _written(project, tmp_path / "report.llf")
-    assert [figure["id"] for figure in manifest["figures"]] == ["populations", "phase"]
+    assert manifest["figures"] == ["figures/populations.json", "figures/phase.json"]
 
 
 def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:

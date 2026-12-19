@@ -83,7 +83,7 @@ def _project(*packages: Path) -> LimelightProject:
 def _manifest(package_path: Path) -> dict:
     with open_limelight(package_path) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
     return manifest
 
 
@@ -107,9 +107,9 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
     assert [dataset.data_sha256 for dataset in via_package.datasets] == [d.data_sha256 for d in direct.datasets]
     assert packaged_spec.panels[0].x_axis.share_group == "sine-share-1"
     manifest = _manifest(via_package.write(tmp_path / "report.llf"))
-    assert [figure["id"] for figure in manifest["figures"]] == ["sine"]
+    assert manifest["figures"] == ["figures/sine.json"]
     with open_limelight(via_package.write(tmp_path / "report.limelight")) as archive:
-        assert archive.manifest_json()["figures"][0]["id"] == "sine"
+        assert list(archive.figures()) == ["sine"]
 
 
 @pytest.mark.parametrize("name", ["big.pfigf", "big.pfig"])
@@ -146,9 +146,9 @@ def test_views_travel_with_their_figure(tmp_path: Path) -> None:
     project = _project(package)
     assert [view.id for view in project.figure_views] == ["early", "late", "whole"]
     project.set_story_markdown("# R\n\n@figure(early)\n\n@figure(late)\n", base_dir=tmp_path)
-    manifest = _manifest(project.write(tmp_path / "report.llf"))
-    actions = {view["id"]: view["actions"] for view in manifest["figureViews"]}
-    assert len(actions["late"]) == 2 and actions["whole"] == []
+    with open_limelight(project.write(tmp_path / "report.llf")) as report:
+        actions = {view.id: view.actions for view in report.figures()["sine"].views}
+    assert len(actions["late"]) == 2 and actions["whole"] == ()
 
 
 def test_a_view_needs_an_id_and_must_be_of_the_figure(tmp_path: Path) -> None:

@@ -76,7 +76,7 @@ def test_writer_types_metadata_from_the_value_and_it_round_trips(tmp_path: Path)
     )
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
     assert metadata.metadata_entries(manifest) == [
         {"name": "publishdate", "type": "datetime", "value": "2026-08-08T09:30:00+00:00"},
@@ -103,19 +103,20 @@ def test_verify_checks_the_manifest_entries(tmp_path: Path) -> None:
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
+        figures = package.figures()
 
     bad = dict(manifest)
     bad["metadata"] = [{"name": "run", "type": "int", "value": "twelve"}]
     with pytest.raises(LimelightError, match="Metadata 'run': 'twelve' is not an int"):
-        validate_manifest_semantics(bad, datasets)
+        validate_manifest_semantics(bad, datasets, figures)
 
     bad["metadata"] = [{"name": "run", "type": "int", "value": "1"}, {"name": "run", "type": "int", "value": "2"}]
     with pytest.raises(LimelightError, match="declared more than once"):
-        validate_manifest_semantics(bad, datasets)
+        validate_manifest_semantics(bad, datasets, figures)
 
     bad["metadata"] = [{"name": "run", "type": "colour", "value": "red"}]
     with pytest.raises(LimelightError, match="unknown type 'colour'"):
-        validate_manifest_semantics(bad, datasets)
+        validate_manifest_semantics(bad, datasets, figures)
 
 
 def test_ll_meta_prints_typed_json(tmp_path: Path, capsys) -> None:

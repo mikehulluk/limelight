@@ -13,7 +13,7 @@ import pytest
 
 from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
-from limelight.writer import ControlParameter, LimelightProject
+from limelight.writer import ControlParameter, FormSpec, LimelightProject, SliderCtrlSpec
 from conftest import view_of
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -64,7 +64,9 @@ def test_a_figures_only_package_shows_just_the_figures_tab(qt_app, tmp_path: Pat
 def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path: Path) -> None:
     project = LimelightProject(title="Everything", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
-    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
+    # A parameter is a figure's: one no figure's form sets is not part of the package.
+    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"],
+                                   forms=[FormSpec(controls=[SliderCtrlSpec(control_parameter="gain")])]))
     project.add_control_parameter(ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0))
     project.set_story_markdown("# A story\n\nWith a paragraph.\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")

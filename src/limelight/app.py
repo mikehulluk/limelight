@@ -27,9 +27,7 @@ from .datasets import (
 )
 from .logging_config import configure_logging
 from .reader import LimelightError, LimelightPackage, open_limelight
-from . import pfig_adapter
 from .semantic import (
-    figure_packages,
     optional_field,
 )
 from .story_markdown import (
@@ -537,25 +535,24 @@ class LimelightRuntime:
         # View > Debug Mode and from a figure window's toolbar; one flag, so
         # every window agrees.
         self.debug_ui = False
-        # The control parameters, pfig's model, by id: each is shared by
-        # every figure that uses it.
-        self.control_parameters: dict[str, pfig.Parameter] = {
-            item["id"]: pfig_adapter.parameter(item) for item in manifest["controlParameters"]}
-        self.control_parameter_values = {
-            control_parameter_id: self._default_control_parameter_value(control_parameter)
-            for control_parameter_id, control_parameter in self.control_parameters.items()
-            if control_parameter_id
-        }
         # The datasets, seriessource RecordingSpecs by id: every spec is made
         # when the package opens; values are read when first drawn.
         self.datasets: dict[str, ss.RecordingSpec] = package.datasets()
         # Each figure as pfig's model: its document, with its views and the
         # parameters it uses. What the renderers draw.
-        self.figures: dict[str, pfig.FigurePackage] = figure_packages(manifest, self.datasets)
+        self.figures: dict[str, pfig.FigurePackage] = package.figures()
         # Each view, by id, with the figure it is of.
         self.views: dict[str, tuple[str, pfig.View]] = {
-            view.id: (figure_id, view) for figure_id, package in self.figures.items() for view in package.views
-            if view.id in {item["id"] for item in manifest["figureViews"]}
+            view.id: (figure_id, view) for figure_id, figure in self.figures.items() for view in figure.views
+        }
+        # The control parameters, by id: each is one value, shared by every
+        # figure that uses it.
+        self.control_parameters: dict[str, pfig.Parameter] = {
+            parameter.id: parameter for figure in self.figures.values() for parameter in figure.parameters
+        }
+        self.control_parameter_values = {
+            control_parameter_id: self._default_control_parameter_value(control_parameter)
+            for control_parameter_id, control_parameter in self.control_parameters.items()
         }
         # The figures in the order the project lists them.
         self.figure_order = list(self.figures)

@@ -44,7 +44,7 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         runtime = LimelightRuntime(package, manifest)
 
     first, second = package_figure(folder).forms
@@ -72,7 +72,7 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
     [form_spec] = package_figure(folder, "with").forms
     assert form_spec.title == "Controls"
@@ -103,12 +103,17 @@ def test_the_writer_refuses_a_parameter_by_the_rule_the_reader_checks(make, mess
 
 
 def test_the_reader_refuses_a_hand_written_parameter_by_the_same_rule(tmp_path: Path) -> None:
-    folder = tmp_path / "pkg.llf"
-    _project().write(folder)
+    import json
+
+    project = _project()
+    project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="t", artists=["a"],
+                                   forms=[FormSpec(controls=[SliderCtrlSpec(control_parameter="level")])]))
+    folder = project.write(tmp_path / "pkg.llf")
+    document = folder / "figures" / "fig.json"
+    spec = json.loads(document.read_text())
+    [level] = spec["parameters"]
+    level["default"] = 5.0
+    document.write_text(json.dumps(spec))
     with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        datasets = package.datasets()
-    level = next(parameter for parameter in manifest["controlParameters"] if parameter["id"] == "level")
-    level["dataType"]["floatDefault"] = 5.0
-    with pytest.raises(LimelightError, match="outside min..max"):
-        validate_manifest_semantics(manifest, datasets)
+        with pytest.raises(LimelightError, match="outside min..max"):
+            package.figures()

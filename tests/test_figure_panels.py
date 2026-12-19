@@ -1,4 +1,4 @@
-"""Stacked panels: a figure whose axesSpecs render as vertically stacked plots.
+"""Stacked panels: a figure whose panels render as vertically stacked plots.
 
 A figure is a list of panels, each said in full (a Bode plot is two); the
 renderer, PDF sizing and writer must all treat that as one case of N panels.
@@ -17,7 +17,7 @@ from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import FigureViewAction, LimelightProject
-from conftest import package_figure
+from conftest import edit_figure_document, package_figure, package_figures
 
 
 def _two_panel_package(tmp_path: Path) -> Path:
@@ -41,23 +41,22 @@ def _two_panel_package(tmp_path: Path) -> Path:
     return folder
 
 
-def _render(package_dir: Path, figure_id: str) -> tuple[Figure, dict]:
+def _render(package_dir: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
     from limelight.figure_render import render_figure_view
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, figure_id)
-    return figure, manifest
+    return figure, runtime.figures[figure_id].figure
 
 
 def test_y2_renders_two_stacked_panels_sharing_x(tmp_path: Path) -> None:
-    figure, manifest = _render(_two_panel_package(tmp_path), "bode")
+    figure, model = _render(_two_panel_package(tmp_path), "bode")
 
-    [figure_spec] = manifest["figures"]
-    assert len(figure_spec["axesSpecs"]) == 2
+    assert len(model.panels) == 2
 
     top, bottom = figure.axes
     assert top.get_position().y0 > bottom.get_position().y0
@@ -119,18 +118,18 @@ def _three_panel_package(tmp_path: Path) -> Path:
     return folder
 
 
-def test_panels_write_one_axes_spec_each_in_one_share_group(tmp_path: Path) -> None:
-    with open_limelight(_three_panel_package(tmp_path)) as package:
+def test_panels_write_one_panel_each_in_one_share_group(tmp_path: Path) -> None:
+    folder = _three_panel_package(tmp_path)
+    with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest, package.datasets())
+    validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
-    [figure_spec] = manifest["figures"]
-    axes_specs = figure_spec["axesSpecs"]
-    assert [spec["id"] for spec in axes_specs] == ["stack-plot", "stack-plot2", "custom-third"]
+    panels = package_figure(folder).panels
+    assert [panel.id for panel in panels] == ["stack-plot", "stack-plot2", "custom-third"]
     # None names a share group, so the renderer reads them as one stack.
-    assert all("shareGroup" not in spec["xAxis"] for spec in axes_specs)
-    assert axes_specs[1]["yAxis"]["label"] == "B value"
-    assert [action["y"] for action in axes_specs[2]["actions"]] == ["src['c']"]
+    assert all(panel.x.share_group is None for panel in panels)
+    assert panels[1].y.label == "B value"
+    assert [(artist.data, artist.y) for artist in panels[2].artists] == [("src", "c")]
 
 
 def test_three_panels_render_as_a_stack(tmp_path: Path) -> None:
@@ -158,19 +157,21 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
-    with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-    [figure_spec] = manifest["figures"]
-    assert [spec["actions"][0]["y"] for spec in figure_spec["axesSpecs"]] == ["src['a']", "src['b']", "src['c']"]
+    assert [panel.artists[0].y for panel in package_figure(folder).panels] == ["a", "b", "c"]
 
 
 def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
     from limelight.figure_render import render_figure_view
 
-    with open_limelight(_three_panel_package(tmp_path)) as package:
-        manifest = package.manifest_json()
+    folder = _three_panel_package(tmp_path)
+
+    def detach_the_last(document: dict) -> None:
         # Detach the last panel from the group the writer put it in.
-        manifest["figures"][0]["axesSpecs"][2]["xAxis"]["shareGroup"] = "other"
+        document["figure"]["panels"][2]["x"]["shareGroup"] = "other"
+
+    edit_figure_document(folder, "stack", detach_the_last)
+    with open_limelight(folder) as package:
+        manifest = package.manifest_json()
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, "stack")
@@ -217,11 +218,10 @@ def test_height_ratios_size_the_stacked_panels(tmp_path: Path) -> None:
             Panel(artists=["b"], data="src", x="t"),
         ],
     )
-    figure, manifest = _render(package, "fig")
+    figure, model = _render(package, "fig")
 
-    [figure_spec] = manifest["figures"]
-    assert [spec.get("heightRatio") for spec in figure_spec["axesSpecs"]] == [3.0, None]
-    assert all(spec.get("frame") is None for spec in figure_spec["axesSpecs"])
+    assert [panel.height for panel in model.panels] == [3.0, None]
+    assert all(panel.frame is None for panel in model.panels)
     top, bottom = figure.axes
     ratio = top.get_position().height / bottom.get_position().height
     assert ratio == pytest.approx(3.0, rel=0.05)
@@ -237,10 +237,9 @@ def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
             Panel(artists=["b"], data="src", x="t", frame=(0.6, 0.15, 0.35, 0.75)),
         ],
     )
-    figure, manifest = _render(folder, "fig")
+    figure, model = _render(folder, "fig")
 
-    [figure_spec] = manifest["figures"]
-    assert figure_spec["axesSpecs"][1]["frame"] == {"left": 0.6, "bottom": 0.15, "width": 0.35, "height": 0.75}
+    assert model.panels[1].frame == pfig.Frame(left=0.6, bottom=0.15, width=0.35, height=0.75)
     left, right = figure.axes
     assert left.get_position().bounds == pytest.approx((0.1, 0.15, 0.35, 0.75))
     assert right.get_position().bounds == pytest.approx((0.6, 0.15, 0.35, 0.75))
@@ -257,7 +256,7 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     folder = _sized_package(tmp_path, size=FigureSize(width=ImageWidth.percent(50), aspect=1.25))
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest, package.datasets())
+    validate_manifest_semantics(manifest, package.datasets(), package.figures())
     figure_spec = package_figure(folder)
     assert figure_spec.size == pfig.Size(width=pfig.Percent(value=50.0), aspect=1.25)
     assert figure_aspect(figure_spec) == 1.25
@@ -288,15 +287,12 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     ],
 )
 def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: str) -> None:
-    from limelight.reader import LimelightError
     from limelight.writer import FigureSize, ImageWidth, Panel
 
     names = {"FigureSize": FigureSize, "ImageWidth": ImageWidth, "Panel": Panel}
     kwargs = {key: (eval(value, names) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
-    with open_limelight(_sized_package(tmp_path, **kwargs)) as package:
-        manifest = package.manifest_json()
-    with pytest.raises(LimelightError, match=message):
-        validate_manifest_semantics(manifest, package.datasets())
+    with pytest.raises(ValueError, match=message):
+        _sized_package(tmp_path, **kwargs)
 
 
 # --- A Panel is a whole AxesSpec ------------------------------------------
@@ -322,14 +318,12 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
-    figure, manifest = _render(folder, "fig")
-    validate_manifest_semantics(manifest, open_limelight(folder).datasets())
+    figure, model = _render(folder, "fig")
 
-    [figure_spec] = manifest["figures"]
-    scatter_panel, stem_panel = figure_spec["axesSpecs"][1:]
-    assert [action["x"] for action in scatter_panel["actions"]] == ["src['t']"]
-    assert [action["y"] for action in scatter_panel["actions"]] == ["src['b']"]
-    assert [action["baseline"] for action in stem_panel["actions"]] == [0.0]
+    scatter_panel, stem_panel = model.panels[1:]
+    assert [(artist.x, artist.y) for artist in scatter_panel.artists] == [("t", "b")]
+    # A stem with no baseline stands on 0.
+    assert [(type(artist), artist.baseline) for artist in stem_panel.artists] == [(pfig.Stem, None)]
     # All three drew something.
     assert all(axes.collections or axes.lines for axes in figure.axes)
 
@@ -350,9 +344,8 @@ def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
-    figure, manifest = _render(folder, "fig")
-    [figure_spec] = manifest["figures"]
-    assert figure_spec["axesSpecs"][1]["title"] == "Below"
+    figure, model = _render(folder, "fig")
+    assert model.panels[1].title == "Below"
     top, bottom = figure.axes
     assert top.get_title() == "Fig"
     assert bottom.get_title() == "Below"
@@ -377,11 +370,10 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest, package.datasets())
+    validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
-    [figure_spec] = manifest["figures"]
-    [action] = figure_spec["axesSpecs"][1]["actions"]
-    assert action["y"] == "two['b']" and action["xOverride"] == "two['u']"
+    [artist] = package_figure(folder).panels[1].artists
+    assert (artist.data, artist.y, artist.x) == ("two", "b", "u")
 
 
 def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
@@ -410,13 +402,12 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
-    figure, manifest = _render(folder, "fig")
-    validate_manifest_semantics(manifest, open_limelight(folder).datasets())
+    figure, model = _render(folder, "fig")
 
-    [figure_spec] = manifest["figures"]
-    actions = figure_spec["axesSpecs"][1]["actions"]
     # The line, then the limits and the rectangle the panel itself carries.
-    assert len(actions) == 3
+    panel = model.panels[1]
+    assert len(panel.artists) == 1 and panel.y.limits == pfig.NumberRange(lower=0.0, upper=10.0)
+    assert [type(decoration) for decoration in panel.decorations] == [pfig.Rect]
     bottom = figure.axes[1]
     assert bottom.get_ylim() == (0.0, 10.0)
     assert bottom.patches
@@ -443,14 +434,12 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
-    figure, manifest = _render(folder, "fig")
-    validate_manifest_semantics(manifest, open_limelight(folder).datasets())
+    figure, model = _render(folder, "fig")
 
-    [figure_spec] = manifest["figures"]
-    top_spec, bottom_spec = figure_spec["axesSpecs"]
-    assert top_spec["xAxis"]["shareGroup"] == "together"
-    assert bottom_spec["xAxis"]["shareGroup"] == "apart"
-    assert bottom_spec["xAxis"]["label"] == "Its own x"
+    top_spec, bottom_spec = model.panels
+    assert top_spec.x.share_group == "together"
+    assert bottom_spec.x.share_group == "apart"
+    assert bottom_spec.x.label == "Its own x"
 
     top, bottom = figure.axes
     assert bottom not in top.get_shared_x_axes().get_siblings(top)
@@ -465,10 +454,9 @@ def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
-    figure, manifest = _render(folder, "fig")
-    [figure_spec] = manifest["figures"]
-    [axes_spec] = figure_spec["axesSpecs"]
-    assert axes_spec["id"] == "fig-plot"
+    figure, model = _render(folder, "fig")
+    [panel] = model.panels
+    assert panel.id == "fig-plot"
     [axes] = figure.axes
     assert axes.get_title() == "Fig" and axes.get_xlabel() == "t"
 
@@ -505,10 +493,10 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest, package.datasets())
+    validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
-    [figure_view] = manifest["figureViews"]
-    assert [action["ref"] for action in figure_view["actions"]] == ["fig-plot2", "named"]
+    [figure_view] = package_figures(folder)["fig"].views
+    assert [action.panel for action in figure_view.actions] == ["fig-plot2", "named"]
 
     # And the limits land on those panels when the figure is drawn.
     from limelight.figure_render import render_figure_view
@@ -517,7 +505,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
         runtime = LimelightRuntime(package, package.manifest_json())
         rendered = Figure()
         render_figure_view(
-            runtime, rendered, "fig", figure_view_actions=runtime.views[figure_view["id"]][1].actions
+            runtime, rendered, "fig", figure_view_actions=runtime.views[figure_view.id][1].actions
         )
     top, middle, bottom = rendered.axes
     assert middle.get_ylim() == (0.0, 10.0)
@@ -547,11 +535,10 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-    validate_manifest_semantics(manifest, package.datasets())
+    validate_manifest_semantics(manifest, package.datasets(), package.figures())
 
-    [figure_spec] = manifest["figures"]
-    [axes_spec] = figure_spec["axesSpecs"]
-    assert axes_spec["xAxis"]["label"] == "t" and axes_spec["yAxis"]["label"] == "A"
+    [panel] = package_figure(folder).panels
+    assert panel.x.label == "t" and panel.y.label == "A"
 
 
 @pytest.mark.parametrize("panel", [1, 2])
@@ -571,7 +558,7 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     ]
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
-        assert {spec["id"] for spec in manifest["figures"][0]["axesSpecs"]} >= {a.panel for a in view_actions}
+        assert {panel.id for panel in package.figures()["bode"].figure.panels} >= {a.panel for a in view_actions}
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(runtime, figure, "bode", figure_view_actions=view_actions)
@@ -609,7 +596,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
-        top_id = manifest["figures"][0]["axesSpecs"][0]["id"]
+        top_id = package.figures()["stack"].figure.panels[0].id
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
         render_figure_view(

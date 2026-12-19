@@ -16,6 +16,7 @@ import h5py
 import lightspeed.mpl
 import matplotlib.pyplot as plt
 import numpy as np
+import pfig
 import pytest
 import seriessource as ss
 from matplotlib.figure import Figure
@@ -37,17 +38,18 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     plt.close("all")
 
 
-def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, dict]:
+def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
     from limelight.figure_render import render_figure_view
 
     folder = tmp_path / f"pkg-{figure_id}.llf"
     project.write(folder)
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
+        validate_manifest_semantics(manifest, package.datasets(), package.figures())
         figure = Figure()
-        render_figure_view(LimelightRuntime(package, manifest), figure, figure_id)
-    return figure, manifest
+        runtime = LimelightRuntime(package, manifest)
+        render_figure_view(runtime, figure, figure_id)
+        return figure, runtime.figures[figure_id].figure
 
 
 def _recording(tmp_path: Path) -> Path:
@@ -82,9 +84,8 @@ def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Pa
     project.add_figure(fig.configure(id="fig", title="Fig"))
     # The bottom panel's points are the figure's own dataset; the series is rec's.
     assert sorted(dataset.id for dataset in project.datasets) == ["fig-data", "rec"]
-    figure, manifest = _render(project, tmp_path, "fig")
-    series = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    assert any("series" in action for action in series)
+    figure, model = _render(project, tmp_path, "fig")
+    assert any(isinstance(artist, pfig.TimeSeries) for artist in model.panels[0].artists)
     assert figure.axes[0].get_xlim() == pytest.approx(top.mpl_axes.get_xlim())
 
 
@@ -140,8 +141,8 @@ def test_a_big_plot_over_dates_is_a_series_on_a_time_axis(tmp_path: Path) -> Non
     [table] = _only_dataset(project).spec.tables
     assert table.parts[0].arrays["x"].step == "60000000000 ns"
     assert ss.axis_kind(table) == "utc"
-    figure, manifest = _render(project, tmp_path, "fig")
-    assert "calendar" in manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
+    figure, model = _render(project, tmp_path, "fig")
+    assert isinstance(model.panels[0].x, pfig.TimeAxis)
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
@@ -171,8 +172,8 @@ def test_a_big_plot_over_whole_days_is_a_series_on_a_calendar_day_axis(tmp_path:
     [table] = _only_dataset(project).spec.tables
     assert table.columns["x"].dtype == "date" and table.parts[0].arrays["x"] == ss.Range("1990-01-01", "1 day")
     assert ss.axis_kind(table) == "dates"
-    figure, manifest = _render(project, tmp_path, "fig")
-    assert manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"] == {"calendar": "CalendarDay"}
+    figure, model = _render(project, tmp_path, "fig")
+    assert model.panels[0].x.calendar == "day"
     first = float((days[0] - np.datetime64("1970-01-01")).astype(int))
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
     assert figure.axes[0].get_xlim()[0] <= first < figure.axes[0].get_xlim()[1]
@@ -204,8 +205,8 @@ def test_a_dataset_of_days_drawn_as_a_series_shares_the_axis_with_a_line_of_them
     ax.plot(days[::7], np.arange(5.0))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    figure, manifest = _render(project, tmp_path, "fig")
-    assert manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"] == {"calendar": "CalendarDay"}
+    figure, model = _render(project, tmp_path, "fig")
+    assert model.panels[0].x.calendar == "day"
     lines = [line for line in figure.axes[0].lines if len(line.get_xdata()) == 5]
     assert lines and lines[0].get_xdata()[0] == float((days[0] - np.datetime64("1970-01-01")).astype(int))
 
@@ -273,8 +274,8 @@ def test_plot_series_over_a_moment_index_is_on_a_time_axis(tmp_path: Path) -> No
     lightspeed.mpl.plot_series(ax, spec)
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
-    _, manifest = _render(project, tmp_path, "fig")
-    assert "calendar" in manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
+    _, model = _render(project, tmp_path, "fig")
+    assert isinstance(model.panels[0].x, pfig.TimeAxis)
 
 
 def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:

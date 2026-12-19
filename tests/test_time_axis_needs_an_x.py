@@ -29,7 +29,7 @@ def _package(tmp_path: Path, *, line_x: str = "", **x) -> dict:
 
 
 def _validate(tmp_path: Path, manifest: dict) -> None:
-    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
+    validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets(), open_limelight(tmp_path / "pkg.llf").figures())
 
 
 def test_a_calendar_axis_over_a_table_without_x_is_rejected(tmp_path: Path) -> None:

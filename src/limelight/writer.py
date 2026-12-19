@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping, Sequence
 
+import pfig
 import seriessource as ss
 
 from .images import (
@@ -28,7 +29,7 @@ from .geometry import PageGeometry, StorySpacing
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .package_io import replacing, write_zip
-from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES
+from .reader import PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
 from .typography import (
@@ -2720,16 +2721,8 @@ class LimelightProject:
                 ("limelightVersion", _quote("1.0")),
                 ("project", project),
                 ("metadata", _list([entry.render() for entry in self._metadata], "Limelight.Metadata")),
-                (
-                    "controlParameters",
-                    _list(
-                        [control_parameter.render() for control_parameter in self._control_parameters],
-                        "Limelight.ControlParameter",
-                    ),
-                ),
                 ("datasets", _list([_quote(dataset_path(dataset_id)) for dataset_id in self._datasets], "Text")),
-                ("figures", _list([figure.render() for figure in self._figures], "Limelight.FigureSpec")),
-                ("figureViews", _list([figure_view.render() for figure_view in self._figure_views], "Limelight.FigureView")),
+                ("figures", _list([_quote(figure_document_path(figure.id)) for figure in self._figures], "Text")),
                 ("assets", _list([asset.render() for asset in resolved.assets], "Limelight.ImageAsset")),
                 ("codeTokens", _list(
                     [_record([("id", _quote(code_id)), ("path", _quote(_code_tokens_path(code_id)))])
@@ -2964,12 +2957,46 @@ class LimelightProject:
             tokens_path = package_root / _code_tokens_path(code_id)
             tokens_path.parent.mkdir(parents=True, exist_ok=True)
             tokens_path.write_text(code_tokens_json(tokens), encoding="utf-8", newline="\n")
+        for figure_id, document in self.figure_documents().items():
+            target = package_root / figure_document_path(figure_id)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(pfig.dumps(document))
         story_path = package_root / "story" / "index.md"
         story_path.parent.mkdir(parents=True, exist_ok=True)
         story_path.write_text(resolved.markdown, encoding="utf-8", newline="\n")
         manifest = self.render_project_dhall()
         (package_root / "project.dhall").write_text(manifest, encoding="utf-8")
         return package_root
+
+    def figure_documents(self) -> dict[str, pfig.FigurePackage]:
+        """Each figure's document, by figure id: the figure package
+        (`pfig.FigurePackage`) the project holds as `figures/<id>.json`, with
+        the figure's views (one named after the figure when it has none) and
+        the control parameters it uses. It refers to the project's datasets
+        it draws (`pfig.ReferencedDataset`): the project holds them. ValueError,
+        naming the figure, for one the format refuses."""
+        from . import pfig_adapter
+
+        parameters = {item.id: pfig_adapter.evaluate(item.render()) for item in self._control_parameters}
+        specs = {dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()}
+        documents: dict[str, pfig.FigurePackage] = {}
+        view_figures: dict[str, str] = {}
+        for figure in self._figures:
+            views = [pfig_adapter.evaluate(view.render()) for view in self._figure_views if view.ref == figure.id]
+            try:
+                document = pfig_adapter.to_pfig(pfig_adapter.evaluate(figure.render()), views, parameters, specs)
+                pfig.dumps(document)
+            except pfig.Error as error:
+                raise ValueError(f"figure {figure.id!r}: {error}") from None
+            except pfig_adapter.AdapterError as error:
+                raise ValueError(str(error)) from None
+            for view in document.views:
+                other = view_figures.setdefault(view.id, figure.id)
+                if other != figure.id:
+                    raise ValueError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a figure "
+                                     "with no view of its own has one named after it")
+            documents[figure.id] = document
+        return documents
 
     def _map_files(self) -> dict[str, bytes]:
         """The files the maps' layers draw from, by their path in the package."""

@@ -5,10 +5,13 @@ table of one dataset."""
 
 from __future__ import annotations
 
+import dataclasses
+
 from pathlib import Path
 
 import h5py
 import numpy as np
+import pfig
 import pytest
 import seriessource as ss
 
@@ -43,15 +46,15 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
     return out_dir
 
 
-def _opened(package_dir: Path) -> tuple[dict, dict]:
+def _opened(package_dir: Path) -> tuple[dict, dict, dict]:
     with LimelightPackage.open(package_dir) as package:
         manifest = package.manifest_json()
-        return manifest, package.datasets()
+        return manifest, package.datasets(), package.figures()
 
 
 def test_an_hdf_dataset_is_an_ssrec_naming_its_file_where_it_is(tmp_path: Path) -> None:
     package_dir = _hdf_package(tmp_path)
-    manifest, datasets = _opened(package_dir)
+    manifest, datasets, figures = _opened(package_dir)
 
     assert manifest["datasets"] == ["datasets/bigseries.ssrec"]
     spec = datasets["bigseries"]
@@ -62,18 +65,18 @@ def test_an_hdf_dataset_is_an_ssrec_naming_its_file_where_it_is(tmp_path: Path) 
     # A folder package names the script's own file in place; nothing is copied.
     assert Path(array.file.path).resolve() == (tmp_path / "series.h5").resolve()
 
-    [artist] = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    assert artist["series"] == "bigseries['value']"
+    [artist] = figures["fig1"].figure.panels[0].artists
+    assert (artist.data, artist.y) == ("bigseries", "value")
 
 
 def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_hdf_package(tmp_path, color="#123456", fill_color="orange", fill_alpha=0.4))
+    manifest, datasets, figures = _opened(_hdf_package(tmp_path, color="#123456", fill_color="orange", fill_alpha=0.4))
 
-    [artist] = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    assert artist["color"] == "#123456"
-    assert artist["fillColor"] == "orange"
-    assert artist["fillAlpha"] == 0.4
-    semantic.validate_manifest_semantics(manifest, datasets)
+    [artist] = next(iter(figures.values())).figure.panels[0].artists
+    assert artist.color == "#123456"
+    assert artist.fill_color == "orange"
+    assert artist.fill_alpha == 0.4
+    semantic.validate_manifest_semantics(manifest, datasets, figures)
 
 
 @pytest.mark.parametrize(
@@ -83,33 +86,34 @@ def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> No
         ({"fill_alpha": 1.5}, "fillAlpha: 1.5 must be within 0..1"),
     ],
 )
-def test_timeseries_artist_bad_fill_is_rejected(tmp_path: Path, artist_fields: dict, message: str) -> None:
-    manifest, datasets = _opened(_hdf_package(tmp_path, **artist_fields))
-
-    with pytest.raises(LimelightError, match=message):
-        semantic.validate_manifest_semantics(manifest, datasets)
+def test_timeseries_artist_bad_fill_is_refused_by_the_writer(tmp_path: Path, artist_fields: dict, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        _hdf_package(tmp_path, **artist_fields)
 
 
-def _line_on(manifest: dict, x: str, y: str) -> None:
-    manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"] = {"unit": "", "scale": "Linear"}
-    manifest["figures"][0]["axesSpecs"][0]["actions"] = [
-        {"id": "line", "x": x, "y": y, "label": None, "visibleWhen": None}
-    ]
+def _line_on(figures: dict, datasets: dict, data: str, x: str, y: str) -> None:
+    """The one figure's first panel made a number line of one line artist, `data`'s `y` over its `x`."""
+    [(figure_id, package)] = figures.items()
+    panel = dataclasses.replace(package.figure.panels[0], x=pfig.ContinuousAxis(),
+                                artists=[pfig.Line(data=data, x=x, y=y)])
+    figure = dataclasses.replace(package.figure, panels=[panel, *package.figure.panels[1:]])
+    figures[figure_id] = dataclasses.replace(package, figure=figure,
+                                             datasets=[pfig.ReferencedDataset.of(datasets[data])])
 
 
 def test_a_line_artist_may_draw_an_hdf_dataset_of_up_to_a_million_rows(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_hdf_package(tmp_path, rows=MAX_ARTIST_ROWS))
-    _line_on(manifest, "bigseries['value']", "bigseries['value']")
+    manifest, datasets, figures = _opened(_hdf_package(tmp_path, rows=MAX_ARTIST_ROWS))
+    _line_on(figures, datasets, "bigseries", "value", "value")
 
-    semantic.validate_manifest_semantics(manifest, datasets)
+    semantic.validate_manifest_semantics(manifest, datasets, figures)
 
 
 def test_a_line_artist_over_a_million_rows_is_rejected(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_hdf_package(tmp_path, rows=MAX_ARTIST_ROWS + 1))
-    _line_on(manifest, "bigseries['value']", "bigseries['value']")
+    manifest, datasets, figures = _opened(_hdf_package(tmp_path, rows=MAX_ARTIST_ROWS + 1))
+    _line_on(figures, datasets, "bigseries", "value", "value")
 
     with pytest.raises(LimelightError, match="reads at most 1,000,000; draw it with a timeSeries artist"):
-        semantic.validate_manifest_semantics(manifest, datasets)
+        semantic.validate_manifest_semantics(manifest, datasets, figures)
 
 
 def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
@@ -118,11 +122,12 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
     project.add_dataset(csv_dataset(id="b", arrays={"y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="a", x="x", artists=[]))
     project.write(tmp_path / "pkg.llf")
-    manifest, datasets = _opened(tmp_path / "pkg.llf")
-    _line_on(manifest, "a['x']", "b['y']")
+    manifest, datasets, figures = _opened(tmp_path / "pkg.llf")
+    # An artist draws one dataset (`data`): a column of another is not one of its.
+    _line_on(figures, datasets, "a", "x", "y")
 
-    with pytest.raises(LimelightError, match="pairs columns of datasets 'b' and 'a'"):
-        semantic.validate_manifest_semantics(manifest, datasets)
+    with pytest.raises(LimelightError, match="dataset 'a' has no column 'y'"):
+        semantic.validate_manifest_semantics(manifest, datasets, figures)
 
 
 def _csv_timeseries_package(tmp_path: Path, x) -> Path:
@@ -137,14 +142,14 @@ def _csv_timeseries_package(tmp_path: Path, x) -> Path:
 
 
 def test_a_timeseries_artist_may_draw_a_csv_dataset(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_csv_timeseries_package(tmp_path, ss.Range("2026-08-01T00:00:00Z", "1 h")))
+    manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, ss.Range("2026-08-01T00:00:00Z", "1 h")))
 
-    semantic.validate_manifest_semantics(manifest, datasets)
+    semantic.validate_manifest_semantics(manifest, datasets, figures)
 
 
 def test_a_timeseries_artist_may_draw_a_range_of_months(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_csv_timeseries_package(tmp_path, ss.Range("2024-01", "1 month")))
+    manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, ss.Range("2024-01", "1 month")))
 
-    semantic.validate_manifest_semantics(manifest, datasets)
+    semantic.validate_manifest_semantics(manifest, datasets, figures)
 
 

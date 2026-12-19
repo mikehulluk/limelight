@@ -4,10 +4,12 @@ import shutil
 from pathlib import Path
 
 import numpy as np
+import pfig
 import seriessource as ss
 
 from limelight.build import output_path
 from limelight.bundle import bundle
+from limelight.datasets import load_spec
 from limelight.writer import LANGUAGE_REFERENCE_DIR
 
 
@@ -15,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 
 # The data, each dataset a seriessource recording: a CSV, and its spec beside
 # it as an .ssrec, which the manifest names. The manifest is written by hand;
-# a recording never is.
+# a recording never is, nor is a figure's document.
 MEASUREMENTS = {
     "day": ["2026-08-01", "2026-08-01", "2026-08-02", "2026-08-02", "2026-08-03", "2026-08-03", "2026-08-04"],
     "voltage": [4.18, 4.16, 4.10, 4.08, 4.01, 3.98, 3.92],
@@ -27,6 +29,44 @@ DAILY_SUMMARY = {
     "mean-voltage": [4.17, 4.09, 3.995, 3.92],
     "mean-temperature": [21.55, 22.10, 22.65, 23.10],
 }
+
+# The figure, with its one view and the parameter its form sets: pfig's
+# model, written as the figure's document. Its datasets are the project's,
+# referred to by id (`figure_document`).
+COLLECTION_PERIOD = pfig.TimeRange(start="2026-08-01T00:00:00Z", end="2026-08-04T00:00:00Z")
+FIGURE = pfig.Figure(
+    id="voltage-over-time",
+    title="Mean voltage over time",
+    caption="Daily averaging removes individual sensor jitter while preserving the discharge trend.",
+    # Drawn at two thirds of the column, a little squarer than the default;
+    # the size a figure is drawn at is the figure's to say.
+    size=pfig.Size(width=pfig.Percent(value=66), aspect=0.7),
+    panels=[
+        pfig.Panel(
+            id="voltage-plot",
+            x=pfig.TimeAxis(label="Day", share_group="time", calendar="day"),
+            y=pfig.ContinuousAxis(label="Mean voltage", unit="V"),
+            artists=[pfig.Line(data="daily-summary", y="mean-voltage", label="Mean voltage")],
+        )
+    ],
+    forms=[pfig.Form(controls=[pfig.Dropdown(parameter="sensor-site")])],
+)
+VIEWS = [
+    pfig.View(id="figure-view-0", actions=[
+        pfig.SetLimits(panel="voltage-plot", axis="x", range=COLLECTION_PERIOD),
+        pfig.AddDecoration(panel="voltage-plot",
+                           decoration=pfig.XSpan(range=COLLECTION_PERIOD, label="Collection period")),
+    ])
+]
+PARAMETERS = [
+    pfig.DiscreteParameter(
+        id="sensor-site",
+        label="Sensor site",
+        options=[pfig.Option(value="workbench", label="Workbench"),
+                 pfig.Option(value="window-sill", label="Window sill")],
+        default="workbench",
+    )
+]
 
 STORY_MARKDOWN = """# Overview
 
@@ -64,128 +104,12 @@ in    { limelightVersion = "1.0"
         , { name = "sensor-count", type = Limelight.MetadataType.int, value = "4" }
         , { name = "pipeline", type = Limelight.MetadataType.version, value = "1.4.0" }
         ]
-      , controlParameters =
-        [ { id = "sensor-site"
-          , label = "Sensor site"
-          , dataType =
-              Limelight.ControlParameterDataType.discrete
-                { options =
-                  [ { value = "workbench", label = "Workbench" }
-                  , { value = "window-sill", label = "Window sill" }
-                  ]
-                , default = Some "workbench"
-                }
-          }
-        ]
       -- Each dataset is a seriessource recording, its spec an .ssrec beside
       -- its CSV, written by this example's build script.
       , datasets = [ "datasets/raw-measurements.ssrec", "datasets/daily-summary.ssrec" ]
-      , figures =
-        [ { id = "voltage-over-time"
-          , title = "Mean voltage over time"
-          , caption =
-              Some
-                "Daily averaging removes individual sensor jitter while preserving the discharge trend."
-          -- Drawn at two thirds of the column, a little squarer than the
-          -- default; the size a figure is drawn at is the figure's to say.
-          , size =
-              Some
-                { width = Some { value = 66.0, unit = Limelight.ImageWidthUnit.percent }
-                , aspect = Some 0.7
-                }
-          , axesSpecs =
-            [ { id = "voltage-plot"
-              -- No frame: the panel is laid out by the renderer.
-              , frame = None Limelight.Frame
-              , heightRatio = None Double
-              , legend = None Bool
-              , title = None Text
-              , caption = None Limelight.DisplayText
-              , xAxis =
-                { label = Some "Day"
-                , shareGroup = Some "time"
-                , inverted = None Bool
-                , dataType = Limelight.AxisDataType.timeSeries
-                    { calendar = Some "CalendarDay" }
-                }
-              , yAxis =
-                { label = Some "Mean voltage"
-                , shareGroup = None Limelight.AxisGroupId
-                , inverted = None Bool
-                , dataType = Limelight.AxisDataType.continuous
-                    { unit = Some "V", scale = Limelight.AxisScale.Linear }
-                }
-              , actions =
-                [ Limelight.AxesAction.AxesActionAddData
-                    ( Limelight.PlotArtist.line
-                        { y = "daily-summary['mean-voltage']"
-                        , label = Some "Mean voltage"
-                        , alpha = None Double
-                        , xOverride = None Text
-                        , color = None Text
-                        , linestyle = None Text
-                        , linewidth = None Double
-                        , drawStyle = None Limelight.DrawStyle
-                        , marker = None Text
-                        , missingMarker = None Limelight.MissingMarker
-                        , fillColor = None Text
-                        , fillAlpha = None Double
-                        , fillBaseline = None Double
-                        , visibleWhen = None Limelight.TextControlParameterMatch
-                        }
-                    )
-                ]
-              }
-            ]
-          , mapSpecs =
-            [] : List Limelight.MapSpec
-          , formSpecs =
-            [ { title = None Text
-              , caption = None Limelight.DisplayText
-              , controls =
-                [ Limelight.FormCtrlSpec.dropdown
-                    { controlParameter = "sensor-site"
-                    , label = None Text
-                    }
-                ]
-              }
-            ]
-          , tableViewSpecs =
-            [] : List Limelight.TableViewSpec
-          }
-        ]
-      , figureViews =
-        [ { id = "figure-view-0"
-          , ref = "voltage-over-time"
-          , actions =
-            [ { ref = "voltage-plot"
-              , action =
-                  Limelight.AxesAction.AxesActionSetLimits
-                    ( Limelight.AxisLimit.AxisLimitXUtcTime
-                        { xStart = "2026-08-01T00:00:00Z"
-                        , xEnd = "2026-08-04T00:00:00Z"
-                        }
-                    )
-              }
-            , { ref = "voltage-plot"
-              , action =
-                  Limelight.AxesAction.AxesActionAddDecorator
-                    ( Limelight.AxesDecorator.AxesDecoratorVSpan
-                        { xLimit =
-                            Limelight.AxisLimit.AxisLimitXUtcTime
-                              { xStart = "2026-08-01T00:00:00Z"
-                              , xEnd = "2026-08-04T00:00:00Z"
-                              }
-                        , floatingLabel = Some "Collection period"
-                        , color = None Text
-                        , alpha = None Double
-                        , linewidth = None Double
-                        }
-                    )
-              }
-            ]
-          }
-        ]
+      -- Each figure is a figure package's document (pfig's spec.json),
+      -- written by this example's build script from pfig's model.
+      , figures = [ "figures/voltage-over-time.json" ]
       , assets = [] : List Limelight.ImageAsset
       , codeTokens = [] : List Limelight.CodeTokens
       -- The faces the text below names. `builtin` fonts ship with Limelight,
@@ -266,6 +190,13 @@ def write_recording(path: Path, *, id: str, title: str, x: str | None, columns: 
         })
 
 
+def figure_document(package: Path) -> bytes:
+    """The figure's document, referring to the dataset it draws, which the package holds."""
+    spec = load_spec(package / "datasets" / "daily-summary.ssrec", confine="checked", what="daily-summary")
+    return pfig.dumps(pfig.FigurePackage(figure=FIGURE, views=VIEWS, parameters=PARAMETERS,
+                                         datasets=[pfig.ReferencedDataset.of(spec)]))
+
+
 def write_package(output: Path) -> Path:
     if output.exists():
         if output.is_file():
@@ -307,6 +238,8 @@ def write_package(output: Path) -> Path:
         ],
         values=DAILY_SUMMARY,
     )
+    (output / "figures").mkdir()
+    (output / "figures" / f"{FIGURE.id}.json").write_bytes(figure_document(output))
     write_text(output / "story" / "index.md", STORY_MARKDOWN)
 
     shutil.copytree(LANGUAGE_REFERENCE_DIR, output / "language-reference")

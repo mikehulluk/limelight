@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pfig
 import pytest
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
-from limelight.reader import LimelightError, open_limelight
+from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import FigureViewAction, LimelightProject, axes_action_add_rect_decorator
 
@@ -35,11 +36,11 @@ def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     return folder
 
 
-def _flattened_rect(manifest: dict) -> dict:
-    [view] = manifest["figureViews"]
-    [action] = view["actions"]
-    payload = action["action"]
-    return payload
+def _rect(folder: Path) -> pfig.Rect:
+    with open_limelight(folder) as package:
+        [view] = package.figures()["fig"].views
+    [action] = view.actions
+    return action.decoration
 
 
 def test_the_writer_emits_the_rect_constructor_with_both_limits() -> None:
@@ -66,31 +67,24 @@ def test_mixed_date_and_number_bounds_on_one_axis_are_refused() -> None:
 
 
 def test_a_rect_round_trips_and_validates(tmp_path: Path) -> None:
-    with open_limelight(_package_with_rect(tmp_path, label="box", color="#2a9d8f", alpha=0.25)) as package:
-        manifest = package.manifest_json()
-
-    validate_manifest_semantics(manifest, package.datasets())
-    rect = _flattened_rect(manifest)
-    assert rect["xLimit"] == {"xLower": 1.0, "xUpper": 2.0}
-    assert rect["yLimit"] == {"yLower": 4.0, "yUpper": 12.0}
-    assert rect["floatingLabel"] == "box"
-    assert rect["alpha"] == 0.25
+    folder = _package_with_rect(tmp_path, label="box", color="#2a9d8f", alpha=0.25)
+    with open_limelight(folder) as package:
+        validate_manifest_semantics(package.manifest_json(), package.datasets(), package.figures())
+    rect = _rect(folder)
+    assert rect.x_range == pfig.NumberRange(lower=1.0, upper=2.0)
+    assert rect.y_range == pfig.NumberRange(lower=4.0, upper=12.0)
+    assert rect.label == "box"
+    assert rect.alpha == 0.25
 
 
 def test_a_rect_with_no_height_is_rejected(tmp_path: Path) -> None:
-    with open_limelight(_package_with_rect(tmp_path, y_lower=5.0, y_upper=5.0)) as package:
-        manifest = package.manifest_json()
-
-    with pytest.raises(LimelightError, match="equal bounds"):
-        validate_manifest_semantics(manifest, package.datasets())
+    with pytest.raises(ValueError, match="equal bounds"):
+        _package_with_rect(tmp_path, y_lower=5.0, y_upper=5.0)
 
 
 def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
-    with open_limelight(_package_with_rect(tmp_path, color="not-a-colour")) as package:
-        manifest = package.manifest_json()
-
-    with pytest.raises(LimelightError, match="color: 'not-a-colour' must be a colour"):
-        validate_manifest_semantics(manifest, package.datasets())
+    with pytest.raises(ValueError, match="color: 'not-a-colour' must be a colour"):
+        _package_with_rect(tmp_path, color="not-a-colour")
 
 
 def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:

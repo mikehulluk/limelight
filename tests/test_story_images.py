@@ -52,7 +52,7 @@ def test_an_image_is_converted_copied_and_the_story_rewritten(tmp_path: Path) ->
 
     with open_limelight(package) as opened:
         manifest = opened.manifest_json()
-        validate_manifest_semantics(manifest, opened.datasets())
+        validate_manifest_semantics(manifest, opened.datasets(), opened.figures())
         asset = manifest["assets"][0]
 
     assert asset["id"] == "rig"
@@ -301,8 +301,9 @@ def test_an_image_from_an_svg_names_its_svg(tmp_path: Path, monkeypatch: pytest.
     with open_limelight(_svg_package(tmp_path)) as package:
         manifest = package.manifest_json()
         datasets = package.datasets()
+        figures = package.figures()
     (asset,) = manifest["assets"]
     assert (tmp_path / "r.llf" / asset["svgPath"]).is_file()
     asset["svgPath"] = "images/rig.pdf"
     with pytest.raises(LimelightError, match="is not an .svg file"):
-        validate_manifest_semantics(manifest, datasets)
+        validate_manifest_semantics(manifest, datasets, figures)
