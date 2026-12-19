@@ -38,7 +38,6 @@ import os
 import re
 import shutil
 import tempfile
-import warnings
 from pathlib import Path
 from typing import Any, Iterator, Mapping, Sequence
 
@@ -163,9 +162,6 @@ def write_figure_package(
         project = _writer.LimelightProject(title=figure.title, authors=["figure package"])
         figure_spec = project.add_figure(figure)
         shared = {dataset.id: dataset for dataset in project.datasets if dataset.path is not None}
-
-        def preview() -> bytes:
-            return _render_builder_preview(project, figure.id, figure_spec, context)
     else:
         project = _writer.LimelightProject(title="figure package", authors=["figure package"])
         # Added so the figure can be, then referred to.
@@ -173,9 +169,6 @@ def write_figure_package(
         for dataset in shared.values():
             project.add_dataset(dataset)
         figure_spec = _stable_share_groups(project.add_figure(figure))
-
-        def preview() -> bytes:
-            return render_preview(figure.mpl_figure, figure_spec, context or FigureContext.default())
 
     package_views = _checked_views(views, figure_spec.id)
     datasets = {dataset.id: dataset for dataset in project.datasets}
@@ -190,7 +183,7 @@ def write_figure_package(
     recordings = {item.id: datasets[item.id].spec for item in package.datasets}
     if kind == "folder":
         recordings = _durable(recordings, package, target)
-    png = preview()
+    png = _render_preview(project, figure_spec.id, context)
     with _figure_errors():
         return pfig.write(target, package, recordings, preview_png=png, map_files=_writer.map_files([figure_spec]),
                           overwrite=overwrite)
@@ -212,8 +205,9 @@ def _durable(recordings: dict[str, ss.RecordingSpec], package: pfig.FigurePackag
     return durable
 
 
-def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpec, context: FigureContext | None) -> bytes:
-    """The PNG preview, drawn as `LL pdf` draws the figure: the project written to a scratch folder and read back."""
+def _render_preview(project: Any, figure_id: str, context: FigureContext | None) -> bytes:
+    """The PNG preview, drawn as `LL pdf` draws the figure, whether it was
+    built or captured: the project written to a scratch folder and read back."""
     from .app import CSS_PIXELS_PER_INCH, LimelightRuntime, figure_aspect, figure_width_px
     from .figure_render import static_figure_view
     from .pdf_export import printed_page
@@ -319,109 +313,6 @@ def _checked_views(views: Sequence[FigureView | FigureViewBuilder], figure_id: s
             raise ValueError(f"two views are both called {view.id!r}")
         seen_view_ids.add(view.id)
     return package_views
-
-
-# --- the preview ------------------------------------------------------------
-
-
-def _preview_size_inches(mpl_figure: Any, figure_spec: FigureSpec, context: FigureContext) -> tuple[float, float]:
-    """The figure as wide as it will be in the column, in the proportions the story gives it.
-
-    A page of no fixed width (`PageGeometry.fluid()`) keeps the matplotlib
-    figure's own width.
-    """
-    width_in, height_in = (float(value) for value in mpl_figure.get_size_inches())
-    size = figure_spec.size
-    aspect = size.aspect if size is not None and size.aspect is not None else height_in / width_in
-    page = context.page
-    if page.width_mm is not None:
-        column_mm = page.width_mm - 2 * page.margin_lr_mm
-        width = size.width if size is not None else None
-        if width is not None and width.millimetres_value is not None:
-            width_mm = min(column_mm, width.millimetres_value)
-        elif width is not None and width.percent_value is not None:
-            width_mm = column_mm * width.percent_value / 100.0
-        else:
-            width_mm = column_mm
-        width_in = width_mm / 25.4
-    return width_in, width_in * aspect
-
-
-def _apply_typography(mpl_figure: Any, context: FigureContext) -> None:
-    from .typography import FigureText, default_fonts, register_fonts_with_matplotlib
-
-    fonts = default_fonts()
-    register_fonts_with_matplotlib(fonts, context.typography)
-    text = FigureText.from_typography(context.typography, fonts)
-    for axes in mpl_figure.axes:
-        axes.title.set_fontproperties(text.title)
-        axes.xaxis.label.set_fontproperties(text.axis_label)
-        axes.yaxis.label.set_fontproperties(text.axis_label)
-        text.style_ticks(axes)
-        legend = axes.get_legend()
-        if legend is not None:
-            for label in legend.get_texts():
-                label.set_fontproperties(text.legend)
-
-
-def _copy_figure(mpl_figure: Any) -> Any | None:
-    """A copy of the figure to restyle for the preview, leaving the script's own alone; None if it cannot be copied."""
-    import pickle
-
-    try:
-        return pickle.loads(pickle.dumps(mpl_figure))
-    except Exception:  # noqa: BLE001 - anything unpicklable just means drawing the original instead
-        return None
-
-
-def render_preview(mpl_figure: Any, figure_spec: FigureSpec, context: FigureContext) -> bytes:
-    """The PNG preview: the figure at the column's width, in the context's typography and dpi.
-
-    It is drawn on a copy, so the script's figure is as it was. A figure
-    that cannot be copied is drawn as it is (sized for the column, stamped,
-    then put back), without the typography.
-    """
-    from matplotlib import pyplot
-    from matplotlib.backends.backend_agg import FigureCanvasAgg
-
-    copy = _copy_figure(mpl_figure)
-    drawn = copy if copy is not None else mpl_figure
-    original_size = drawn.get_size_inches().copy()
-    original_canvas = drawn.canvas
-    stamp = None
-    try:
-        width_in, height_in = _preview_size_inches(mpl_figure, figure_spec, context)
-        drawn.set_size_inches(width_in, height_in)
-        if copy is not None:
-            _apply_typography(copy, context)
-            # The document's type is not matplotlib's, so margins laid out
-            # for matplotlib's would clip it; a layout the script chose stays.
-            if copy.get_layout_engine() is None:
-                copy.set_layout_engine("tight")
-        if context.draft_watermark:
-            stamp = drawn.text(
-                0.5, 0.5, "DRAFT",
-                transform=drawn.transFigure, ha="center", va="center", rotation=30,
-                fontsize=max(12.0, width_in * 72.0 / 6.0), fontweight="bold",
-                color="#808080", alpha=0.3, zorder=1000,
-            )
-        FigureCanvasAgg(drawn)
-        output = io.BytesIO()
-        # No Software entry: the same figure is the same bytes, whichever matplotlib drew it.
-        with warnings.catch_warnings():
-            # A colour bar's axes do not take part in the tight layout the
-            # copy was given; for a draft preview, matplotlib's best is enough.
-            warnings.filterwarnings("ignore", message=".*not compatible with tight_layout.*", category=UserWarning)
-            drawn.savefig(output, format="png", dpi=context.preview_dpi, metadata={"Software": None})
-        return output.getvalue()
-    finally:
-        if copy is not None:
-            pyplot.close(copy)
-        else:
-            if stamp is not None:
-                stamp.remove()
-            drawn.set_size_inches(*original_size)
-            drawn.set_canvas(original_canvas)
 
 
 # --- reading ----------------------------------------------------------------
@@ -696,6 +587,5 @@ __all__ = [
     "add_figure_package",
     "figure_from_pfig",
     "read_figure_package",
-    "render_preview",
     "write_figure_package",
 ]

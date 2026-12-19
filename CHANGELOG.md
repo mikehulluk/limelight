@@ -24,6 +24,9 @@ versions may break things.
 
 ### Changed
 
+- **A captured figure's package preview is drawn by Limelight,** as a
+  built figure's is and as the report will show it; it was the script's
+  matplotlib figure, restyled. `figure_package.render_preview` is gone.
 - **`hdf_dataset` is `ss.from_hdf5`'s spec** with labels, descriptions,
   nullability, a column of a 2-D dataset, a title, provenance, signatures
   and a URL added. Evenly spaced rows are `step=` (with `start=`), as there:
