@@ -23,6 +23,8 @@ versions may break things.
 - **Writing a `.limelight`, and `LL bundle`, copy data with
   `seriessource.bundle`**, which verifies every copy against its checks
   before naming it: a file that changed is refused, nothing written.
+- **A signature's `contentSha256` is `signedDigest`**: the hex of the 32
+  bytes signed.
 
 - **Datasets are seriessource recordings.** Each dataset is
   `datasets/<id>.ssrec` beside its files, and the manifest lists their paths

@@ -30,7 +30,7 @@ class DocumentSignature:
     signer: str
     public_key_b64: str
     signature_b64: str
-    content_sha256: str
+    signed_digest: str
     algorithm: str = ALGORITHM
     signed_at: str | None = None
 
@@ -101,7 +101,7 @@ def sign_digest(
         signer=signer,
         public_key_b64=base64.b64encode(public_bytes).decode("ascii"),
         signature_b64=base64.b64encode(signature_bytes).decode("ascii"),
-        content_sha256=digest.hex(),
+        signed_digest=digest.hex(),
         signed_at=signed_at,
     )
 
@@ -120,7 +120,7 @@ def verify_digest_signature(digest: bytes, signature: DocumentSignature) -> tupl
     if signature.algorithm != ALGORITHM:
         return False, f"unsupported signature algorithm {signature.algorithm!r}"
 
-    if digest.hex() != signature.content_sha256:
+    if digest.hex() != signature.signed_digest:
         return False, "content changed since signing"
 
     try:
@@ -138,7 +138,7 @@ def _document_signature_from_payload(payload: dict[str, Any]) -> DocumentSignatu
         algorithm=payload["algorithm"],
         public_key_b64=payload["publicKey"],
         signature_b64=payload["signature"],
-        content_sha256=payload["contentSha256"],
+        signed_digest=payload["signedDigest"],
         signed_at=payload.get("signedAt"),
     )
 

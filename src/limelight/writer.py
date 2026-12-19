@@ -515,7 +515,7 @@ def _render_document_signature(signature: DocumentSignature) -> str:
             ("algorithm", f"Limelight.SignatureAlgorithm.{signature.algorithm}"),
             ("publicKey", _quote(signature.public_key_b64)),
             ("signature", _quote(signature.signature_b64)),
-            ("contentSha256", _quote(signature.content_sha256)),
+            ("signedDigest", _quote(signature.signed_digest)),
             ("signedAt", _optional_text(signature.signed_at)),
         ]
     )

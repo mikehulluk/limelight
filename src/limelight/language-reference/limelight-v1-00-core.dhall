@@ -58,7 +58,8 @@ let DataReference = Id
 -- sha256 digest bytes of the signed document. A dataset's signatures are in
 -- its .ssrec, in the same shape, over the recording's signing digest
 -- (seriessource's `signing_digest()`), which covers its values through their
--- block checks.
+-- block checks. `signedDigest` is the hex of the 32 bytes signed: the
+-- document's SHA-256, or the recording's signing digest.
 let SignatureAlgorithm = < ed25519 >
 
 let DocumentSignature =
@@ -66,7 +67,7 @@ let DocumentSignature =
       , algorithm : SignatureAlgorithm
       , publicKey : Text
       , signature : Text
-      , contentSha256 : Text
+      , signedDigest : Text
       , signedAt : Optional Text
       }
 

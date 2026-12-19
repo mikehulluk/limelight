@@ -167,7 +167,7 @@ def signature_payload(signature: Any) -> dict[str, Any]:
         "algorithm": signature.algorithm,
         "publicKey": signature.public_key_b64,
         "signature": signature.signature_b64,
-        "contentSha256": signature.content_sha256,
+        "signedDigest": signature.signed_digest,
     }
     if signature.signed_at is not None:
         payload["signedAt"] = signature.signed_at

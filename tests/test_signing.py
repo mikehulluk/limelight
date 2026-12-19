@@ -94,6 +94,9 @@ def test_a_dataset_signature_is_over_the_spec_signing_digest(tmp_path: Path) -> 
     ok, reason = verify_digest_signature(spec.signing_digest(), _document_signature_from_payload(dict(signature)))
 
     assert ok, reason
+    # The field names what it holds: the digest signed, not seriessource's contentSha256.
+    assert signature["signedDigest"] == spec.signing_digest().hex() != spec.content_sha256()
+    assert "contentSha256" not in signature
 
 
 def test_a_changed_title_breaks_the_dataset_signature(tmp_path: Path) -> None:
