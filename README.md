@@ -4,7 +4,7 @@ Limelight is a portable package format for data-driven figures and analysis
 stories, and a desktop app for reading them.
 
 A Limelight package is an archive named `.limelight`, or a folder with the
-same layout named `.llf`, holding a `project.dhall` manifest alongside the datasets it
+same layout named `.llf`, holding a `project.json` manifest alongside the datasets it
 describes, the figure specs drawn from them, and a story that walks a reader
 through the analysis. The app opens either form, validates the manifest,
 resolves the data, renders the figures, and follows the story.
@@ -27,10 +27,10 @@ need, and Typst, which `LL pdf` sets the story's PDF with; a program that
 builds or reads packages with `limelight.writer` and `limelight.reader` leaves
 it out.
 
-A package's `project.dhall` manifest is read by a built-in evaluator, so
-nothing beyond the Python dependencies is needed. A hand-written manifest
-that uses Dhall features beyond what the writer emits (functions, `if`,
-`merge`, interpolation) is refused.
+A package's manifest, `project.json`, is JSON designed as pfig's and
+seriessource's documents are: headed `"limelight": 1`, closed, strictly
+read, every refusal naming its place. `doc/design/project-format.md` is its
+specification; `limelight.manifest` its model.
 
 Native installers for Windows, macOS and Linux are built by `packaging/`;
 see `packaging/README.md`.
@@ -60,14 +60,12 @@ listing its steps.
 -j8` builds every example into `_build/examples/`, each as a `.limelight`
 bundle and a proof PDF; `uv run scons -j8 example01-lotka-volterra` builds
 one. SCons compares contents, so only what changed is rebuilt.
-`src/limelight/language-reference/` holds the Dhall types a manifest is
-written against; the writer copies them into every package it builds.
 
 ## Datasets
 
 A package's data is seriessource recordings (seriessource is in the lightspeed repository):
 each dataset is `datasets/<id>.ssrec` with its files beside it, and the
-manifest lists their paths (`datasets = [ "datasets/<id>.ssrec", ... ]`).
+manifest lists their paths (`"datasets": ["datasets/<id>.ssrec", ...]`).
 `csv_dataset` and `hdf_dataset` make one (`csv_dataset` writes its CSV with
 `seriessource.RecordingWriter`); `project.add_dataset` also takes a
 `seriessource.RecordingSpec`. Every array has block checks, so a package can

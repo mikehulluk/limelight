@@ -24,6 +24,36 @@ versions may break things.
 
 ### Changed
 
+- **The manifest is JSON: `project.json`**, specified in
+  `doc/design/project-format.md` and designed as pfig's and seriessource's
+  documents are: headed `"limelight": 1` and `"kind": "project"`,
+  camelCase, closed (an unknown field is refused), an optional field left
+  out and never `null`, read strictly by `ss.read_json`, and every refusal
+  naming its place (`story.typography.body.weight: 950 is not a weight
+  between 100 and 900`). The same project writes the same bytes. The
+  project's fields (title, authors, ...) are the document's own, a page
+  with no width or height is one without the field, and an image's
+  `displayWidth` is pfig's width. A package holding `project.dhall` is
+  refused: rebuild it.
+  - The manifest is read once into a typed model, `limelight.manifest`
+    (`Manifest`, `Story`, `Font`, `ImageAsset`, `CodeTokens`,
+    `MetadataEntry`, `FrontMatter`, with `PageGeometry`, `StorySpacing`
+    and `Typography`), which every renderer reads; `manifest.loads` and
+    `manifest.dumps` read and write it. `LimelightPackage.manifest()`
+    replaces `manifest_json()` and `manifest_bytes()` `manifest_text()`;
+    `checked()` returns the model; `LimelightRuntime` and `LimelightWindow`
+    take it. `LimelightProject.manifest()` replaces
+    `render_project_dhall()`.
+  - What the manifest alone says is checked when it is read
+    (`manifest.check`); `semantic.check_figures(figures, datasets)`
+    replaces `validate_manifest_semantics(manifest, datasets, figures)`.
+    `resolve_fonts` and `verify_fonts` take the manifest's `fonts`;
+    `typography_from_story`, `text_style_from_manifest`,
+    `validate_fonts_and_typography`, `font_source_kind`,
+    `PageGeometry.from_manifest` and `StorySpacing.from_manifest` are gone.
+  - `LL json` prints the package's `project.json`.
+  - `MetadataEntry` and `FrontMatter` are `limelight.manifest`'s (still
+    exported by `limelight` and `limelight.writer`).
 - **`limelight-setting.json` is read from the user's config folder only**
   (`~/.config/limelight/`, `%APPDATA%\limelight\`), not the current folder or
   home; and one that cannot be used is refused by the app as by `LL` (the
@@ -33,23 +63,20 @@ versions may break things.
   document as a `.pfig`'s `spec.json`: the figure, its views (one named
   after the figure when it has none) and the control parameters it uses,
   referring to the project's datasets by id. The manifest names them
-  (`figures : List Text`); its `controlParameters` and `figureViews`, and
-  the Dhall figure types (`limelight-v1-05-figure-*.dhall`, and
-  `ControlParameter` and its kin in the core), are gone. A package made by
-  an older Limelight is refused: rebuild it. A control parameter no
-  figure uses is not written. `LimelightPackage.figures()` reads the
-  documents; `validate_manifest_semantics(manifest, datasets, figures)`
-  takes them.
+  (`"figures": ["figures/<id>.json", ...]`) and has no figure, view or
+  control parameter of its own. A package made by an older Limelight is
+  refused: rebuild it. A control parameter no figure uses is not written.
+  `LimelightPackage.figures()` reads the documents;
+  `semantic.check_figures(figures, datasets)` checks them.
 - **The writer's figure classes build pfig's model.** Each builder has
-  `build()`, giving pfig's dataclass; `.render()` (Dhall) is gone from
-  them. What a project holds is pfig's model, from the moment it is added:
+  `build()`, giving pfig's dataclass; `.render()` is gone from them. What a project holds is pfig's model, from the moment it is added:
   - `add_figure(...)` and `add_figure_package(...)` return the
     `pfig.Figure` (was the writer's `FigureSpec`); `project.figures` are
     `pfig.Figure`s, `project.figure_views` `pfig.View`s (no `.ref`) and
     `project.control_parameters` pfig's parameters. `add_figure_view`
     returns the `pfig.View`.
   - `AxesAction` holds limits (`axis`, `limits`) or a `decoration`, pfig's
-    model (was Dhall text); `MapAction` holds its `model`, `ColumnWidth` its
+    model (was manifest text); `MapAction` holds its `model`, `ColumnWidth` its
     `model`. `FigureView`, `geojson_layer_action` and
     `FigureSpec._artist_actions` are gone, and so are `MapSpec.frame` and
     `TableViewSpec.frame`, which were never drawn.
@@ -114,9 +141,6 @@ versions may break things.
   parameter is checked by one rule, `semantic.check_control_parameter`, when
   it is made and when its package is opened; a broken one raises
   `LimelightError` (was `ValueError` from the writer).
-- **A manifest written by hand needs two new fields**:
-  `frontMatter` in `project` and `figureGapAfter` in the story's `spacing`,
-  each of which may be `None`.
 - **A table's x is one of its columns.** `csv_dataset` and `hdf_dataset`
   take `x=` (a column's name, or a `seriessource.Range` with `x_column=`
   for its column) in place of `index=`; `Index` is gone. A table without x
@@ -136,7 +160,7 @@ versions may break things.
 
 - **Datasets are seriessource recordings.** Each dataset is
   `datasets/<id>.ssrec` beside its files, and the manifest lists their paths
-  (`datasets : List Text`, ids unique); the Dhall `Source` types are gone.
+  (`"datasets": [...]`, ids unique); the `Source` types are gone.
   Columns read as seriessource's types (section 7.1), and a cell that does
   not parse raises. `csv_dataset` writes with `seriessource.RecordingWriter`;
   `hdf_array` without `dtype` takes the HDF5 dataset's type;
@@ -183,14 +207,15 @@ versions may break things.
   `DropdownCtrlSpec(id=)`, `SliderCtrlSpec(id=)`), and their manifest
   fields. A figure, panel, view, control parameter and asset keep theirs:
   something names each.
-- **The `dhall-to-json` fallback** (`LIMELIGHT_DHALL_TO_JSON`,
-  `manifest_json(dhall_to_json=...)`): a manifest beyond what the built-in
-  evaluator reads is refused.
+- **The manifest's old language**: its evaluator (`dhall_subset`), its
+  reference (`language-reference/`, which every package carried), the
+  writer's rendering of it and the `dhall-to-json` fallback
+  (`LIMELIGHT_DHALL_TO_JSON`).
 - **Image signatures, provenance, fingerprints and derivation records.**
   `add_image` takes no `signers` or `provenance`: `LL verify` never checked an
   image's signatures, and nothing read the rest. An image from an SVG names
   the SVG the PDF places as its `svgPath`.
-- **Raw Dhall text as writer input**: an `AxesAction`, `FigureViewAction` or
+- **Raw manifest text as writer input**: an `AxesAction`, `FigureViewAction` or
   `MapAction` is made with its builder function; a string or a dict is no
   longer accepted, and `RawFigureViewAction` is gone.
 - **Time control parameters** (`ControlParameter.time`): no control set
@@ -206,7 +231,7 @@ versions may break things.
   `page`, `spacing`, `typography` (or its pads, maths scale, maths font or
   syntax styles), `fonts`, `metadata`, `assets` or `codeTokens`, with one
   `margin`, a bare `discrete` axis or a span's old `label`, is refused.
-- **`TimeSeriesArtist.transform` and the Dhall `Transform` type**: there
+- **`TimeSeriesArtist.transform` and the `Transform` type**: there
   was only `identity`. A hand-written time series artist names its column
   `series` (was `y`).
 - **`FormSpec.frame`**, which nothing read.

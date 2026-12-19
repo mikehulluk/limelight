@@ -24,7 +24,7 @@ it did before, in both.
 
 ## In the manifest
 
-`Project` has `frontMatter : Optional Limelight.FrontMatter`:
+The manifest has an optional `frontMatter` (`project-format.md` 3.1):
 
 | Field | Meaning |
 | --- | --- |

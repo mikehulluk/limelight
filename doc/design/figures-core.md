@@ -28,11 +28,11 @@ limelight has one figure model, pfig's, end to end:
   figure, its views (one named after the figure when it has none) and the
   control parameters it uses. It refers to the datasets it draws by id
   (`ReferencedDataset`, with their `dataSha256`): the project's `datasets`
-  hold the recordings. The manifest (`project.dhall`, still Dhall) names
-  the documents in `figures : List Text`; it has no figure, view or
-  parameter types of its own any more.
+  hold the recordings. The manifest (`project.json`,
+  `project-format.md`) names the documents in `figures`; it has no
+  figure, view or parameter types of its own.
 - **Reading:** `LimelightPackage.figures()` reads each document with
-  `pfig.loads`; `verify` (`semantic.py`) runs `pfig.check` on each against
+  `pfig.loads`; `checked()` (`semantic.check_figures`) runs `pfig.check` on each against
   the project's datasets, and checks across figures that a view id and a
   parameter id each name one thing.
 - **Drawing:** the runtime (`app.py`) keeps the `pfig.FigurePackage`s, and

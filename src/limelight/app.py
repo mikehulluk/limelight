@@ -411,7 +411,7 @@ figcaption {
   color: #3c4043;
 }"""
 
-# The blocks of prose that `blockGap` separates. Headings and figures have
+# The blocks of prose that `block_gap_mm` separates. Headings and figures have
 # gaps of their own.
 _PROSE_BLOCK_SELECTOR = "p, ul, ol, pre, blockquote, table, hr, .math-display"
 _HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6"
@@ -487,7 +487,7 @@ body > :last-child {{
 def story_run_edge_css(spacing: StorySpacing) -> str:
     """Rules for a run of prose that is one widget among several.
 
-    On screen the story is a column of widgets a ``blockGap`` apart, with
+    On screen the story is a column of widgets ``block_gap_mm`` apart, with
     each run of prose a document of its own, so a run's outer margins are
     zeroed by ``story_rhythm_css`` and the widget gap stands in for them. A
     heading or figure at a run's edge wants more than that, and gets the
