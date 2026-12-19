@@ -160,6 +160,56 @@ def test_a_big_plot_over_irregular_dates_keeps_each_instant(tmp_path: Path) -> N
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
+def test_a_big_plot_over_whole_days_is_a_series_on_a_calendar_day_axis(tmp_path: Path) -> None:
+    # Days are placed as lightspeed places them, days since 1970, so a large
+    # series of dates draws where a line of them would.
+    days = np.datetime64("1990-01-01") + np.arange(N).astype("timedelta64[D]")
+    fig, ax = mpl_subplots()
+    ax.plot(days, np.sin(np.arange(N) / 100), large=True)
+    project = LimelightProject(title="T", authors=["Test"])
+    project.add_figure(fig.configure(id="fig", title="Fig"))
+    [table] = _only_dataset(project).spec.tables
+    assert table.columns["x"].dtype == "date" and table.parts[0].arrays["x"] == ss.Range("1990-01-01", "1 day")
+    assert lightspeed.axis_kind(table) == "dates"
+    figure, manifest = _render(project, tmp_path, "fig")
+    assert manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"] == {"calendar": "CalendarDay"}
+    first = float((days[0] - np.datetime64("1970-01-01")).astype(int))
+    assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
+    assert figure.axes[0].get_xlim()[0] <= first < figure.axes[0].get_xlim()[1]
+
+
+def test_a_big_plot_over_days_unevenly_spaced_keeps_each_day(tmp_path: Path) -> None:
+    gaps = np.random.default_rng(4).integers(0, 3, N).astype("timedelta64[D]")
+    days = np.datetime64("2001-01-01") + np.cumsum(gaps)
+    fig, ax = mpl_subplots()
+    ax.plot(days, np.arange(float(N)), large=True)
+    project = LimelightProject(title="T", authors=["Test"])
+    project.add_figure(fig.configure(id="fig", title="Fig"))
+    source = _only_dataset(project)
+    [table] = source.spec.tables
+    assert table.x == "x" and table.columns["x"].dtype == "date"
+    assert np.array_equal(source["x"], days)
+    figure, _ = _render(project, tmp_path, "fig")
+    assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
+
+
+def test_a_dataset_of_days_drawn_as_a_series_shares_the_axis_with_a_line_of_them(tmp_path: Path) -> None:
+    from limelight import array, csv_dataset
+
+    days = np.datetime64("2024-01-01") + np.arange(30).astype("timedelta64[D]")
+    daily = csv_dataset(id="daily", arrays={"day": array(list(days), dtype="date"), "v": np.arange(30.0).tolist()},
+                        x="day")
+    fig, ax = mpl_subplots()
+    ax.series(daily, "v")
+    ax.plot(days[::7], np.arange(5.0))
+    project = LimelightProject(title="T", authors=["Test"])
+    project.add_figure(fig.configure(id="fig", title="Fig"))
+    figure, manifest = _render(project, tmp_path, "fig")
+    assert manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"] == {"calendar": "CalendarDay"}
+    lines = [line for line in figure.axes[0].lines if len(line.get_xdata()) == 5]
+    assert lines and lines[0].get_xdata()[0] == float((days[0] - np.datetime64("1970-01-01")).astype(int))
+
+
 def test_unsorted_or_opted_out_points_stay_a_line(tmp_path: Path) -> None:
     x = np.random.default_rng(2).uniform(0.0, 1.0, N)
     _, ax = mpl_subplots()

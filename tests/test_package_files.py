@@ -228,6 +228,37 @@ def test_ll_bundle_refuses_a_changed_file(tmp_path: Path) -> None:
     assert not package_path.with_name("report.limelight").exists()
 
 
+def test_writing_a_limelight_verifies_every_copy_and_writes_nothing_unverified(tmp_path: Path) -> None:
+    # The file changes after its dataset was checked: the zip, which copies
+    # it, refuses it rather than holding data its checks do not describe.
+    project = _project(_h5(tmp_path / "data" / "rec.h5"))
+    _h5(tmp_path / "data" / "rec.h5", offset=1.0)
+    with pytest.raises(LimelightError, match="rec"):
+        project.write(tmp_path / "r.limelight")
+    assert not (tmp_path / "r.limelight").exists()
+
+
+def test_a_folder_names_a_changed_file_without_copying_it(tmp_path: Path) -> None:
+    # A folder copies nothing of a file the script named, so it writes; verify finds the change.
+    project = _project(_h5(tmp_path / "data" / "rec.h5"))
+    _h5(tmp_path / "data" / "rec.h5", offset=1.0)
+    package_path = project.write(tmp_path / "r.llf")
+    assert sorted(item.name for item in (package_path / "datasets").iterdir()) == ["rec.ssrec"]
+    assert cli.main(["verify", str(package_path)]) == 1
+
+
+def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
+    from limelight import Figure
+
+    data = _h5(tmp_path / "data" / "rec.h5")
+    figure = Figure.line(id="f", title="f", data=hdf_dataset(id="rec", hdf5_path=data, y_arrays=[hdf_array("v", "/v")]),
+                         x="", y=["v"])
+    _h5(data, offset=1.0)
+    with pytest.raises(LimelightError):
+        figure.write_pfig(tmp_path / "f.pfig")
+    assert not (tmp_path / "f.pfig").exists()
+
+
 def test_ll_bundle_leaves_url_files_remote(tmp_path: Path) -> None:
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
     project.add_dataset(hdf_dataset(
