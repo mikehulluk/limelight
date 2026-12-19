@@ -2,8 +2,8 @@
 
 ``LL <package>`` opens a package in the desktop app, and ``LL`` alone opens
 the app and asks for one; ``LL verify <package>``, ``LL pdf <package>`` and the
-other subcommands are ``limelight-cli``. The first argument decides which,
-so the two never need to share a parser.
+other subcommands are the command line (`cli`). The first argument decides
+which, so the two never need to share a parser.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ USAGE = f"""usage: LL [<package>] [--log-file PATH] [--debug-timing]
        LL {{{",".join(cli.COMMANDS)}}} ...
 
 Open a Limelight package in the desktop app (the first form, as limelight-gui),
-or inspect one from the command line (the second, as limelight-cli).
+or inspect one from the command line (the second).
 
   LL example.limelight          open a package in the app
   LL                            open the app and choose a package there

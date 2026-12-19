@@ -61,7 +61,7 @@ def _rec(package_path: Path) -> ss.RecordingSpec:
 # --- names ------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["r.limelight", "r.ll"])
+@pytest.mark.parametrize("name", ["r.limelight"])
 def test_write_makes_a_zip_of_a_zip_name(tmp_path: Path, name: str) -> None:
     archive = _project(_h5(tmp_path / "rec.h5")).write(tmp_path / name)
     assert zipfile.is_zipfile(archive)

@@ -348,7 +348,7 @@ class StartupPackageDialog(QDialog):
         layout.addWidget(heading)
 
         description = QLabel(
-            "Choose a .limelight or .ll package file, or the folder of a package you are working on."
+            "Choose a .limelight package file, or the .llf folder of a package you are working on."
         )
         description.setWordWrap(True)
         layout.addWidget(description)

@@ -60,7 +60,7 @@ def _package(tmp_path: Path, **entries: object) -> Path:
             project.add_metadata(name, value[0], type=value[1])
         else:
             project.add_metadata(name, value)
-    folder = tmp_path / "pkg.ll"
+    folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
 

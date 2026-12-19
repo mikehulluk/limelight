@@ -17,7 +17,7 @@ figure cannot show, and so where to expect a difference.
     for result in mpl_compare.compare("plots.py", "compare-out"):
         print(result.figure_id, f"{result.mismatch:.1%}")
 
-or `limelight-cli mpl-compare plots.py --out compare-out`.
+or `LL mpl-compare plots.py --out compare-out`.
 
 The script must draw the same thing both times: both runs start from the
 same `numpy.random`/`random` seed, but data from an unseeded

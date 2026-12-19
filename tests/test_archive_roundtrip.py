@@ -81,19 +81,18 @@ def test_opening_a_non_package_file_reports_a_clear_error(tmp_path: Path) -> Non
         open_limelight(not_a_package)
 
 
-@pytest.mark.parametrize("suffix", [".limelight", ".ll"])
-def test_both_extensions_open_as_folder_and_archive(tmp_path: Path, suffix: str) -> None:
+def test_a_folder_and_an_archive_open_alike(tmp_path: Path) -> None:
     project = build_project()
-    folder = project.write(tmp_path / f"folder-form{suffix}")
-    archive = project.write(tmp_path / f"archive-form{suffix}")
+    folder = project.write(tmp_path / "folder-form.llf")
+    archive = project.write(tmp_path / "archive-form.limelight")
 
     for path in (folder, archive):
         with open_limelight(path) as package:
             assert package.manifest_json()["project"]["title"] == "Archive Round Trip"
 
 
-@pytest.mark.parametrize("suffix", [".limelight", ".ll"])
-def test_overwrite_is_allowed_only_for_package_suffixed_folders(tmp_path: Path, suffix: str) -> None:
+@pytest.mark.parametrize("suffix", [".limelight", ".llf"])
+def test_overwrite_is_allowed_only_for_package_names(tmp_path: Path, suffix: str) -> None:
     project = build_project()
     target = tmp_path / f"pkg{suffix}"
     project.write(target)

@@ -46,7 +46,7 @@ Every Limelight package - and, with this design, every figure package - has
 two independent properties:
 
 - **Container**: a folder, or an archive with the same layout. This already
-  exists for projects (`.ll`/`.limelight`).
+  exists for projects (`.llf`/`.limelight`).
 - **Residency**: whether every piece of data the package needs is actually
   inside it (**bundled**), or whether some of it is a reference - a path and
   a content hash - to a file that has to be resolved from somewhere else
@@ -61,7 +61,7 @@ where the naming below comes from.
 | | bundled | local |
 |---|---|---|
 | project, folder | `.llf` | `.llf.local` |
-| project, zip | `.limelight` or `.ll` | *(doesn't exist)* |
+| project, zip | `.limelight` | *(doesn't exist)* |
 | figure, folder | `.pfigf` | `.pfigf.local` |
 | figure, zip | `.pfig` | *(doesn't exist)* |
 

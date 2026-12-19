@@ -2914,7 +2914,7 @@ class LimelightProject:
     def write(self, path: str | Path, *, overwrite: bool = False) -> Path:
         """Write the report; return `path`. Its name says the form:
 
-        - `name.limelight` (or `name.ll`): one zip, always self-contained:
+        - `name.limelight`: one zip, always self-contained:
           every dataset's files are copied in;
         - `name.llf`: a folder, which holds the files the writer API wrote
           and names the files a script named (`hdf_dataset(hdf5_path=...)`)

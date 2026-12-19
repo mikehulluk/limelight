@@ -142,6 +142,10 @@ versions may break things.
 
 ### Removed
 
+- **The `limelight-cli` command**: `LL <command>` is the command line
+  (`limelight-gui` stays, as Windows' windowed launcher).
+- **The `.ll` name for a package**: a package zip is `.limelight`, a
+  folder `.llf`.
 - **Ids nothing named**: those of axes (`AxisDataType(id=)`), artists
   (`LineArtist(id=)` and the rest), tables (`TableViewSpec(id=)`), maps
   (`MapSpec(id=)`, `map_action_add_dataset_scatter(id=)`), forms

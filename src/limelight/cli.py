@@ -110,23 +110,23 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
     from .pdf_export import DEFAULT_RASTER_DPI, DEFAULT_RASTERIZE_ABOVE_POINTS
 
     parser = argparse.ArgumentParser(
-        prog="limelight-cli",
+        prog="LL",
         description="Inspect and validate Limelight packages without opening the app.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     json_parser = subparsers.add_parser("json", help="Print the normalized project manifest as JSON")
-    json_parser.add_argument("package", help="Path to a .limelight or .ll folder or archive")
+    json_parser.add_argument("package", help="Path to a .limelight package, or a .llf folder")
 
     summary_parser = subparsers.add_parser("summary", help="Print a project summary")
-    summary_parser.add_argument("package", help="Path to a .limelight or .ll folder or archive")
+    summary_parser.add_argument("package", help="Path to a .limelight package, or a .llf folder")
 
     verify_parser = subparsers.add_parser("verify", help="Validate one or more Limelight packages")
-    verify_parser.add_argument("packages", nargs="+", help="Paths to .limelight or .ll folders or archives")
+    verify_parser.add_argument("packages", nargs="+", help="Paths to .limelight packages, or .llf folders")
     verify_parser.add_argument("--allow-downloads", action="store_true", help=_ALLOW_DOWNLOADS_HELP)
 
     pdf_parser = subparsers.add_parser("pdf", help="Render each package's story document to a PDF")
-    pdf_parser.add_argument("packages", nargs="+", help="Paths to .limelight or .ll folders or archives")
+    pdf_parser.add_argument("packages", nargs="+", help="Paths to .limelight packages, or .llf folders")
     pdf_parser.add_argument("--allow-downloads", action="store_true", help=_ALLOW_DOWNLOADS_HELP)
     pdf_parser.add_argument(
         "--rasterize-above",
@@ -165,7 +165,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
         "meta",
         help="Print a package's metadata as a JSON list of {name, type, value}, values typed",
     )
-    meta_parser.add_argument("package", help="Path to a .limelight or .ll folder or archive")
+    meta_parser.add_argument("package", help="Path to a .limelight package, or a .llf folder")
 
     bundle_parser = subparsers.add_parser(
         "bundle",
@@ -189,7 +189,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
 
     desktop_parser = subparsers.add_parser(
         "desktop-entry",
-        help="Install a Linux desktop entry for this install, so the app has a taskbar icon and owns .limelight and .ll files",
+        help="Install a Linux desktop entry for this install, so the app has a taskbar icon and owns .limelight files",
     )
     desktop_parser.add_argument("--remove", action="store_true", help="Remove the entry instead")
 
@@ -296,7 +296,7 @@ def _run_desktop_entry(*, remove: bool) -> int:
     for path in paths:
         print(f"{verb} {path}")
     if not remove:
-        print("Limelight now appears in the applications menu, and .limelight and .ll files open with it.")
+        print("Limelight now appears in the applications menu, and .limelight files open with it.")
     elif not paths:
         print("No desktop entry was installed.")
     return 0

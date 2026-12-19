@@ -3,8 +3,8 @@
 Limelight is a portable package format for data-driven figures and analysis
 stories, and a desktop app for reading them.
 
-A Limelight package is a folder, or an archive with the same layout, named
-with either a `.limelight` or a `.ll` extension, holding a `project.dhall` manifest alongside the datasets it
+A Limelight package is an archive named `.limelight`, or a folder with the
+same layout named `.llf`, holding a `project.dhall` manifest alongside the datasets it
 describes, the figure specs drawn from them, and a story that walks a reader
 through the analysis. The app opens either form, validates the manifest,
 resolves the data, renders the figures, and follows the story.
@@ -38,15 +38,14 @@ see `packaging/README.md`.
 ## Using it
 
 ```bash
-limelight-gui example.limelight            # open a package in the desktop app
-limelight-cli summary example.limelight    # print a summary of a package
-limelight-cli verify example.limelight     # validate one or more packages
-limelight-cli pdf example.limelight        # render a package's story to PDF
-limelight-cli meta example.limelight       # print a package's metadata as JSON
+LL example.limelight            # open a package in the desktop app
+LL summary example.limelight    # print a summary of a package
+LL verify example.limelight     # validate one or more packages
+LL pdf example.limelight        # render a package's story to PDF
+LL meta example.limelight       # print a package's metadata as JSON
 ```
 
-`LL` is the short form of both: `LL example.limelight` opens the app, and
-`LL verify example.limelight` (or `summary`, `json`, `pdf`) runs the CLI.
+`limelight-gui` opens the app too, without a console window on Windows.
 
 On a Linux desktop, `LL desktop-entry` gives a pip or uv install what the
 native installers have: an entry in the applications menu, a taskbar icon,

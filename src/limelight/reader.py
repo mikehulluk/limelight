@@ -13,13 +13,13 @@ class LimelightError(RuntimeError):
     """Raised when a Limelight package cannot be opened or interpreted."""
 
 
-# The file extensions a package carries. A bare suffix is an archive, always
-# fully bundled: `.limelight`, or `.ll` to type less. `.llf` is the folder
+# The file extensions a package carries. `.limelight` is an archive, always
+# fully bundled. `.llf` is the folder
 # form, which may name data files outside it (a build's working folder);
 # `LL bundle` makes it self-contained. The reader itself tells a folder from
 # a zip by content, never by the name: a zip is extracted whole, and its
 # datasets may name only files inside it.
-ZIP_SUFFIXES: tuple[str, ...] = (".limelight", ".ll")
+ZIP_SUFFIXES: tuple[str, ...] = (".limelight",)
 FOLDER_SUFFIXES: tuple[str, ...] = (".llf",)
 # Every name a package may have, for file dialogs.
 PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES)

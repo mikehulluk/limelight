@@ -85,9 +85,7 @@ Source = "https://github.com/mikehulluk/limelight"
 Issues = "https://github.com/mikehulluk/limelight/issues"
 
 [project.scripts]
-limelight-cli = "limelight.cli:main"
-# The short command: opens a package in the app, or runs a limelight-cli
-# subcommand. Upper-case on purpose: `ll` is the usual alias for `ls -l`, and
+# The command: opens a package in the app, or runs a subcommand. Upper-case on purpose: `ll` is the usual alias for `ls -l`, and
 # aliases are case-sensitive even where filesystems are not.
 LL = "limelight.ll:main"
 
