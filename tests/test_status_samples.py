@@ -163,10 +163,10 @@ def test_a_panel_names_each_kind_of_absence_once(runtime) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure
 
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     figure = Figure(figsize=(6, 3))
-    _render_figure_view_to_matplotlib_figure(runtime, figure, "both")
+    render_figure_view(runtime, figure, "both")
     [axes] = [a for a in figure.axes if a.get_legend() is not None]
     labels = [text.get_text() for text in axes.get_legend().get_texts()]
     # Both channels have bad reads, named once; row gaps are never marked.

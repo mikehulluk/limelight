@@ -30,7 +30,7 @@ from limelight.writer import (
 
 
 def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figure, dict]:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]}))
@@ -42,7 +42,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(runtime, figure, "fig")
+        render_figure_view(runtime, figure, "fig")
     return figure, manifest
 
 

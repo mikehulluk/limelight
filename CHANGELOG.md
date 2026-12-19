@@ -86,6 +86,11 @@ versions may break things.
 
 ### Removed
 
+- **`StoryPdfRenderers` and `qt_app.story_pdf_renderers`.**
+  `write_story_pdf(runtime, destination, figure_options=...)` draws the
+  figures itself, through the new Qt-free `figure_render` module, so `LL pdf`
+  starts no QApplication and a builder figure's preview needs no `gui`
+  extra.
 - **Reading packages written before a field existed.** A manifest without
   `page`, `spacing`, `typography` (or its pads, maths scale, maths font or
   syntax styles), `fonts`, `metadata`, `assets` or `codeTokens`, with one

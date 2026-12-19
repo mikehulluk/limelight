@@ -42,7 +42,7 @@ matplotlib nor lightspeed; `limelight/__init__.py` is lazy, so
 ## 3. What is still a second structure
 
 - **The renderers read the project's evaluated Dhall**, not the pfig
-  model: `app.py`, `qt_app.py` (`_render_figure_view_to_matplotlib_figure`,
+  model: `app.py`, `figure_render.py` (`render_figure_view`,
   the one renderer the viewer, the preview and the PDF share),
   `panel_render.py`, `pdf_export.py`, with `refs.py` telling artists apart
   by their fields. A figure package's figure reaches them as writer

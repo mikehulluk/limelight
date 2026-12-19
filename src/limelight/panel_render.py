@@ -1,7 +1,7 @@
 """Pure matplotlib drawing for Panel artists and decorators.
 
 This is the one place a line's draw style, fill, and decorator shapes are
-defined. `qt_app.py` calls it to render a loaded package's figures;
+defined. `figure_render.py` calls it to render a loaded package's figures;
 `mpl_capture.py` calls it to draw a panel straight out of a script that is
 building one, before that panel ever goes through a package's dhall
 manifest. Both call sites end up drawing the same pixels from the same code.

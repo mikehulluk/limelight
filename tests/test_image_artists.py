@@ -57,14 +57,14 @@ def _recording(tmp_path: Path, values: np.ndarray, **axes) -> Path:
 
 
 def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> MplFigure:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     folder = project.write(tmp_path / "report.llf")
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         figure = MplFigure()
-        _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, figure_id)
+        render_figure_view(LimelightRuntime(package, manifest), figure, figure_id)
     return figure
 
 

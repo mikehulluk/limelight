@@ -424,6 +424,16 @@ class StorySpacing:
 
 
 @dataclass(frozen=True)
+class StoryFigureViewState:
+    """A figure view as the story places it: what it draws, and its number."""
+
+    figure_view_id: str
+    figure_id: str
+    index: int | None = None
+    actions: tuple[dict[str, Any], ...] = ()
+
+
+@dataclass(frozen=True)
 class StoryFigureEntry:
     """One line of the table of figures."""
 
@@ -1270,6 +1280,19 @@ class LimelightRuntime:
         if figure_view is None:
             raise LimelightError(f"Unknown FigureView {figure_view_id!r}")
         return figure_view
+
+    def figure_view_state(self, block: Any) -> StoryFigureViewState | None:
+        """The figure view a story block places; None for a block of text."""
+
+        if not isinstance(block, dict) or "figureView" not in block:
+            return None
+        figure_view = self.figure_view_by_id(block["figureView"])
+        return StoryFigureViewState(
+            figure_view_id=figure_view["id"],
+            figure_id=figure_view["ref"],
+            index=self.figure_view_number(figure_view),
+            actions=tuple(figure_view["actions"]),
+        )
 
 
 def parse_story_markdown(markdown: str) -> tuple[list[Any], list[StorySection]]:

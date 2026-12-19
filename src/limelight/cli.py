@@ -478,26 +478,20 @@ def _run_pdf(
     figure_options: Any = None,
     allow_downloads: bool = False,
 ) -> int:
-    import os
 
     ss.downloads("never")
 
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
     try:
-        from PySide6.QtWidgets import QApplication
-
         # The same pipeline the app's File -> Export to PDF uses, so a story exported
         # here and one exported from the app are the same document.
+        import typst  # noqa: F401  (the gui extra)
+
         from .pdf_export import PdfExportError, write_story_pdf
-        from .qt_app import story_pdf_renderers
     except ImportError as error:
         from .app import GUI_MISSING_MESSAGE
 
         print(f"pdf: {GUI_MISSING_MESSAGE} ({error})", file=sys.stderr)
         return 1
-
-    QApplication.instance() or QApplication(sys.argv[:1])
 
     failed = False
     for raw_path in paths:
@@ -514,17 +508,16 @@ def _run_pdf(
             _download(list(datasets.values()), allow_downloads)
             runtime = LimelightRuntime(package, manifest)
             try:
-                renderers = story_pdf_renderers(runtime, figure_options)
                 if rolling_build:
                     document_version = manifest["project"].get("documentVersion") or "0"
                     output_path, symlink_path = _rolling_build_pdf_output_paths(
                         input_path, document_version, package.manifest_text()
                     )
-                    problems = write_story_pdf(runtime, renderers, output_path)
+                    problems = write_story_pdf(runtime, output_path, figure_options=figure_options)
                     _create_or_replace_symlink(symlink_path, output_path)
                 else:
                     output_path = _default_pdf_output_path(input_path)
-                    problems = write_story_pdf(runtime, renderers, output_path)
+                    problems = write_story_pdf(runtime, output_path, figure_options=figure_options)
                 if problems:
                     # The PDF is written, with a notice where each figure
                     # should be, but it is not the document: a build that

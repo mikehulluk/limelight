@@ -49,7 +49,7 @@ def _manifest(folder: Path) -> dict:
 
 
 def _drawn_axes(folder: Path):
-    from limelight.qt_app import _draw_plot_contents
+    from limelight.figure_render import _draw_plot_contents
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
@@ -192,14 +192,14 @@ def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDa
 
 
 def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> None:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     folder = _stacked_package(tmp_path, AxisDataType.discrete(), AxisDataType.discrete())
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, "fig")
+        render_figure_view(LimelightRuntime(package, manifest), figure, "fig")
 
     top, bottom = figure.axes
     assert top.get_lines()[0].get_xdata().tolist() == [0.0, 1.0]
@@ -218,7 +218,7 @@ def test_stacked_panels_with_different_categories_and_no_share_group_are_refused
 
 
 def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path) -> None:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     folder = _stacked_package(
         tmp_path, AxisDataType.discrete(categories=["a", "b"], share_group="top"),
@@ -228,7 +228,7 @@ def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path)
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, "fig")
+        render_figure_view(LimelightRuntime(package, manifest), figure, "fig")
 
     top, bottom = figure.axes
     assert [label.get_text() for label in top.get_xticklabels()] == ["a", "b"]
@@ -237,7 +237,7 @@ def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path)
 
 
 def test_a_category_axis_keeps_an_x_window_set_on_a_linked_panel(tmp_path: Path) -> None:
-    from limelight.qt_app import _draw_plot_contents
+    from limelight.figure_render import _draw_plot_contents
 
     folder = _stacked_package(tmp_path, AxisDataType.discrete(), AxisDataType.discrete())
     with open_limelight(folder) as package:

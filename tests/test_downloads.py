@@ -128,7 +128,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure as MplFigure
 
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     folder, _ = _package(tmp_path)
     ss.downloads("never")
@@ -136,7 +136,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
         runtime = LimelightRuntime(package, package.manifest_json())
         try:
             figure = MplFigure()
-            _render_figure_view_to_matplotlib_figure(runtime, figure, "f")
+            render_figure_view(runtime, figure, "f")
         finally:
             runtime.close()
     texts = [text.get_text() for axes in figure.axes for text in axes.texts]

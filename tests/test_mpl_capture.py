@@ -33,7 +33,7 @@ def _close_figures():
 
 
 def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, dict]:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     folder = tmp_path / "pkg"
     project.write(folder)
@@ -42,7 +42,7 @@ def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str)
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(runtime, figure, figure_id)
+        render_figure_view(runtime, figure, figure_id)
     return figure, manifest
 
 
@@ -433,7 +433,7 @@ def test_a_colour_bar_appears_only_when_the_script_made_one(tmp_path: Path) -> N
 
 
 def test_a_framed_colour_bar_with_no_room_beside_its_frame_takes_a_share_of_it() -> None:
-    from limelight.qt_app import _add_colorbar
+    from limelight.figure_render import _add_colorbar
 
     figure = Figure()
     axes = figure.add_axes((0.6, 0.1, 0.38, 0.8))

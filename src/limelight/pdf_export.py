@@ -6,9 +6,8 @@ whole thing out and writes the document. A figure drawn to PDF stays vector,
 and carries its fonts inside it, so its labels print in the document's faces
 at the document's sizes.
 
-Figures are drawn by the Qt layer, so the drawing is injected through
-:class:`StoryPdfRenderers`. That keeps this module free of widget imports and
-lets the document be built and checked without a running application.
+Figures are drawn by `figure_render`, which imports no Qt, so a document is
+built without a running application.
 """
 
 from __future__ import annotations
@@ -161,19 +160,60 @@ def rasterize_large_artists(figure: Any, above_points: int | None) -> int:
     return rasterized
 
 
-@dataclass(frozen=True)
-class StoryPdfRenderers:
-    """Rendering callables supplied by the Qt layer.
+def render_figure_pdf(
+    runtime: LimelightRuntime,
+    figure_id: str,
+    output_path: Path,
+    *,
+    figure_view_index: int | None = None,
+    figure_view_actions: Sequence[dict[str, Any]] = (),
+    parameter_values: dict[str, Any] | None = None,
+    width: int,
+    height: int,
+    layout_dpi: float = CSS_PIXELS_PER_INCH,
+    rasterize_above_points: int | None = None,
+    raster_dpi: int = 300,
+) -> Path:
+    """Draw one figure view, ``width`` by ``height`` pixels at ``layout_dpi``, to a PDF.
 
-    ``figure_view_state_for_block`` maps a story block onto a figure view state
-    exposing ``figure_view_id``, ``figure_id``, ``index`` and ``actions``, or
-    ``None``.
-    ``render_figure_pdf`` draws one figure view to a PDF at ``output_path``,
-    rasterising its large artists as its :class:`FigurePdfOptions` say.
+    The PDF is the figure at its printed size, vector, with its fonts
+    embedded in it, so the story's PDF can place it as it is. An artist with
+    more than ``rasterize_above_points`` points is drawn as an image at
+    ``raster_dpi`` instead; everything around it stays vector.
     """
 
-    figure_view_state_for_block: Callable[[Any], Any]
-    render_figure_pdf: Callable[..., Any]
+    start_time = runtime.timing.start()
+    import matplotlib
+
+    from .figure_render import static_figure_view
+
+    figure = static_figure_view(
+        runtime,
+        figure_id,
+        figure_view_index=figure_view_index,
+        figure_view_actions=figure_view_actions,
+        parameter_values=parameter_values,
+        width=width,
+        height=height,
+        layout_dpi=layout_dpi,
+    )
+    rasterized = rasterize_large_artists(figure, rasterize_above_points)
+    # TrueType rather than matplotlib's default Type 3, so the text in a
+    # figure is text a reader can select and search. The dpi reaches only
+    # what was rasterised.
+    with matplotlib.rc_context({"pdf.fonttype": 42}):
+        figure.savefig(output_path, format="pdf", dpi=raster_dpi)
+    runtime.timing.log(
+        "story.static_figure_view.render_pdf",
+        start_time,
+        [
+            ("figure", figure_id),
+            ("width", width),
+            ("height", height),
+            ("rasterized", rasterized),
+        ],
+    )
+    return output_path
 
 
 def is_story_text_block(block: Any) -> bool:
@@ -237,9 +277,9 @@ def printed_page(runtime: LimelightRuntime) -> PrintedPage:
 
 def build_story_typst(
     runtime: LimelightRuntime,
-    renderers: StoryPdfRenderers,
     root: Path,
     *,
+    figure_options: FigurePdfOptions | None = None,
     on_figure_progress: Callable[[int, int], bool] | None = None,
     figure_problems: list[str] | None = None,
 ) -> str:
@@ -263,7 +303,7 @@ def build_story_typst(
     page = printed_page(runtime)
 
     states = [
-        renderers.figure_view_state_for_block(block)
+        runtime.figure_view_state(block)
         for block in blocks
         if not is_story_text_block(block)
     ]
@@ -302,7 +342,7 @@ def build_story_typst(
         # A figure shown again has no label, and is not listed again either.
         label = text_renderer.label(state.figure_view_id)
         marker = _figure_page_marker(state.figure_view_id) if label and runtime.show_table_of_figures else ""
-        figure = _figure_typst(runtime, renderers, state, page, root, figure_problems, marker=marker)
+        figure = _figure_typst(runtime, figure_options or FigurePdfOptions(), state, page, root, figure_problems, marker=marker)
         parts.append(figure + label)
 
     preamble = typst_preamble(
@@ -503,7 +543,7 @@ class _StoryImageFiles:
 
 def _figure_typst(
     runtime: LimelightRuntime,
-    renderers: StoryPdfRenderers,
+    figure_options: FigurePdfOptions,
     state: Any,
     page: PrintedPage,
     root: Path,
@@ -534,7 +574,7 @@ def _figure_typst(
             # A table may be longer than a page, so it runs on across pages
             # (repeating its header row) instead of being kept in one piece.
             return f"#ll-table-figure({body}{caption_argument})"
-        body, width = _figure_image_typst(runtime, renderers, state, figure_spec, page, root)
+        body, width = _figure_image_typst(runtime, figure_options, state, figure_spec, page, root)
     except Exception as error:
         logger.exception("Could not render figure %s for PDF export", state.figure_id)
         if problems is not None:
@@ -548,7 +588,7 @@ def _figure_typst(
 
 def _figure_image_typst(
     runtime: LimelightRuntime,
-    renderers: StoryPdfRenderers,
+    figure_options: FigurePdfOptions,
     state: Any,
     figure_spec: dict[str, Any],
     page: PrintedPage,
@@ -568,14 +608,17 @@ def _figure_image_typst(
     relative = f"{FIGURES_DIR}/{state.figure_view_id}.pdf"
     output_path = root / relative
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    renderers.render_figure_pdf(
-        figure_id=state.figure_id,
-        output_path=output_path,
+    render_figure_pdf(
+        runtime,
+        state.figure_id,
+        output_path,
         figure_view_index=state.index,
         figure_view_actions=state.actions,
         parameter_values=dict(runtime.control_parameter_values),
         width=width,
         height=height,
+        rasterize_above_points=figure_options.rasterize_above_points,
+        raster_dpi=figure_options.raster_dpi,
     )
     # The column is the figure's 100%; a narrower figure is that share of
     # it, so it keeps its size relative to the page whatever the page is.
@@ -673,9 +716,9 @@ def _font_paths(runtime: LimelightRuntime) -> list[str]:
 
 def write_story_pdf(
     runtime: LimelightRuntime,
-    renderers: StoryPdfRenderers,
     destination: Path,
     *,
+    figure_options: FigurePdfOptions | None = None,
     on_figure_progress: Callable[[int, int], bool] | None = None,
     keep_source: Path | None = None,
 ) -> list[str]:
@@ -696,7 +739,8 @@ def write_story_pdf(
         root.mkdir(parents=True, exist_ok=True)
         figure_problems: list[str] = []
         source = build_story_typst(
-            runtime, renderers, root, on_figure_progress=on_figure_progress, figure_problems=figure_problems
+            runtime, root, figure_options=figure_options, on_figure_progress=on_figure_progress,
+            figure_problems=figure_problems,
         )
         source_path = root / STORY_SOURCE
         source_path.write_text(source, encoding="utf-8")
@@ -732,7 +776,6 @@ __all__ = [
     "FigurePdfOptions",
     "PdfExportError",
     "PrintedPage",
-    "StoryPdfRenderers",
     "build_story_typst",
     "default_pdf_path",
     "is_story_text_block",

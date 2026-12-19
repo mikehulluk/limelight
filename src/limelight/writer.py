@@ -2463,8 +2463,7 @@ class Figure:
         view with the figure's id), its own datasets, and a reference to
         each shared dataset (`read_dataset`) it draws from, which the report
         must add; and the control parameters the figure brings. Its preview is
-        drawn as `LL pdf` draws the figure, in `context`, so it needs the
-        `gui` extra.
+        drawn as `LL pdf` draws the figure, in `context`.
         """
         from .figure_package import write_figure_package
 

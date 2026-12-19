@@ -43,7 +43,7 @@ def _line_artist(manifest: dict) -> dict:
 
 
 def _drawn_line(folder: Path):
-    from limelight.qt_app import _draw_plot_contents
+    from limelight.figure_render import _draw_plot_contents
 
     with open_limelight(folder) as package:
         manifest = package.manifest_json()
@@ -119,7 +119,7 @@ def test_the_linewidth_reaches_matplotlib_and_defaults_to_two(tmp_path: Path) ->
 
 
 def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
-    from limelight.qt_app import _draw_plot_contents
+    from limelight.figure_render import _draw_plot_contents
     from limelight.writer import AxisDataType
 
     project = LimelightProject(title="Log", authors=["Test"])

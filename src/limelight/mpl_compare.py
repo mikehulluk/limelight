@@ -196,7 +196,7 @@ def compare(
         plt.close("all")
 
         # C -> D: the package, drawn as the app draws a figure to an image.
-        from . import qt_app
+        from .figure_render import render_figure_view_png
         from .app import LimelightRuntime
         from .reader import open_limelight
 
@@ -207,7 +207,7 @@ def compare(
             try:
                 for number, (figure, (width, height)) in enumerate(zip(captured, sizes), start=1):
                     folder = out_dir / f"figure-{number}"
-                    png = qt_app._render_static_figure_view_png_bytes(
+                    png = render_figure_view_png(
                         runtime, figure.id, width=width, height=height, layout_dpi=dpi, dpi=dpi
                     )
                     (folder / "limelight.png").write_bytes(png)

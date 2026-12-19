@@ -9,12 +9,12 @@ import pytest
 from limelight import csv_dataset, Figure
 from limelight.app import PageGeometry, StorySpacing, TablePreview, TimingProbe
 from limelight.typography import Typography, default_fonts
+from limelight import pdf_export
 from limelight.pdf_export import (
     DEFAULT_RASTER_DPI,
     DEFAULT_RASTERIZE_ABOVE_POINTS,
     FigurePdfOptions,
     PdfExportError,
-    StoryPdfRenderers,
     artist_point_count,
     build_story_typst,
     default_pdf_path,
@@ -62,6 +62,15 @@ class FakeRuntime:
         self.show_cover_page = False
         self.show_table_of_contents = False
         self.show_table_of_figures = False
+
+    def figure_view_state(self, block: Any) -> FakeFigureViewState | None:
+        if isinstance(block, dict) and "figureView" in block:
+            return FakeFigureViewState(
+                figure_id=block["figureView"],
+                index=block.get("index", 1),
+                figure_view_id=f"view-{block['figureView']}",
+            )
+        return None
 
     def figure_view_heading(self, figure_spec_id: str, *, index: int | None = None) -> str:
         title = self.figure_specs[figure_spec_id]["title"]
@@ -114,29 +123,23 @@ def plot_figure_spec(figure_id: str, *, caption: str | None = None, aspect: floa
     return spec
 
 
-def make_renderers(
-    *,
-    calls: list[dict[str, Any]] | None = None,
-) -> StoryPdfRenderers:
-    def figure_view_state_for_block(block: Any) -> FakeFigureViewState | None:
-        if "figureView" in block:
-            return FakeFigureViewState(
-                figure_id=block["figureView"],
-                index=block.get("index", 1),
-                figure_view_id=f"view-{block['figureView']}",
-            )
-        return None
+# The figures drawn for real, for the tests that want them.
+REAL_RENDER_FIGURE_PDF = pdf_export.render_figure_pdf
 
-    def render_figure_pdf(**kwargs: Any) -> Path:
-        if calls is not None:
-            calls.append(kwargs)
-        _write_tiny_pdf_figure(kwargs["output_path"], kwargs["width"], kwargs["height"])
-        return kwargs["output_path"]
 
-    return StoryPdfRenderers(
-        figure_view_state_for_block=figure_view_state_for_block,
-        render_figure_pdf=render_figure_pdf,
-    )
+@pytest.fixture(autouse=True)
+def rendered(monkeypatch) -> list[dict[str, Any]]:
+    """Each figure the PDF draws, drawn as a tiny PDF and recorded."""
+
+    calls: list[dict[str, Any]] = []
+
+    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
+        calls.append({"figure_id": figure_id, "output_path": output_path, **kwargs})
+        _write_tiny_pdf_figure(output_path, kwargs["width"], kwargs["height"])
+        return output_path
+
+    monkeypatch.setattr(pdf_export, "render_figure_pdf", render_figure_pdf)
+    return calls
 
 
 def _write_tiny_pdf_figure(path: Path, width: int, height: int) -> None:
@@ -162,7 +165,7 @@ def test_story_opening_with_a_heading_does_not_get_a_second_title(tmp_path):
         project_title="Predator Prey",
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert source.count("= Predator Prey") == 1
 
@@ -173,7 +176,7 @@ def test_story_without_a_heading_gets_the_project_title(tmp_path):
         project_title="Predator Prey",
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert "\n= Predator Prey\n" in source
 
@@ -184,7 +187,7 @@ def test_figures_are_drawn_to_pdf_and_placed_with_their_caption(tmp_path):
         figure_specs={"populations": plot_figure_spec("populations", caption="Prey lags predator.")},
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert (tmp_path / "figures" / "view-populations.pdf").is_file()
     assert '#ll-figure(image("figures/view-populations.pdf", width: 100%), width: 100.00%' in source
@@ -194,14 +197,14 @@ def test_figures_are_drawn_to_pdf_and_placed_with_their_caption(tmp_path):
     assert '#label("view-populations")' in source
 
 
-def test_figures_are_laid_out_to_the_text_column(tmp_path):
-    calls: list[dict[str, Any]] = []
+def test_figures_are_laid_out_to_the_text_column(tmp_path, rendered):
+    calls = rendered
     runtime = FakeRuntime(
         story_blocks=[{"figureView": "populations"}],
         figure_specs={"populations": plot_figure_spec("populations")},
     )
 
-    build_story_typst(runtime, make_renderers(calls=calls), tmp_path)
+    build_story_typst(runtime, tmp_path)
 
     assert len(calls) == 1
     # 180 mm of column at CSS resolution, so a point in the figure is a point on the page.
@@ -209,14 +212,14 @@ def test_figures_are_laid_out_to_the_text_column(tmp_path):
     assert calls[0]["figure_id"] == "populations"
 
 
-def test_a_figure_taller_than_the_page_is_drawn_narrower_to_fit(tmp_path):
-    calls: list[dict[str, Any]] = []
+def test_a_figure_taller_than_the_page_is_drawn_narrower_to_fit(tmp_path, rendered):
+    calls = rendered
     runtime = FakeRuntime(
         story_blocks=[{"figureView": "stack"}],
         figure_specs={"stack": plot_figure_spec("stack", aspect=2.0)},
     )
 
-    source = build_story_typst(runtime, make_renderers(calls=calls), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     # A4 with 20 mm margins leaves 257 mm, less 35 mm for the heading and caption: 222 mm,
     # 839 px at CSS resolution. Drawn at half that width, it is that tall.
@@ -224,15 +227,15 @@ def test_a_figure_taller_than_the_page_is_drawn_narrower_to_fit(tmp_path):
     assert '#ll-figure(image("figures/view-stack.pdf", width: 100%), width: 61.62%' in source
 
 
-def test_on_a_continuous_page_a_tall_figure_keeps_the_column(tmp_path):
-    calls: list[dict[str, Any]] = []
+def test_on_a_continuous_page_a_tall_figure_keeps_the_column(tmp_path, rendered):
+    calls = rendered
     runtime = FakeRuntime(
         story_blocks=[{"figureView": "stack"}],
         figure_specs={"stack": plot_figure_spec("stack", aspect=2.0)},
         page_geometry=PageGeometry(width_mm=210.0, height_mm=None, margin_lr_mm=15.0, margin_tb_mm=20.0),
     )
 
-    build_story_typst(runtime, make_renderers(calls=calls), tmp_path)
+    build_story_typst(runtime, tmp_path)
 
     assert (calls[0]["width"], calls[0]["height"]) == (680, 1360)
 
@@ -244,7 +247,7 @@ def test_a_figure_shown_twice_is_labelled_once(tmp_path):
         figure_specs={"populations": plot_figure_spec("populations")},
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert source.count('#label("view-populations")') == 1
 
@@ -256,7 +259,7 @@ def test_figure_without_a_caption_is_captioned_with_its_title(tmp_path):
         figure_specs={"populations": plot_figure_spec("populations", caption=None)},
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert "#ll-caption[#ll-caption-label[Figure 1.] Populations over time]" in source
 
@@ -290,7 +293,7 @@ def test_table_view_figures_render_as_typst_tables(tmp_path):
         table_preview=preview,
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     # Columns with no width are sized to their content.
     assert "#table(\n  columns: (auto, auto,),\n  align: (left, right,)," in source
@@ -312,25 +315,22 @@ def test_unknown_figure_becomes_a_notice_instead_of_raising(tmp_path):
         figure_specs={},
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert "#ll-notice[Unknown figure 'missing']" in source
 
 
-def test_a_failing_figure_does_not_abort_the_document(tmp_path):
-    def render_figure_pdf(**kwargs: Any) -> Path:
+def test_a_failing_figure_does_not_abort_the_document(tmp_path, monkeypatch):
+    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
         raise ValueError("no data for you")
 
-    renderers = StoryPdfRenderers(
-        figure_view_state_for_block=make_renderers().figure_view_state_for_block,
-        render_figure_pdf=render_figure_pdf,
-    )
+    monkeypatch.setattr(pdf_export, "render_figure_pdf", render_figure_pdf)
     runtime = FakeRuntime(
         story_blocks=[{"figureView": "populations"}, {"markdown": "Following text."}],
         figure_specs={"populations": plot_figure_spec("populations")},
     )
 
-    source = build_story_typst(runtime, renderers, tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert "no data for you" in source
     assert "Following text." in source
@@ -347,14 +347,14 @@ def test_progress_callback_reports_every_figure_and_can_cancel(tmp_path):
         seen.append((number, total))
         return True
 
-    build_story_typst(runtime, make_renderers(), tmp_path, on_figure_progress=progress)
+    build_story_typst(runtime, tmp_path, on_figure_progress=progress)
     assert seen == [(1, 2), (2, 2)]
 
     def cancel_immediately(number: int, total: int) -> bool:
         return False
 
     with pytest.raises(PdfExportError):
-        build_story_typst(runtime, make_renderers(), tmp_path, on_figure_progress=cancel_immediately)
+        build_story_typst(runtime, tmp_path, on_figure_progress=cancel_immediately)
 
 
 def test_default_pdf_path_sits_beside_the_package(tmp_path):
@@ -365,7 +365,7 @@ def test_default_pdf_path_sits_beside_the_package(tmp_path):
 def test_the_page_margins_and_block_spacing_reach_the_document(tmp_path):
     runtime = FakeRuntime(story_blocks=[{"markdown": "Just a paragraph."}])
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert "#set page(width: 210mm, height: 297mm, margin: (x: 15mm, y: 20mm))" in source
     assert "#set block(spacing: 3mm)" in source
@@ -379,7 +379,7 @@ def test_a_continuous_page_runs_as_long_as_the_story(tmp_path):
         page_geometry=PageGeometry(width_mm=170.0, height_mm=None, margin_lr_mm=12.0, margin_tb_mm=8.0),
     )
 
-    source = build_story_typst(runtime, make_renderers(), tmp_path)
+    source = build_story_typst(runtime, tmp_path)
 
     assert "#set page(width: 170mm, height: auto," in source
     # A sheet with no pages has nowhere to break to, so a rule is a rule.
@@ -399,30 +399,27 @@ def test_the_story_is_written_to_a_pdf(tmp_path):
     )
     destination = tmp_path / "story.pdf"
 
-    write_story_pdf(runtime, make_renderers(), destination, keep_source=tmp_path / "source")
+    write_story_pdf(runtime, destination, keep_source=tmp_path / "source")
 
     assert destination.read_bytes().startswith(b"%PDF")
     assert (tmp_path / "source" / "story.typ").is_file()
 
 
-def test_a_story_typst_cannot_set_is_an_export_error(tmp_path):
+def test_a_story_typst_cannot_set_is_an_export_error(tmp_path, monkeypatch):
     pytest.importorskip("typst")
 
-    def render_figure_pdf(**kwargs: Any) -> Path:
-        kwargs["output_path"].write_bytes(b"not a pdf")
-        return kwargs["output_path"]
+    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
+        output_path.write_bytes(b"not a pdf")
+        return output_path
 
-    renderers = StoryPdfRenderers(
-        figure_view_state_for_block=make_renderers().figure_view_state_for_block,
-        render_figure_pdf=render_figure_pdf,
-    )
+    monkeypatch.setattr(pdf_export, "render_figure_pdf", render_figure_pdf)
     runtime = FakeRuntime(
         story_blocks=[{"figureView": "populations"}],
         figure_specs={"populations": plot_figure_spec("populations")},
     )
 
     with pytest.raises(PdfExportError, match="Typst could not set the story"):
-        write_story_pdf(runtime, renderers, tmp_path / "story.pdf")
+        write_story_pdf(runtime, tmp_path / "story.pdf")
 
 
 def _figure_with(points: int) -> Any:
@@ -529,6 +526,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     package_path = project.write(tmp_path / "pkg")
     destination = tmp_path / "out" / "story.pdf"
 
+    monkeypatch.setattr(pdf_export, "render_figure_pdf", REAL_RENDER_FIGURE_PDF)
     monkeypatch.setattr(qt_module.QFileDialog, "getSaveFileName", lambda *args, **kwargs: (str(destination), ""))
     warnings: list[str] = []
     monkeypatch.setattr(qt_module.QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
@@ -545,21 +543,18 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     assert destination.read_bytes().startswith(b"%PDF")
 
 
-def test_figures_that_cannot_be_drawn_are_reported(tmp_path):
-    def render_figure_pdf(**kwargs: Any) -> Path:
+def test_figures_that_cannot_be_drawn_are_reported(tmp_path, monkeypatch):
+    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
         raise ValueError("no data for you")
 
-    renderers = StoryPdfRenderers(
-        figure_view_state_for_block=make_renderers().figure_view_state_for_block,
-        render_figure_pdf=render_figure_pdf,
-    )
+    monkeypatch.setattr(pdf_export, "render_figure_pdf", render_figure_pdf)
     runtime = FakeRuntime(
         story_blocks=[{"figureView": "populations"}, {"figureView": "missing"}],
         figure_specs={"populations": plot_figure_spec("populations")},
     )
     problems: list[str] = []
 
-    build_story_typst(runtime, renderers, tmp_path, figure_problems=problems)
+    build_story_typst(runtime, tmp_path, figure_problems=problems)
 
     assert len(problems) == 2
     assert "no data for you" in problems[0]
@@ -572,4 +567,4 @@ def test_write_story_pdf_returns_no_problems_when_every_figure_draws(tmp_path):
         story_blocks=[{"figureView": "populations"}],
         figure_specs={"populations": plot_figure_spec("populations")},
     )
-    assert write_story_pdf(runtime, make_renderers(), tmp_path / "story.pdf") == []
+    assert write_story_pdf(runtime, tmp_path / "story.pdf") == []

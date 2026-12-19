@@ -75,7 +75,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure as MplFigure
 
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
@@ -88,6 +88,6 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
         runtime = LimelightRuntime(package, package.manifest_json())
         try:
             with pytest.raises(LimelightError, match=r"^d: block 0 of .*d\.csv"):
-                _render_figure_view_to_matplotlib_figure(runtime, MplFigure(), "f")
+                render_figure_view(runtime, MplFigure(), "f")
         finally:
             runtime.close()

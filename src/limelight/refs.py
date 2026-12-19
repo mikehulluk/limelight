@@ -2,7 +2,7 @@
 
 dhall-to-json flattens union alternatives that carry a record payload directly
 into the JSON object (no tag key), and renders a no-argument alternative as a
-bare string. Shape-detection here (and in semantic.py/qt_app.py) relies on
+bare string. Shape-detection here (and in semantic.py/figure_render.py) relies on
 that encoding.
 """
 

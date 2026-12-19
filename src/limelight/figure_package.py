@@ -212,18 +212,11 @@ def _durable(recordings: dict[str, ss.RecordingSpec], package: pfig.FigurePackag
 
 
 def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpec, context: FigureContext | None) -> bytes:
-    """The PNG preview, drawn as `LL pdf` draws the figure: the project written to a scratch folder and read back.
-
-    It needs the `gui` extra, as `LL pdf` does.
-    """
-    from .app import CSS_PIXELS_PER_INCH, GUI_MISSING_MESSAGE, LimelightRuntime, figure_aspect, figure_width_px
-    from .reader import open_limelight
-
-    try:
-        from .qt_app import _static_figure_view
-    except ImportError as error:
-        raise FigurePackageError(f"a builder figure's preview: {GUI_MISSING_MESSAGE} ({error})") from error
+    """The PNG preview, drawn as `LL pdf` draws the figure: the project written to a scratch folder and read back."""
+    from .app import CSS_PIXELS_PER_INCH, LimelightRuntime, figure_aspect, figure_width_px
+    from .figure_render import static_figure_view
     from .pdf_export import printed_page
+    from .reader import open_limelight
 
     context = context if context is not None else FigureContext.from_project(project)
     saved = project.page, project.typography
@@ -244,7 +237,7 @@ def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpe
         if spec.get("tableViewSpecs") and not spec.get("axesSpecs"):
             figure = _table_preview_figure(runtime, spec, width)
         else:
-            figure = _static_figure_view(
+            figure = static_figure_view(
                 runtime,
                 figure_id,
                 figure_view_index=None,

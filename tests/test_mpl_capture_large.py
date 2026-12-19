@@ -38,7 +38,7 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, dict]:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     folder = tmp_path / f"pkg-{figure_id}"
     project.write(folder)
@@ -46,7 +46,7 @@ def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(LimelightRuntime(package, manifest), figure, figure_id)
+        render_figure_view(LimelightRuntime(package, manifest), figure, figure_id)
     return figure, manifest
 
 

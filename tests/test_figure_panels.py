@@ -40,14 +40,14 @@ def _two_panel_package(tmp_path: Path) -> Path:
 
 
 def _render(package_dir: Path, figure_id: str) -> tuple[Figure, dict]:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest_json()
         validate_manifest_semantics(manifest, package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(runtime, figure, figure_id)
+        render_figure_view(runtime, figure, figure_id)
     return figure, manifest
 
 
@@ -163,7 +163,7 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
 
 
 def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     with open_limelight(_three_panel_package(tmp_path)) as package:
         manifest = package.manifest_json()
@@ -171,7 +171,7 @@ def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
         manifest["figures"][0]["axesSpecs"][2]["xAxis"]["shareGroup"] = "other"
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(runtime, figure, "stack")
+        render_figure_view(runtime, figure, "stack")
 
     top, middle, bottom = figure.axes
     siblings = top.get_shared_x_axes().get_siblings(top)
@@ -511,12 +511,12 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     assert [action["ref"] for action in figure_view["actions"]] == ["fig-plot2", "named"]
 
     # And the limits land on those panels when the figure is drawn.
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest_json())
         rendered = Figure()
-        _render_figure_view_to_matplotlib_figure(
+        render_figure_view(
             runtime, rendered, "fig", figure_view_actions=manifest["figureViews"][0]["actions"]
         )
     top, middle, bottom = rendered.axes
@@ -559,7 +559,7 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     """Only the bottom of stacked panels labels the shared x-axis, but a view
     limiting x on any of them - the top one, as fig.view().xlim() does by
     default - is the window of all of them."""
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
     from limelight.writer import figure_view_builder
 
     package_dir = _two_panel_package(tmp_path)
@@ -573,7 +573,7 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
         assert {spec["id"] for spec in manifest["figures"][0]["axesSpecs"]} >= {a["ref"] for a in view_actions}
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(runtime, figure, "bode", figure_view_actions=view_actions)
+        render_figure_view(runtime, figure, "bode", figure_view_actions=view_actions)
 
     for axes in figure.axes:
         assert axes.get_xlim() == pytest.approx((2.0, 50.0))
@@ -585,7 +585,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import h5py
     import numpy as np
 
-    from limelight.qt_app import _render_figure_view_to_matplotlib_figure
+    from limelight.figure_render import render_figure_view
     from limelight.writer import Panel, TimeSeriesArtist, hdf_array
 
     h5 = tmp_path / "series.h5"
@@ -611,7 +611,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
         top_id = manifest["figures"][0]["axesSpecs"][0]["id"]
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        _render_figure_view_to_matplotlib_figure(
+        render_figure_view(
             runtime, figure, "stack", figure_view_actions=[{"ref": top_id, "action": {"xLower": 1000, "xUpper": 2000}}]
         )
         for axes in figure.axes:
