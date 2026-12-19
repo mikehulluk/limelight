@@ -273,14 +273,14 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     [
         ({"size": "FigureSize(width=ImageWidth.percent(120))"}, r"size\.width\.value: 120 must be at most 100"),
         ({"size": "FigureSize(aspect=0)"}, r"size\.aspect: 0 must be greater than 0"),
-        ({"panels": '[Panel(artists=["a"], data="src", x="t", height=-1.0)]'}, r"panels\[0\]\.height: -1 must be greater than 0"),
+        ({"panels": '[Panel(artists=["a"], data="src", x="t", height=-1.0)]'}, r"panels\[0\]\.height: -1\.0 must be greater than 0"),
         (
             {"panels": '[Panel(artists=["a"], data="src", x="t", frame=(0.5, 0.5, 0.6, 0.4))]'},
             "past the figure's right",
         ),
         (
             {"panels": '[Panel(artists=["a"], data="src", x="t", frame=(0.1, 0.1, 0.0, 0.5))]'},
-            r"frame\.width: 0 must be greater than 0",
+            r"frame\.width: 0(\.0)? must be greater than 0",
         ),
     ],
 )

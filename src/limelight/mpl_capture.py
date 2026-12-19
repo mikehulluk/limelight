@@ -94,7 +94,7 @@ import seriessource as ss
 
 from . import panel_render
 from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
-from .pfig_values import axis_range, number, ordered
+from .pfig_values import axis_range, ordered, plain
 
 # A plot() of at least this many points is drawn as a large series - written
 # to HDF5 and drawn as lightspeed's zoomable min/max envelope, in the preview
@@ -1097,12 +1097,12 @@ class CapturingAxes:
             label=None if label is None else str(label),
             color=captured_color,
             line_style=captured_linestyle,
-            line_width=number(captured_linewidth),
+            line_width=plain(captured_linewidth),
             draw_style=draw_style or "straight",
             marker=captured_marker,
-            alpha=number(captured_alpha),
+            alpha=plain(captured_alpha),
             fill=None if captured_fill is None else pfig.Fill(
-                color=captured_fill, alpha=number(fill_alpha), baseline=number(fill_baseline)),
+                color=captured_fill, alpha=plain(fill_alpha), baseline=plain(fill_baseline)),
         ))
         self._recorded.append(recorded)
         self._note_categories(x, y)
@@ -1225,7 +1225,7 @@ class CapturingAxes:
             target_buckets=target_buckets,
             color=color,
             fill_color=fill_color,
-            fill_alpha=number(fill_alpha),
+            fill_alpha=plain(fill_alpha),
             missing_marker=None if show_missing else "none",
         )
         self._recorded.append(_Recorded(artist, ref=ref))
@@ -1671,7 +1671,7 @@ class CapturingAxes:
             x=x_col or None,
             label=None if label is None else str(label),
             # A baseline of 0 is the format's default.
-            baseline=number(bottom) if bottom else None,
+            baseline=plain(bottom) if bottom else None,
             color=captured_color,
         )))
         self._note_categories(x, y)
@@ -1773,7 +1773,7 @@ class CapturingAxes:
                 uncaptured.add(f"color={color!r}")
             captured_color = to_hex(fill.get_facecolor()[0], keep_alpha=False)
         target.recorded.artist = dataclasses.replace(
-            artist, fill=pfig.Fill(color=captured_color, alpha=number(alpha), baseline=number(y2)))
+            artist, fill=pfig.Fill(color=captured_color, alpha=plain(alpha), baseline=plain(y2)))
         uncaptured.report()
         return fill
 
@@ -1930,10 +1930,10 @@ class CapturingAxes:
             color_by=color_by or None,
             size_by=size_by or None,
             marker=captured_marker,
-            alpha=number(captured_alpha),
-            size=number(captured_size),
+            alpha=plain(captured_alpha),
+            size=plain(captured_size),
             edge_color=captured_edge_color,
-            edge_width=number(captured_edge_width),
+            edge_width=plain(captured_edge_width),
         ), preview=collection))
         self._note_categories(x, y)
         uncaptured.report()
@@ -2224,24 +2224,24 @@ class CapturingAxes:
             decorations=decorations,
             title=self.title,
             legend=None if self.mpl_axes.get_legend() is not None else False,
-            height=number(height),
+            height=plain(height),
             frame=None if self.frame is None else pfig.Frame(
-                **dict(zip(("left", "bottom", "width", "height"), (number(value) for value in self.frame)))),
+                **dict(zip(("left", "bottom", "width", "height"), (plain(value) for value in self.frame)))),
         )
 
 
 def _image(name: str, style: dict[str, Any]) -> pfig.Image:
     """An image of `name` (a recording's image), drawn as `style` says, as
     pfig's model; its dataset is bound when its panel is made."""
-    return pfig.Image(data=None, image=name, **{key: number(value) if key in ("vmin", "vmax", "alpha") else value
+    return pfig.Image(data=None, image=name, **{key: plain(value) if key in ("vmin", "vmax", "alpha") else value
                                                 for key, value in style.items()})
 
 
 def _span(cls: Any, range_: pfig.Range, style: dict[str, Any]) -> Any:
     """A span or line (`pfig.XSpan` or `pfig.YSpan`) over `range_`, drawn as a
     decorator's `style` (`_decorator_style`) says."""
-    return cls(range=range_, label=style.get("label"), color=style.get("color"), alpha=number(style.get("alpha")),
-               line_width=number(style.get("linewidth")))
+    return cls(range=range_, label=style.get("label"), color=style.get("color"), alpha=plain(style.get("alpha")),
+               line_width=plain(style.get("linewidth")))
 
 
 class CapturingFigure:

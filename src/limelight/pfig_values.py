@@ -1,9 +1,7 @@
 """Python's values as pfig's model holds them, for whatever builds it: the
 writer's builders and capture alike.
 
-- `number`: a number as the format holds it, a whole one as an int, as JSON
-  writes it (`120`, not `120.0`), so a document's bytes do not depend on
-  whether a script said `120` or `120.0`.
+- `plain`: a numpy scalar as Python's number, which pfig's model holds.
 - `axis_range`: the bounds of an axis's limits or decoration: times when they
   are ISO date strings, numbers otherwise; `ordered` puts numbers low to high.
 - `panel_axes_id`: the id of a figure's `n`th panel when it names none.
@@ -11,8 +9,10 @@ writer's builders and capture alike.
 
 from __future__ import annotations
 
-import builtins
 from datetime import date
+from typing import Any
+
+import numpy as np
 
 import pfig
 
@@ -21,12 +21,9 @@ import pfig
 CALENDARS = {None: None, "": None, "CalendarDay": "day", "monthOrdinal1970": "month"}
 
 
-def number(value: float | None) -> float | None:
-    """`value` as the format holds a double: a whole one as an int."""
-    if value is None:
-        return None
-    found = builtins.float(value)
-    return int(found) if found.is_integer() else found
+def plain(value: Any) -> Any:
+    """`value`, a numpy scalar (`np.float64(2.5)`) as Python's (`2.5`)."""
+    return value.item() if isinstance(value, np.generic) else value
 
 
 def moment_text(value: str) -> str:
@@ -47,7 +44,7 @@ def axis_range(axis: str, lower: float | str, upper: float | str) -> pfig.Range:
         if not (isinstance(lower, str) and isinstance(upper, str)):
             raise TypeError(f"{axis}-axis bounds must both be dates or both be numbers, got {lower!r} and {upper!r}")
         return pfig.TimeRange(start=moment_text(lower), end=moment_text(upper))
-    return pfig.NumberRange(lower=number(lower), upper=number(upper))
+    return pfig.NumberRange(lower=plain(lower), upper=plain(upper))
 
 
 def ordered(range_: pfig.Range) -> pfig.Range:
@@ -69,4 +66,4 @@ def panel_axes_id(figure_id: str, panel: int = 1) -> str:
     return f"{figure_id}-plot{'' if panel == 1 else panel}"
 
 
-__all__ = ["CALENDARS", "axis_range", "moment_text", "number", "ordered", "panel_axes_id"]
+__all__ = ["CALENDARS", "axis_range", "moment_text", "ordered", "plain", "panel_axes_id"]

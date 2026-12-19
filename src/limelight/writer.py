@@ -29,7 +29,7 @@ from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf
 from .package_io import replacing, write_zip
 from .pfig_values import CALENDARS, panel_axes_id
 from .pfig_values import axis_range as _axis_limit
-from .pfig_values import number as _float
+from .pfig_values import plain
 from .pfig_values import ordered as _ordered
 from . import manifest
 from .manifest import FrontMatter, MetadataEntry
@@ -381,9 +381,9 @@ class ImageWidth:
     def build(self) -> "pfig.Millimetres | pfig.Percent":
         """The width as pfig's model, for a figure's size."""
         if self.millimetres_value is not None:
-            return pfig.Millimetres(value=_float(self.millimetres_value))
+            return pfig.Millimetres(value=plain(self.millimetres_value))
         if self.percent_value is not None:
-            return pfig.Percent(value=_float(self.percent_value))
+            return pfig.Percent(value=plain(self.percent_value))
         raise ValueError("ImageWidth must be millimetres or percent")
 
 @dataclass(frozen=True)
@@ -491,13 +491,13 @@ class LineArtist:
         artist that names neither."""
         fill = None
         if self.fill_color is not None:
-            fill = pfig.Fill(color=self.fill_color, alpha=_float(self.fill_alpha), baseline=_float(self.fill_baseline))
+            fill = pfig.Fill(color=self.fill_color, alpha=plain(self.fill_alpha), baseline=plain(self.fill_baseline))
         elif self.fill_alpha is not None or self.fill_baseline is not None:
             raise ValueError(f"line {self.array!r} has a fill_alpha or fill_baseline and no fill_color")
         return pfig.Line(
             data=self.data or data, y=self.array, x=self.x or x or None, label=self.label,
-            visible_when=_visible(self.visible_when), color=self.color, alpha=_float(self.alpha),
-            line_style=self.linestyle, line_width=_float(self.linewidth),
+            visible_when=_visible(self.visible_when), color=self.color, alpha=plain(self.alpha),
+            line_style=self.linestyle, line_width=plain(self.linewidth),
             draw_style=_optional_choice("DrawStyle", DRAW_STYLES, self.draw_style), marker=self.marker,
             missing_marker=_optional_choice("MissingMarker", MISSING_MARKERS, self.missing_marker), fill=fill)
 
@@ -535,9 +535,9 @@ class ScatterArtist:
         return pfig.Scatter(
             data=self.data or data, y=self.array, x=self.x or x or None, label=self.label,
             visible_when=_visible(self.visible_when), color=self.color, color_by=self.color_by or None,
-            colorbar=colorbar, color_label=self.color_label, size_by=self.size_by or None, size=_float(self.size),
-            marker=self.marker, alpha=_float(self.alpha), edge_color=self.edge_color,
-            edge_width=_float(self.edge_width))
+            colorbar=colorbar, color_label=self.color_label, size_by=self.size_by or None, size=plain(self.size),
+            marker=self.marker, alpha=plain(self.alpha), edge_color=self.edge_color,
+            edge_width=plain(self.edge_width))
 
 
 Frame = tuple[float, float, float, float]
@@ -558,13 +558,13 @@ class FigureSize:
     aspect: float | None = None
 
     def build(self) -> pfig.Size:
-        return pfig.Size(width=None if self.width is None else self.width.build(), aspect=_float(self.aspect))
+        return pfig.Size(width=None if self.width is None else self.width.build(), aspect=plain(self.aspect))
 
 
 def _frame(value: Frame | None) -> pfig.Frame | None:
     if value is None:
         return None
-    left, bottom, width, height = (_float(item) for item in value)
+    left, bottom, width, height = (plain(item) for item in value)
     return pfig.Frame(left=left, bottom=bottom, width=width, height=height)
 
 
@@ -632,7 +632,7 @@ class Panel:
             y=y_axis.build(limits.get("y")),
             artists=[_to_artist(item).build(self.data, self.x) for item in self.artists],
             decorations=decorations, title=self.title, caption=self.caption, legend=self.legend,
-            height=_float(self.height), frame=_frame(self.frame))
+            height=plain(self.height), frame=_frame(self.frame))
 
 
 def _places_time(spec: ss.RecordingSpec, x: str | None, y: str) -> bool:
@@ -676,7 +676,7 @@ class TimeSeriesArtist:
         """The series as pfig's model: it always names its own dataset."""
         return pfig.TimeSeries(
             data=self.data, y=self.array, label=self.label, visible_when=_visible(self.visible_when),
-            color=self.color, fill_color=self.fill_color, fill_alpha=_float(self.fill_alpha),
+            color=self.color, fill_color=self.fill_color, fill_alpha=plain(self.fill_alpha),
             target_buckets=self.target_buckets,
             missing_marker=_optional_choice("MissingMarker", MISSING_MARKERS, self.missing_marker))
 
@@ -722,11 +722,11 @@ class ImageArtist:
         """The image as pfig's model: it always names its own dataset."""
         return pfig.Image(
             data=self.data, image=self.image, label=self.label, visible_when=_visible(self.visible_when),
-            colormap=self.colormap, vmin=_float(self.vmin), vmax=_float(self.vmax),
+            colormap=self.colormap, vmin=plain(self.vmin), vmax=plain(self.vmax),
             scale=_optional_choice("ImageScale", IMAGE_SCALES, self.scale), colorbar=self.colorbar,
             color_label=self.color_label,
             interpolation=_optional_choice("ImageInterpolation", IMAGE_INTERPOLATIONS, self.interpolation),
-            aspect=_optional_choice("ImageAspect", IMAGE_ASPECTS, self.aspect), alpha=_float(self.alpha),
+            aspect=_optional_choice("ImageAspect", IMAGE_ASPECTS, self.aspect), alpha=plain(self.alpha),
             missing_color=self.missing_color)
 
 
@@ -745,7 +745,7 @@ class StemArtist:
         artist that names neither. A baseline of 0 is the format's default."""
         return pfig.Stem(
             data=self.data or data, y=self.array, x=self.x or x or None, label=self.label,
-            visible_when=_visible(self.visible_when), baseline=_float(self.baseline) or None, color=self.color)
+            visible_when=_visible(self.visible_when), baseline=plain(self.baseline) or None, color=self.color)
 
 
 # What a panel draws, in its order.
@@ -1000,8 +1000,8 @@ def map_action_set_limits(
     latitude_upper: float,
 ) -> MapAction:
     return MapAction(pfig.MapLimits(
-        longitude_lower=_float(longitude_lower), longitude_upper=_float(longitude_upper),
-        latitude_lower=_float(latitude_lower), latitude_upper=_float(latitude_upper)))
+        longitude_lower=plain(longitude_lower), longitude_upper=plain(longitude_upper),
+        latitude_lower=plain(latitude_lower), latitude_upper=plain(latitude_upper)))
 
 
 def map_action_add_dataset_scatter(
@@ -1034,7 +1034,7 @@ def map_action_add_geojson_layer(
     if source.suffix != ".geojson":
         raise ValueError(f"a GeoJSON layer's file is a .geojson file, not {source.name!r}")
     path = f"maps/{source.name}"
-    return MapAction(pfig.GeoJsonLayer(file=path, label=label, fill=fill, stroke=stroke, alpha=_float(alpha)),
+    return MapAction(pfig.GeoJsonLayer(file=path, label=label, fill=fill, stroke=stroke, alpha=plain(alpha)),
                      files=((path, source.read_bytes()),))
 
 
@@ -1084,13 +1084,13 @@ class ColumnWidth:
     def mm(cls, width_mm: float) -> "ColumnWidth":
         if not width_mm > 0:
             raise ValueError(f"A column's width must be positive, got {width_mm!r} mm")
-        return cls(pfig.Millimetres(value=_float(width_mm)))
+        return cls(pfig.Millimetres(value=plain(width_mm)))
 
     @classmethod
     def share(cls, share: float = 1.0) -> "ColumnWidth":
         if not share > 0:
             raise ValueError(f"A column's share must be positive, got {share!r}")
-        return cls(pfig.Share(value=_float(share)))
+        return cls(pfig.Share(value=plain(share)))
 
 
 def _styles(styles: Sequence[str]) -> list[str]:
@@ -1183,7 +1183,7 @@ def axes_action_add_axis_window_decorator(
     """A vertical line (`lower == upper`) or band between two x values: numbers,
     or ISO dates on a time axis."""
     return AxesAction(decoration=pfig.XSpan(range=_axis_limit("x", lower, upper), label=label, color=color,
-                                            alpha=_float(alpha), line_width=_float(linewidth)))
+                                            alpha=plain(alpha), line_width=plain(linewidth)))
 
 
 def axes_action_add_y_axis_window_decorator(
@@ -1198,7 +1198,7 @@ def axes_action_add_y_axis_window_decorator(
     """Like `axes_action_add_axis_window_decorator`, but a horizontal line
     (`lower == upper`) or band at a y value/range instead of a vertical one."""
     return AxesAction(decoration=pfig.YSpan(range=_axis_limit("y", lower, upper), label=label, color=color,
-                                            alpha=_float(alpha), line_width=_float(linewidth)))
+                                            alpha=plain(alpha), line_width=plain(linewidth)))
 
 
 def axes_action_add_rect_decorator(
@@ -1216,7 +1216,7 @@ def axes_action_add_rect_decorator(
     anywhere else they are numbers."""
     return AxesAction(decoration=pfig.Rect(
         x_range=_axis_limit("x", x_lower, x_upper), y_range=_axis_limit("y", y_lower, y_upper), label=label,
-        color=color, alpha=_float(alpha)))
+        color=color, alpha=plain(alpha)))
 
 
 def axes_action_add_annotation(
@@ -1234,7 +1234,7 @@ def axes_action_add_annotation(
         raise ValueError(f"label_at is 'start' or 'middle', not {label_at!r}")
 
     def point(value: tuple[float, float]) -> tuple[float, float]:
-        return (_float(value[0]), _float(value[1]))
+        return (plain(value[0]), plain(value[1]))
 
     return AxesAction(decoration=pfig.Arrow(
         start=point(arrow.start), end=point(arrow.end), label=label, color=color, label_at=label_at,
