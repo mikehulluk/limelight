@@ -23,7 +23,7 @@ import numpy as np
 from common import RAW, READINGS_PACKAGE, SERIES
 
 
-from limelight import hdf_array, hdf_dataset, write_dataset
+from limelight import hdf_column, hdf_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -50,9 +50,9 @@ def main() -> None:
     readings = hdf_dataset(
         id="readings",
         hdf5_path=SERIES,
-        y_arrays=[
-            hdf_array("temperature", "/temperature_c", label="Temperature", unit="°C"),
-            hdf_array("pressure", "/pressure_kpa", label="Pressure", unit="kPa"),
+        columns=[
+            hdf_column("temperature", "/temperature_c", label="Temperature", unit="°C"),
+            hdf_column("pressure", "/pressure_kpa", label="Pressure", unit="kPa"),
         ],
         step="60 s",
     )

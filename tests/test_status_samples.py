@@ -28,7 +28,7 @@ from limelight.errors import LimelightError
 from limelight.reader import open_limelight  # noqa: E402
 from limelight.semantic import check_figures, verify_datasets  # noqa: E402
 from limelight import StatusCode  # noqa: E402
-from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_array, AxisDataType  # noqa: E402
+from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_column, AxisDataType  # noqa: E402
 
 N = 20_000
 VALID_CODE, BAD_READ, NOT_SCHEDULED, ROW_GAP = 0, 1, 2, 3
@@ -63,8 +63,8 @@ def _project(h5: Path, codes=CODES, **status_kw) -> LimelightProject:
         id="rec",
         hdf5_path=h5,
         status_codes=codes,
-        y_arrays=[
-            hdf_array(f"ch{j}", "/values", column=j, status=status_kw.get("status", "/status"), status_column=j)
+        columns=[
+            hdf_column(f"ch{j}", "/values", column=j, status=status_kw.get("status", "/status"), status_column=j)
             for j in range(3)
         ],
     ))
@@ -91,7 +91,7 @@ def test_status_round_trips_through_the_dataset(tmp_path: Path) -> None:
 
 
 def test_a_dataset_without_status_has_none(tmp_path: Path) -> None:
-    dataset = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), y_arrays=[hdf_array("ch0", "/values", column=0)])
+    dataset = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path / "rec.h5"), columns=[hdf_column("ch0", "/values", column=0)])
     [part] = dataset.spec.tables[0].parts
     assert not dataset.spec.status_codes and not part.status
 

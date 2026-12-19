@@ -23,9 +23,9 @@ from limelight.semantic import check_figures, verify_datasets
 from limelight.writer import (
     LimelightProject,
     SourceProvenance,
-    array,
+    column,
     csv_dataset,
-    hdf_array,
+    hdf_column,
     hdf_dataset,
     read_dataset,
     write_dataset,
@@ -41,15 +41,15 @@ def _simulation(*, title: str = "Population simulation", prey: list[float] = PRE
     return csv_dataset(
         id="population-simulation",
         title=title,
-        arrays={
-            "time": array(TIMES, dtype="double", label="Time", unit="cycles"),
-            "prey": array(prey, dtype="double", label="Prey"),
-            "count": array([1, 2, 3, 4, 5], dtype="natural"),
-            "delta": array([-1, 0, 1, None, 2], dtype="integer"),
-            "alive": array([True, False, True, True, False], dtype="boolean"),
-            "region": array(["North", "South", "East", "West", "North"], dtype="category"),
-            "note": array(["a", None, "c,d", 'say "hi"', "e"], dtype="text"),
-            "gap": array([1.5, None, 2.5, None, 3.5], dtype="double"),
+        columns={
+            "time": column(TIMES, dtype="double", label="Time", unit="cycles"),
+            "prey": column(prey, dtype="double", label="Prey"),
+            "count": column([1, 2, 3, 4, 5], dtype="natural"),
+            "delta": column([-1, 0, 1, None, 2], dtype="integer"),
+            "alive": column([True, False, True, True, False], dtype="boolean"),
+            "region": column(["North", "South", "East", "West", "North"], dtype="category"),
+            "note": column(["a", None, "c,d", 'say "hi"', "e"], dtype="text"),
+            "gap": column([1.5, None, 2.5, None, 3.5], dtype="double"),
         },
         x="time",
         provenance=SourceProvenance(origin="Synthetic"),
@@ -68,7 +68,7 @@ def _hdf(path: Path):
     return hdf_dataset(
         id="recording",
         hdf5_path=path,
-        y_arrays=[hdf_array("v", "/v"), hdf_array("second", "/m", column=1)],
+        columns=[hdf_column("v", "/v"), hdf_column("second", "/m", column=1)],
     )
 
 
@@ -120,7 +120,7 @@ def test_a_second_dataset_under_a_taken_id_is_refused() -> None:
     with pytest.raises(ValueError, match="already has other data called 'population-simulation'"):
         project.add_dataset(_simulation(prey=[*PREY[:-1], 7.0]))
     with pytest.raises(ValueError, match="already has other data"):
-        project.add_dataset(csv_dataset(id="population-simulation", arrays={"x": [1.0]}))
+        project.add_dataset(csv_dataset(id="population-simulation", columns={"x": [1.0]}))
 
 
 def test_a_recording_spec_is_added_as_it_is() -> None:
@@ -169,7 +169,7 @@ def test_a_column_is_the_same_read_only_array_every_time(tmp_path: Path) -> None
 
 
 def test_dates_come_back_as_dates(tmp_path: Path) -> None:
-    source = csv_dataset(id="days", arrays={"day": array(["2024-01-01", "2024-02-29"], dtype="date"), "v": [1.0, 2.0]})
+    source = csv_dataset(id="days", columns={"day": column(["2024-01-01", "2024-02-29"], dtype="date"), "v": [1.0, 2.0]})
     package = read_dataset(write_dataset(source, tmp_path / "days.ssrec"))
     assert package["day"].dtype.kind == "M"
     assert str(package["day"][1].astype("datetime64[D]")) == "2024-02-29"
@@ -308,7 +308,7 @@ def test_a_column_knows_its_dataset_and_nothing_else_keeps_the_dataset(tmp_path:
     import gc
     import weakref
 
-    path = write_dataset(csv_dataset(id="d", arrays={"v": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")
+    path = write_dataset(csv_dataset(id="d", columns={"v": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")
     dataset = read_dataset(path)
     values = dataset["v"]
     held = weakref.ref(dataset)

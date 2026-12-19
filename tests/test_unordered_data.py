@@ -35,7 +35,7 @@ def _close():
 
 
 def _orbit(**x):
-    return csv_dataset(id="orbit", arrays={"t": ANGLES.tolist(), "a": A.tolist(), "b": B.tolist()}, **x)
+    return csv_dataset(id="orbit", columns={"t": ANGLES.tolist(), "a": A.tolist(), "b": B.tolist()}, **x)
 
 
 def _points(project: LimelightProject, folder: Path, figure_id: str) -> list[list[tuple[float, float]]]:

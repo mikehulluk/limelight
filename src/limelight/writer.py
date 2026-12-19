@@ -25,7 +25,7 @@ from .images import (
     convert_image,
 )
 from .geometry import PageGeometry, StorySpacing
-from .datasets import Dataset, HdfArraySpec, array, as_dataset, csv_dataset, hdf_array, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
+from .datasets import Dataset, HdfColumn, column, as_dataset, csv_dataset, hdf_column, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
 from .package_io import replacing, write_zip
 from .pfig_values import CALENDARS, panel_axes_id
 from .pfig_values import axis_range as _axis_limit
@@ -85,7 +85,7 @@ def summary_statistics(values: Sequence[float]) -> dict[str, float]:
 
     Intended for precomputing small summary tables at example-build time -
     the result is ordinary Python data meant to be written straight into an
-    array()/TableViewSpec, not evaluated by any Limelight runtime transform.
+    column()/TableViewSpec, not evaluated by any Limelight runtime transform.
     """
     if not values:
         raise ValueError("summary_statistics requires at least one value")
@@ -2130,16 +2130,16 @@ class LimelightProject:
     ) -> None:
         existing = self._datasets.get(dataset_id)
         if existing is None:
-            self.add_dataset(csv_dataset(id=dataset_id, arrays=columns, provenance=provenance))
+            self.add_dataset(csv_dataset(id=dataset_id, columns=columns, provenance=provenance))
             return
-        if existing.arrays is None:
+        if existing.csv_columns is None:
             # Not one a capture made: its columns are not this capture's,
             # even where the names (col0, col1, ...) happen to be the same.
             raise ValueError(
                 f"dataset {dataset_id!r} is not one a captured figure made, so a captured figure cannot add to it; "
                 "give this figure a dataset_id of its own"
             )
-        missing = {name: values for name, values in columns.items() if name not in existing.arrays}
+        missing = {name: values for name, values in columns.items() if name not in existing.csv_columns}
         if not missing:
             return
         if existing.spec.signatures:
@@ -2148,12 +2148,12 @@ class LimelightProject:
                 "give this figure a dataset_id of its own"
             )
         x = existing.spec.tables[0].x
-        if x is not None and x not in existing.arrays:
+        if x is not None and x not in existing.csv_columns:
             raise ValueError(f"dataset {dataset_id!r}'s x is a range, so a captured figure cannot add columns to it; "
                              "give this figure a dataset_id of its own")
-        merged = {**existing.arrays, **{name: array(values) for name, values in missing.items()}}
+        merged = {**existing.csv_columns, **{name: column(values) for name, values in missing.items()}}
         self._datasets[dataset_id] = csv_dataset(
-            id=dataset_id, arrays=merged, title=existing.title, x=x, provenance=existing.spec.provenance
+            id=dataset_id, columns=merged, title=existing.title, x=x, provenance=existing.spec.provenance
         )
 
     def manifest(self) -> manifest.Manifest:

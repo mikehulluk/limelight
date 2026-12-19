@@ -26,7 +26,7 @@ from limelight.writer import (
     MapSpec,
     Panel,
     ScatterArtist,
-    array,
+    column,
     csv_dataset,
     FigureViewBuilder,
     map_action_add_dataset_scatter,
@@ -39,10 +39,10 @@ def _waves(tmp_path: Path, *, scale: float = 1.0) -> Path:
     time = np.linspace(0.0, 10.0, N)
     source = csv_dataset(
         id="waves",
-        arrays={
-            "time": array(time.tolist(), dtype="double"),
-            "y": array((np.sin(time) * scale).tolist(), dtype="double"),
-            "unused": array(np.zeros(N).tolist(), dtype="double"),
+        columns={
+            "time": column(time.tolist(), dtype="double"),
+            "y": column((np.sin(time) * scale).tolist(), dtype="double"),
+            "unused": column(np.zeros(N).tolist(), dtype="double"),
         },
         x="time",
     )
@@ -53,7 +53,7 @@ def _waves(tmp_path: Path, *, scale: float = 1.0) -> Path:
 
 MARKS = csv_dataset(
     id="marks",
-    arrays={"time": array([1.0, 5.0], dtype="double"), "y": array([0.5, -0.5], dtype="double")},
+    columns={"time": column([1.0, 5.0], dtype="double"), "y": column([0.5, -0.5], dtype="double")},
     x="time",
 )
 
@@ -138,7 +138,7 @@ def test_only_the_figures_own_views(tmp_path: Path) -> None:
 
 
 def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> None:
-    elsewhere = csv_dataset(id="elsewhere", arrays={"v": array([1.0], dtype="double")})
+    elsewhere = csv_dataset(id="elsewhere", columns={"v": column([1.0], dtype="double")})
     figure = _figure(_waves(tmp_path), elsewhere).write_pfig(tmp_path / "waves.pfigf")
     document = json.loads((figure / "spec.json").read_text())
     assert [item["id"] for item in document["datasets"] if item["kind"] == "held"] == ["marks"]
@@ -148,10 +148,10 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
     project = LimelightProject(title="map", authors=["tests"])
     project.add_dataset(csv_dataset(
         id="places",
-        arrays={"lon": array([0.0], dtype="double"), "lat": array([51.0], dtype="double")},
+        columns={"lon": column([0.0], dtype="double"), "lat": column([51.0], dtype="double")},
     ))
     # Its name ends another's, which the map does not use.
-    project.add_dataset(csv_dataset(id="aces", arrays={"v": array([1.0], dtype="double")}))
+    project.add_dataset(csv_dataset(id="aces", columns={"v": column([1.0], dtype="double")}))
     figure = Figure(
         id="places-map",
         title="Places",

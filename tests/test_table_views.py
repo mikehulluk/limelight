@@ -18,17 +18,17 @@ from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, table_view_column_alignment, table_view_column_formats, table_view_row_limit
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import ColumnFormat, LimelightProject, TableViewSpec, array
+from limelight.writer import ColumnFormat, LimelightProject, TableViewSpec, column
 
 
 def _package(tmp_path: Path, rows: int = 5, **table_view: object) -> Path:
     project = LimelightProject(title="Tables", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="income",
-        arrays={
-            "date": array([str(date(2026, 4, 6) + timedelta(days=day)) for day in range(rows)], dtype="date", label="Date"),
-            "amount": array([1234.5 * day for day in range(rows)], dtype="double", label="Income", unit="GBP"),
-            "count": array(list(range(rows)), dtype="natural"),
+        columns={
+            "date": column([str(date(2026, 4, 6) + timedelta(days=day)) for day in range(rows)], dtype="date", label="Date"),
+            "amount": column([1234.5 * day for day in range(rows)], dtype="double", label="Income", unit="GBP"),
+            "count": column(list(range(rows)), dtype="natural"),
         },
     ))
     spec = {"data": "income"}
@@ -91,7 +91,7 @@ def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
     import seriessource as ss
 
     project = LimelightProject(title="Tables", authors=["Test"])
-    project.add_dataset(csv_dataset(id="monthly", arrays={"v": [1.0, 2.0, 3.0]},
+    project.add_dataset(csv_dataset(id="monthly", columns={"v": [1.0, 2.0, 3.0]},
                                     step="1 month", start="2024-11"))
     project.add_figure(Figure(id="table", title="Monthly", table_views=[TableViewSpec(data="monthly")]))
     project.write(tmp_path / "pkg.llf")

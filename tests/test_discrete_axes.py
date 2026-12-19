@@ -32,7 +32,7 @@ def _event_package(tmp_path: Path, *, categories: list[str] | None = None, value
     values = values or {"a": "interest", "b": "pay"}
     project = LimelightProject(title="Events", authors=["Test"])
     for dataset_id, value in values.items():
-        project.add_dataset(csv_dataset(id=dataset_id, arrays={"t": [0.0, 1.0, 2.0], "event": [value] * 3}))
+        project.add_dataset(csv_dataset(id=dataset_id, columns={"t": [0.0, 1.0, 2.0], "event": [value] * 3}))
     project.add_figure(BuiltFigure.line(
         id="fig",
         title="Fig",
@@ -127,7 +127,7 @@ def test_a_value_outside_the_declared_categories_leaves_the_panel_saying_so(tmp_
 
 def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -143,7 +143,7 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
 def test_text_on_a_continuous_axis_is_refused_when_written(tmp_path: Path) -> None:
     # Text that does not read as a number would be a point left out, unseen.
     project = LimelightProject(title="Text", authors=["Test"])
-    data = csv_dataset(id="d", arrays={"t": [0.0, 1.0, 2.0], "y": ["1", "oops", "3"]})
+    data = csv_dataset(id="d", columns={"t": [0.0, 1.0, 2.0], "y": ["1", "oops", "3"]})
     project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", artists=["y"]))
     with pytest.raises(LimelightError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
         project.write(tmp_path / "text.llf")
@@ -151,7 +151,7 @@ def test_text_on_a_continuous_axis_is_refused_when_written(tmp_path: Path) -> No
 
 def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
     project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="t",
         artists=[LineArtist("event", linestyle="none", marker="x")],
@@ -169,8 +169,8 @@ def test_a_line_with_no_linestyle_draws_its_markers_alone(tmp_path: Path) -> Non
 def _stacked_package(tmp_path: Path, top_axis: AxisDataType, bottom_axis: AxisDataType) -> Path:
     """Two stacked panels, each a line over its own categories on the x-axis."""
     project = LimelightProject(title="Stack", authors=["Test"])
-    project.add_dataset(csv_dataset(id="top", arrays={"k": ["a", "b"], "v": [1.0, 2.0]}))
-    project.add_dataset(csv_dataset(id="bottom", arrays={"k": ["b", "c"], "v": [3.0, 4.0]}))
+    project.add_dataset(csv_dataset(id="top", columns={"k": ["a", "b"], "v": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="bottom", columns={"k": ["b", "c"], "v": [3.0, 4.0]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -247,7 +247,7 @@ def test_a_category_axis_keeps_an_x_window_set_on_a_linked_panel(tmp_path: Path)
 
 def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, None, 2.0], "event": ["pay", "audit", "pay"]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, None, 2.0], "event": ["pay", "audit", "pay"]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -264,7 +264,7 @@ def test_a_row_that_draws_nothing_numbers_no_category(tmp_path: Path) -> None:
 
 def test_a_line_with_no_linestyle_needs_a_marker(tmp_path: Path) -> None:
     project = LimelightProject(title="Events", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "event": ["pay", "pay"]}))
     project.add_figure(BuiltFigure.line(
         id="fig", title="Fig", data="src", x="t",
         artists=[LineArtist("event", linestyle="none")],

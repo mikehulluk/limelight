@@ -28,7 +28,7 @@ def _two_panel_package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Bode", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="src",
-        arrays={"f": [1.0, 10.0, 100.0], "mag": [0.0, -3.0, -20.0], "phase": [0.0, -45.0, -90.0]},
+        columns={"f": [1.0, 10.0, 100.0], "mag": [0.0, -3.0, -20.0], "phase": [0.0, -45.0, -90.0]},
     ))
     project.add_figure(BuiltFigure(
         id="bode",
@@ -80,7 +80,7 @@ def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
     # what pushes one y label further from its axis than the other.
     project.add_dataset(csv_dataset(
         id="src",
-        arrays={"f": [1.0, 2.0, 3.0], "wide": [-123456.0, 0.0, 123456.0], "narrow": [0.0, 1.0, 2.0]},
+        columns={"f": [1.0, 2.0, 3.0], "wide": [-123456.0, 0.0, 123456.0], "narrow": [0.0, 1.0, 2.0]},
     ))
     project.add_figure(BuiltFigure(
         id="fig",
@@ -104,7 +104,7 @@ def _three_panel_package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Three", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="src",
-        arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
+        columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     ))
     project.add_figure(BuiltFigure(
         id="stack",
@@ -149,7 +149,7 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
     from limelight.writer import Panel
 
     project = LimelightProject(title="Mixed", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
     project.add_figure(BuiltFigure(
         id="mixed",
         title="Mixed",
@@ -200,7 +200,7 @@ def _sized_package(tmp_path: Path, *, panels=None, **figure_kwargs: object) -> P
     from limelight.writer import Panel
 
     project = LimelightProject(title="Sized", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]}))
     if panels is None:
         panels = [Panel(artists=["a"], data="src", x="t")]
     project.add_figure(BuiltFigure(id="fig", title="Fig", panels=panels, **figure_kwargs))
@@ -304,7 +304,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
     project = LimelightProject(title="Kinds", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="src",
-        arrays={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
+        columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     ))
     project.add_figure(BuiltFigure(
         id="fig",
@@ -332,7 +332,7 @@ def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -
     from limelight.writer import Panel
 
     project = LimelightProject(title="Titled", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -355,8 +355,8 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
     from limelight.writer import Panel
 
     project = LimelightProject(title="Two sources", authors=["Test"])
-    project.add_dataset(csv_dataset(id="one", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
-    project.add_dataset(csv_dataset(id="two", arrays={"u": [0.0, 1.0], "b": [5.0, 6.0]}))
+    project.add_dataset(csv_dataset(id="one", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="two", columns={"u": [0.0, 1.0], "b": [5.0, 6.0]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -379,7 +379,7 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
     from limelight.writer import Panel, axes_action_add_rect_decorator, axes_action_set_y_limits
 
     project = LimelightProject(title="Marked", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -416,7 +416,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
     from limelight.writer import AxisDataType, Panel
 
     project = LimelightProject(title="Own x", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "u": [5.0, 6.0], "b": [2.0, 1.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "u": [5.0, 6.0], "b": [2.0, 1.0]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -448,7 +448,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
 
 def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
     project = LimelightProject(title="One", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="t", artists=["a"]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -471,7 +471,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     )
 
     project = LimelightProject(title="Aim", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
     built = BuiltFigure(
         id="fig",
         title="Fig",
@@ -516,7 +516,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
     from limelight.writer import AxisDataType, Panel
 
     project = LimelightProject(title="Named axes", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     project.add_figure(BuiltFigure(
         id="fig",
         title="Fig",
@@ -570,7 +570,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import numpy as np
 
     from limelight.figure_render import render_figure_view
-    from limelight.writer import Panel, TimeSeriesArtist, hdf_array
+    from limelight.writer import Panel, TimeSeriesArtist, hdf_column
 
     h5 = tmp_path / "series.h5"
     with h5py.File(h5, "w") as handle:
@@ -578,7 +578,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
         handle["/b"] = np.cos(np.arange(5000) / 100.0)
     project = LimelightProject(title="Big", authors=["Test"])
     project.add_dataset(hdf_dataset(
-        id="big", hdf5_path=h5, y_arrays=[hdf_array("a", "/a"), hdf_array("b", "/b")]
+        id="big", hdf5_path=h5, columns=[hdf_column("a", "/a"), hdf_column("b", "/b")]
     ))
     project.add_figure(BuiltFigure(
         id="stack",
@@ -622,6 +622,6 @@ def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
         "nothing": BuiltFigure(id="f", title="F"),
     }[content]
     project = LimelightProject(title="T", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     with pytest.raises(ValueError, match="a figure is one thing"):
         project.add_figure(figure)

@@ -17,7 +17,7 @@ from limelight.app import LimelightRuntime, table_view_column_formats, table_vie
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import ColumnFormat, ColumnWidth, LimelightProject, TableViewSpec, array
+from limelight.writer import ColumnFormat, ColumnWidth, LimelightProject, TableViewSpec, column
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -34,10 +34,10 @@ def _package(tmp_path: Path, *column_formats: ColumnFormat) -> Path:
     project = LimelightProject(title="Widths", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="events",
-        arrays={
-            "date": array(["2026-04-06", "2027-04-06"], dtype="date", label="Date"),
-            "event": array(["evt_year", "evt_year_post2029"], dtype="text", label="Event"),
-            "changes": array(["cash: +1.00 → 1.00\ndebt: -2.00 → 8.00", "cash: +1.00 → 2.00"], dtype="text"),
+        columns={
+            "date": column(["2026-04-06", "2027-04-06"], dtype="date", label="Date"),
+            "event": column(["evt_year", "evt_year_post2029"], dtype="text", label="Event"),
+            "changes": column(["cash: +1.00 → 1.00\ndebt: -2.00 → 8.00", "cash: +1.00 → 2.00"], dtype="text"),
         },
     ))
     project.add_figure(Figure(

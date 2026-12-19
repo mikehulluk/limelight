@@ -36,7 +36,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
     from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="Styles", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]}))
     project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(artists=[*lines, *scatters], actions=actions, data="src", x="x")]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -51,7 +51,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), actions=()) -> tuple[Figur
 
 def _write(tmp_path: Path, **panel: object) -> Path:
     project = LimelightProject(title="Styles", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(BuiltFigure(id="fig", title="Fig", panels=[Panel(data="src", x="x", artists=[*panel.pop("lines", ()), *panel.pop("scatters", ())], **panel)]))
     return project.write(tmp_path / "pkg.llf")
 

@@ -65,7 +65,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
     from limelight.figure_render import render_figure_view
 
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
+    project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", columns={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
     project.add_figure(Figure.line(id="f", title="f", data="d", x="unused", artists=[TimeSeriesArtist(data="d", array="y")]))
     folder = project.write(tmp_path / "pkg.llf")
     csv = tmp_path / "d.csv"

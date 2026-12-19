@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import date
 
-from limelight import SourceProvenance, array, csv_dataset
+from limelight import SourceProvenance, column, csv_dataset
 
 PRICES_CSV = "raw/ai_stock_prices.csv"
 SOURCE_JSON = "raw/source.json"
@@ -70,16 +70,16 @@ def datasets(prices: Prices) -> list:
         release_date=prices.source["fetched"][:10],
         url="https://query1.finance.yahoo.com/v8/finance/chart/",
     )
-    common = {"date": array(prices.days, dtype="date", label="Date")}
+    common = {"date": column(prices.days, dtype="date", label="Date")}
     rows = summary(prices)
     return [
         csv_dataset(
             id="share-prices",
             title="Daily closing share prices",
-            arrays={
+            columns={
                 **common,
                 **{
-                    ticker: array(closes, dtype="double", label=label(prices, ticker), unit="USD")
+                    ticker: column(closes, dtype="double", label=label(prices, ticker), unit="USD")
                     for ticker, closes in prices.closes.items()
                 },
             },
@@ -89,10 +89,10 @@ def datasets(prices: Prices) -> list:
         csv_dataset(
             id="indexed-prices",
             title="Closing share prices, first day = 100",
-            arrays={
+            columns={
                 **common,
                 **{
-                    ticker: array(
+                    ticker: column(
                         [round(100.0 * close / closes[0], 4) for close in closes],
                         dtype="double",
                         label=label(prices, ticker),
@@ -106,14 +106,14 @@ def datasets(prices: Prices) -> list:
         csv_dataset(
             id="summary",
             title="Five-year summary",
-            arrays={
-                "company": array([row["company"] for row in rows], dtype="text", label="Company"),
-                "ticker": array([row["ticker"] for row in rows], dtype="text", label="Ticker"),
-                "first": array([row["first"] for row in rows], dtype="double", label=f"Close {first:%d %b %Y}", unit="USD"),
-                "last": array([row["last"] for row in rows], dtype="double", label=f"Close {last:%d %b %Y}", unit="USD"),
-                "change": array([round(row["change"], 2) for row in rows], dtype="double", label="Change", unit="%"),
-                "high": array([row["high"] for row in rows], dtype="double", label="Highest close", unit="USD"),
-                "high-date": array([row["high-date"] for row in rows], dtype="date", label="On"),
+            columns={
+                "company": column([row["company"] for row in rows], dtype="text", label="Company"),
+                "ticker": column([row["ticker"] for row in rows], dtype="text", label="Ticker"),
+                "first": column([row["first"] for row in rows], dtype="double", label=f"Close {first:%d %b %Y}", unit="USD"),
+                "last": column([row["last"] for row in rows], dtype="double", label=f"Close {last:%d %b %Y}", unit="USD"),
+                "change": column([round(row["change"], 2) for row in rows], dtype="double", label="Change", unit="%"),
+                "high": column([row["high"] for row in rows], dtype="double", label="Highest close", unit="USD"),
+                "high-date": column([row["high-date"] for row in rows], dtype="date", label="On"),
             },
         ),
     ]

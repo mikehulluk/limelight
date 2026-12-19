@@ -9,13 +9,13 @@ import math
 from pathlib import Path
 
 from limelight import csv_dataset
-from limelight.writer import array
+from limelight.writer import column
 
 AWKWARD = [0.1, 1.0 / 3.0, 1234567890.123456789, 1.6e9 + 0.000123, 2.0**-1074, 1e300, -0.0, 5e-324, 123456789012345.67]
 
 
 def _dataset(values: list[float]):
-    return csv_dataset(id="d", arrays={"x": array(values, dtype="double")})
+    return csv_dataset(id="d", columns={"x": column(values, dtype="double")})
 
 
 def _texts(values: list[float]) -> list[str]:

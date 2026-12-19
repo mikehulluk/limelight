@@ -45,7 +45,7 @@ def _open_window(qt_app, folder: Path):
 
 def test_a_figures_only_package_shows_just_the_figures_tab(qt_app, tmp_path: Path) -> None:
     project = LimelightProject(title="Figures only", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     project.write(tmp_path / "pkg.llf")
 
@@ -63,7 +63,7 @@ def test_a_figures_only_package_shows_just_the_figures_tab(qt_app, tmp_path: Pat
 
 def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path: Path) -> None:
     project = LimelightProject(title="Everything", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     # A parameter is a figure's: one no figure's form sets is not part of the package.
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"],
                                    forms=[FormSpec(controls=[SliderCtrlSpec(control_parameter="gain")])]))
@@ -84,7 +84,7 @@ def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
     from limelight.writer import TableViewSpec
 
     project = LimelightProject(title="Tables", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 4.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 4.0]}))
     if with_plot:
         project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     project.add_figure(Figure(
@@ -161,7 +161,7 @@ def test_cache_progress_indicator_shows_builds_and_hides_when_done(qt_app) -> No
 
 def test_window_routes_cache_progress_to_its_status_bar(qt_app, tmp_path: Path) -> None:
     project = LimelightProject(title="Progress", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     folder = tmp_path / "pkg.limelight"
     project.write(folder)
@@ -184,7 +184,7 @@ def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> Non
     from limelight.qt_app import STORY_ZOOM_STEPS, StoryFigureViewPanel
 
     project = LimelightProject(title="Zoom", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     project.add_figure_view(view_of(project, "fig", id="fig-view"))
     view = "@figure(fig-view)"

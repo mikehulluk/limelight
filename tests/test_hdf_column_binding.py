@@ -16,7 +16,7 @@ from limelight import Figure, hdf_dataset
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures, verify_datasets
-from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_array
+from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_column
 
 
 def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:
@@ -28,11 +28,11 @@ def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:
 
 
 def _dataset(h5: Path, arrays):
-    return hdf_dataset(id="rec", hdf5_path=h5, y_arrays=arrays)
+    return hdf_dataset(id="rec", hdf5_path=h5, columns=arrays)
 
 
 def test_a_column_of_a_2d_dataset_reads_as_that_column(tmp_path: Path) -> None:
-    dataset = _dataset(_wide_file(tmp_path / "w.h5"), [hdf_array("b", "/values", column=1)])
+    dataset = _dataset(_wide_file(tmp_path / "w.h5"), [hdf_column("b", "/values", column=1)])
 
     values = dataset["b"]
     assert len(values) == 10_000
@@ -41,7 +41,7 @@ def test_a_column_of_a_2d_dataset_reads_as_that_column(tmp_path: Path) -> None:
 
 
 def test_without_a_dtype_an_array_takes_the_datasets_type(tmp_path: Path) -> None:
-    dataset = _dataset(_wide_file(tmp_path / "w.h5"), [hdf_array("v", "/values", column=0), hdf_array("t", "/t")])
+    dataset = _dataset(_wide_file(tmp_path / "w.h5"), [hdf_column("v", "/values", column=0), hdf_column("t", "/t")])
 
     assert dataset.dtype("v") == "double"
     assert dataset.dtype("t") == "integer"
@@ -50,7 +50,7 @@ def test_without_a_dtype_an_array_takes_the_datasets_type(tmp_path: Path) -> Non
 def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path) -> None:
     h5 = _wide_file(tmp_path / "w.h5")
     project = LimelightProject(title="wide", authors=["Test"])
-    project.add_dataset(_dataset(h5, [hdf_array("a", "/values", column=0), hdf_array("c", "/values", column=2)]))
+    project.add_dataset(_dataset(h5, [hdf_column("a", "/values", column=0), hdf_column("c", "/values", column=2)]))
     project.add_figure(Figure.line(id="f", title="f", data="rec", x="", artists=[TimeSeriesArtist(data="rec", array="c")]))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
@@ -65,19 +65,19 @@ def test_the_binding_round_trips_through_the_package_and_verifies(tmp_path: Path
 def test_a_bad_binding_is_refused_where_it_is_made(tmp_path: Path) -> None:
     h5 = _wide_file(tmp_path / "w.h5")
     for arrays in (
-        [hdf_array("x", "/values", column=3)],
-        [hdf_array("x", "/values")],
-        [hdf_array("x", "/t", column=0)],
+        [hdf_column("x", "/values", column=3)],
+        [hdf_column("x", "/values")],
+        [hdf_column("x", "/t", column=0)],
     ):
         with pytest.raises(LimelightError, match="hdf dataset 'rec'"):
             _dataset(h5, arrays)
     with pytest.raises(LimelightError, match="no dataset /nope"):
-        _dataset(h5, [hdf_array("x", "/nope")])
+        _dataset(h5, [hdf_column("x", "/nope")])
 
 
 def test_a_changed_file_fails_verify(tmp_path: Path) -> None:
     h5 = _wide_file(tmp_path / "w.h5")
-    spec = _dataset(h5, [hdf_array("a", "/values", column=0)]).spec
+    spec = _dataset(h5, [hdf_column("a", "/values", column=0)]).spec
     with h5py.File(h5, "r+") as f:
         f["/values"][5, 0] = -1.0
 

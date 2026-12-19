@@ -21,7 +21,7 @@ import pytest
 import seriessource as ss
 from matplotlib.figure import Figure
 
-from limelight import hdf_array, hdf_dataset, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning
+from limelight import hdf_column, hdf_dataset, LimelightProject, mpl_capture, mpl_capture as capture_module, mpl_subplots, MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.app import LimelightRuntime
 from limelight.semantic import check_figures
@@ -71,7 +71,7 @@ def _only_dataset(project: LimelightProject):
 
 def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Path) -> None:
     source = hdf_dataset(
-        id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v"), hdf_array("t", "/t")],
+        id="rec", hdf5_path=_recording(tmp_path), columns=[hdf_column("v", "/v"), hdf_column("t", "/t")],
         x="t",
     )
     fig, (top, bottom) = mpl_subplots(2, 1, sharex=True)
@@ -90,7 +90,7 @@ def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Pa
 
 
 def test_two_figures_plotting_one_dataset_add_it_once(tmp_path: Path) -> None:
-    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")])
+    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), columns=[hdf_column("v", "/v")])
     project = LimelightProject(title="T", authors=["Test"])
     for figure_id in ("a", "b"):
         fig, ax = mpl_subplots()
@@ -195,10 +195,10 @@ def test_a_big_plot_over_days_unevenly_spaced_keeps_each_day(tmp_path: Path) -> 
 
 
 def test_a_dataset_of_days_drawn_as_a_series_shares_the_axis_with_a_line_of_them(tmp_path: Path) -> None:
-    from limelight import array, csv_dataset
+    from limelight import column, csv_dataset
 
     days = np.datetime64("2024-01-01") + np.arange(30).astype("timedelta64[D]")
-    daily = csv_dataset(id="daily", arrays={"day": array(list(days), dtype="date"), "v": np.arange(30.0).tolist()},
+    daily = csv_dataset(id="daily", columns={"day": column(list(days), dtype="date"), "v": np.arange(30.0).tolist()},
                         x="day")
     fig, ax = mpl_subplots()
     ax.series(daily, "v")
@@ -287,7 +287,7 @@ def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
     codes = [ss.StatusCode(0, "valid", label="ok"), ss.StatusCode(2, "absent", label="dropout", marker="circle", color="#ff0000")]
     spec = hdf_dataset(
         id="s", hdf5_path=path, status_codes=codes,
-        y_arrays=[hdf_array("y", "/y", status="/status")],
+        columns=[hdf_column("y", "/y", status="/status")],
     ).spec
     fig, ax = mpl_subplots()
     lightspeed.mpl.plot_series(ax, spec, "y")
@@ -301,7 +301,7 @@ def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
 
 
 def test_a_series_after_add_to_draws_in_the_preview_only(tmp_path: Path) -> None:
-    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), y_arrays=[hdf_array("v", "/v")])
+    source = hdf_dataset(id="rec", hdf5_path=_recording(tmp_path), columns=[hdf_column("v", "/v")])
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [0.0, 1.0])
     project = LimelightProject(title="T", authors=["Test"])
@@ -315,8 +315,8 @@ def test_a_regular_float_index_places_csv_rows(tmp_path: Path) -> None:
     from limelight import csv_dataset
     from limelight.datasets import read_table
 
-    dataset = csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}, x=ss.Column("x", "double"), step=0.25,
+    dataset = csv_dataset(id="d", columns={"y": [1.0, 2.0, 3.0]}, x=ss.Column("x", "double"), step=0.25,
                           start=1.5)
     assert read_table(dataset.spec, ["y"], x=True).x.tolist() == [1.5, 1.75, 2.0]
     with pytest.raises(Exception, match="step"):
-        csv_dataset(id="e", arrays={"y": [1.0]}, x=ss.Column("x", "double"), step=0.0, start=0.0)
+        csv_dataset(id="e", columns={"y": [1.0]}, x=ss.Column("x", "double"), step=0.0, start=0.0)

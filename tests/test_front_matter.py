@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from limelight import Figure, FrontMatter, LimelightProject, PageGeometry, array, csv_dataset
+from limelight import Figure, FrontMatter, LimelightProject, PageGeometry, column, csv_dataset
 from limelight.app import LimelightRuntime
 from limelight.pdf_export import PrintedPage, _front_matter_typst, printed_page
 from limelight.reader import open_limelight
@@ -24,8 +24,8 @@ STORY = "# One\n\n@figure(f-view)\n\n## Two\n\n@figure(f-view)\n\n@figure(g-view
 
 def _package(tmp_path: Path, front_matter: FrontMatter | None, **options) -> Path:
     project = LimelightProject(title="Title", authors=["A. Author"], front_matter=front_matter, **options)
-    values = array([0.0, 1.0], dtype="double")
-    project.add_dataset(csv_dataset(id="d", arrays={"x": values, "y": values}))
+    values = column([0.0, 1.0], dtype="double")
+    project.add_dataset(csv_dataset(id="d", columns={"x": values, "y": values}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"], caption="Short"))
     project.add_figure(Figure.line(id="g", title="G", data="d", x="x", artists=["y"]))
     project.add_figure_view(view_of(project, "f", id="f-view"))
@@ -141,8 +141,8 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     project = LimelightProject(
         title="Title", authors=["A. Author"], front_matter=EVERYTHING, page=PageGeometry(width_mm=148.0, height_mm=210.0)
     )
-    rows = array([float(row) for row in range(120)], dtype="double")
-    project.add_dataset(csv_dataset(id="d", arrays={"x": rows, "y": rows}))
+    rows = column([float(row) for row in range(120)], dtype="double")
+    project.add_dataset(csv_dataset(id="d", columns={"x": rows, "y": rows}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"], caption="Short"))
     project.add_figure(Figure(id="t", title="Long table", caption="Rows", table_views=[TableViewSpec(data="d")]))
     project.add_figure_view(view_of(project, "f", id="f-view"))

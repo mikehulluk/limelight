@@ -9,6 +9,12 @@ versions may break things.
 
 ### Changed: one interface (old → new)
 
+- **Column, not array**, for a dataset's columns:
+  `csv_dataset(arrays={...})` → `csv_dataset(columns={...})`;
+  `array(values, ...)` → `column(values, ...)`; `hdf_array(...)` →
+  `hdf_column(...)`; `hdf_dataset(y_arrays=[...])` →
+  `hdf_dataset(columns=[...])`; `ArraySpec` → `CsvColumn`, `HdfArraySpec`
+  → `HdfColumn`; `Dataset.arrays` → `Dataset.csv_columns`.
 - **One rule for errors** (`limelight.errors`). A bad argument to a builder
   or an `add_*` method is a `ValueError` or `TypeError`, at the call; a bad
   package, project or file, and anything found while writing or reading

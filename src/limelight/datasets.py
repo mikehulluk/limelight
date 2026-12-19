@@ -6,7 +6,7 @@ A package names its datasets by the paths of their `.ssrec` files
 reads, checks, writes, bundles and downloads them: this module is
 limelight's thin layer over it.
 
-- **Making one** (`csv_dataset`, `hdf_dataset`, `array`, `hdf_array`): a
+- **Making one** (`csv_dataset`, `hdf_dataset`, `array`, `hdf_column`): a
   CSV is written first, with `ss.RecordingWriter`, into a scratch folder
   for this process; an HDF5 file is described where it is. Either way the
   result is a checked spec wrapped in a `Dataset`. A table's `x` is one of
@@ -79,7 +79,7 @@ def _in_scratch(path: str | os.PathLike[str]) -> bool:
 
 
 @dataclass
-class ArraySpec:
+class CsvColumn:
     """A column's values and what describes it, for `csv_dataset`."""
 
     values: list[Any]
@@ -90,14 +90,15 @@ class ArraySpec:
     nullable: bool | None = None
     categories: Mapping[int, str] | None = None
 
-    def column(self, name: str) -> ss.Column:
+    def described(self, name: str) -> ss.Column:
+        """The column, named `name`, as seriessource describes it."""
         dtype = self.dtype or _infer_kind(self.values)
         nullable = any(_is_missing(value) for value in self.values) if self.nullable is None else self.nullable
         return ss.Column(name, dtype, label=self.label, unit=self.unit, description=self.description,
                          nullable=nullable or None, categories=self.categories)
 
 
-def array(
+def column(
     values: Sequence[Any],
     *,
     dtype: str | None = None,
@@ -106,12 +107,12 @@ def array(
     description: str | None = None,
     nullable: bool | None = None,
     categories: Mapping[int, str] | None = None,
-) -> ArraySpec:
+) -> CsvColumn:
     """A column for `csv_dataset`. `dtype` is one of seriessource's column
     types (`double`, `integer`, `natural`, `boolean`, `text`, `category`,
     `date`, `datetime`, `calendarPeriod`); left out, it is taken from the
     values (booleans, whole numbers, numbers, else text)."""
-    return ArraySpec(values=list(values), dtype=dtype, label=label, unit=unit, description=description,
+    return CsvColumn(values=list(values), dtype=dtype, label=label, unit=unit, description=description,
                      nullable=nullable, categories=categories)
 
 
@@ -176,7 +177,7 @@ def provenance_of(provenance: Any) -> dict[str, Any] | None:
 def csv_dataset(
     *,
     id: str,
-    arrays: Mapping[str, ArraySpec | Sequence[Any]],
+    columns: Mapping[str, CsvColumn | Sequence[Any]],
     title: str | None = None,
     x: str | ss.Column | None = None,
     step: Any = None,
@@ -191,39 +192,39 @@ def csv_dataset(
     Every column has one length.
 
     `x` is what the rows are ordered along (doc/seriessource.md, 7.2): the
-    name of one of `arrays`, whose values never decrease; or, with `step=`
+    name of one of `columns`, whose values never decrease; or, with `step=`
     (and `start=`), evenly spaced rows with nothing written, in a column
     `x` names (default `time`, or the period of a calendar step), or that
     `x` is (an `ss.Column`, for a unit: `ss.Column("time", "double",
     unit="us")`), as `ss.RecordingWriter.table` reads them; or None, rows
     only."""
-    specs = {name: spec if isinstance(spec, ArraySpec) else array(spec) for name, spec in arrays.items()}
+    specs = {name: spec if isinstance(spec, CsvColumn) else column(spec) for name, spec in columns.items()}
     if not specs:
         raise ValueError(f"dataset {id!r} has no columns")
     lengths = {len(spec.values) for spec in specs.values()}
     if len(lengths) != 1:
-        raise ValueError(f"Dataset {id!r} arrays have different lengths: {sorted(lengths)}")
-    columns = [spec.column(name) for name, spec in specs.items()]
+        raise ValueError(f"dataset {id!r}: its columns have different lengths: {sorted(lengths)}")
+    described = [spec.described(name) for name, spec in specs.items()]
     x_name = x
     if isinstance(x, ss.Column):
         if step is None:
             raise ValueError(f"dataset {id!r}: x is an ss.Column for evenly spaced rows: give step= with it")
-        columns.insert(0, x)
         x_name = x.name
     path = scratch_path(id, ".csv")
     try:
         with ss.RecordingWriter(path, id=id, title=title, provenance=provenance_of(provenance),
                                 sign=signer_callables(signers) or None) as out:
-            out.table(id, columns=columns, x=x_name, step=step, start=start)
+            out.table(id, columns=[x, *described] if isinstance(x, ss.Column) else described, x=x_name, step=step,
+                      start=start)
             out.write(id, {column.name: _write_values(column, spec.values)
-                           for column, spec in zip(columns[isinstance(x, ss.Column):], specs.values())})
+                           for column, spec in zip(described, specs.values())})
     except ss.Error as error:
         raise ValueError(f"dataset {id!r}: {error}") from error
-    return Dataset(out.spec, arrays=specs)
+    return Dataset(out.spec, csv_columns=specs)
 
 
 @dataclass(frozen=True)
-class HdfArraySpec:
+class HdfColumn:
     """One column of `hdf_dataset`: the HDF5 `dataset` (or `column` of a 2-D
     one), and its status codes' dataset (or `status_column` of a 2-D one)."""
 
@@ -240,7 +241,7 @@ class HdfArraySpec:
     categories: Mapping[int, str] | None = None
 
 
-def hdf_array(
+def hdf_column(
     name: str,
     dataset: str,
     *,
@@ -253,13 +254,13 @@ def hdf_array(
     status: str | None = None,
     status_column: int | None = None,
     categories: Mapping[int, str] | None = None,
-) -> HdfArraySpec:
+) -> HdfColumn:
     """One column of `hdf_dataset`: `dataset` as it stands, or `column` of it
     when it is 2-D (rows × columns). Left out, `dtype` is the dataset's own
     type (`double` for floats, `integer`, `natural`, `boolean`). `status`
     names an integer dataset (or `status_column` of a 2-D one) with a code per
     row, which `hdf_dataset`'s `status_codes` say the meaning of."""
-    return HdfArraySpec(name=name, dataset=dataset, dtype=dtype, label=label, unit=unit, description=description,
+    return HdfColumn(name=name, dataset=dataset, dtype=dtype, label=label, unit=unit, description=description,
                         nullable=nullable, column=column, status=status, status_column=status_column,
                         categories=categories)
 
@@ -268,7 +269,7 @@ def hdf_dataset(
     *,
     id: str,
     hdf5_path: str | os.PathLike[str] | None = None,
-    y_arrays: Sequence[HdfArraySpec | tuple[str, str]],
+    columns: Sequence[HdfColumn | tuple[str, str]],
     x: str | None = None,
     step: Any = None,
     start: Any = None,
@@ -286,7 +287,7 @@ def hdf_dataset(
     a zip (or `LL bundle`d) holds a copy.
 
     The spec is `ss.from_hdf5`'s: a column's type is its dataset's unless
-    `hdf_array` says it, and `x` names one of `y_arrays`, or `step` (with
+    `hdf_column` says it, and `x` names one of `columns`, or `step` (with
     `start`) makes evenly spaced rows, as there. To it this adds each
     column's label, description and nullability, a column of a 2-D dataset,
     a title, provenance and signatures.
@@ -298,9 +299,9 @@ def hdf_dataset(
 
     `status_codes` (`ss.StatusCode`) say what the codes in the arrays'
     `status` datasets mean; left out, seriessource's valid/invalid."""
-    arrays = [entry if isinstance(entry, HdfArraySpec) else hdf_array(*entry) for entry in y_arrays]
+    arrays = [entry if isinstance(entry, HdfColumn) else hdf_column(*entry) for entry in columns]
     if not arrays:
-        raise ValueError(f"hdf dataset {id!r} has no arrays")
+        raise ValueError(f"hdf dataset {id!r} has no columns")
     remote: ss.Url | None = None
     if url is not None:
         if hdf5_path is not None and (sha256 is None or size_bytes is None):
@@ -374,13 +375,13 @@ class Dataset:
     """
 
     def __init__(self, spec: ss.RecordingSpec, *, path: Path | None = None,
-                 arrays: Mapping[str, ArraySpec] | None = None) -> None:
+                 csv_columns: Mapping[str, CsvColumn] | None = None) -> None:
         if not isinstance(spec, ss.RecordingSpec):
             raise TypeError(f"a dataset is a seriessource RecordingSpec, not {type(spec).__name__}")
         self.spec = spec
         self.path = path
         # The values a csv_dataset was made from, so a captured figure can add columns to it.
-        self.arrays = dict(arrays) if arrays is not None else None
+        self.csv_columns = dict(csv_columns) if csv_columns is not None else None
         self._values: dict[str, np.ndarray] = {}
         self._data_sha256: str | None = None
 
@@ -697,8 +698,8 @@ def column_cells(values: np.ndarray, column: ss.Column) -> list[Any]:
 
 
 __all__ = [
-    "ArraySpec", "Dataset", "HdfArraySpec", "MAX_ARTIST_ROWS", "TableData", "array", "as_dataset",
-    "column_cells", "column_of", "csv_dataset", "hdf_array", "hdf_dataset", "load_spec", "place", "python_values",
+    "CsvColumn", "Dataset", "HdfColumn", "MAX_ARTIST_ROWS", "TableData", "as_dataset",
+    "column", "column_cells", "column_of", "csv_dataset", "hdf_column", "hdf_dataset", "load_spec", "place", "python_values",
     "read_dataset", "read_table", "write_dataset",
 ]
 

@@ -23,17 +23,17 @@ from limelight import Figure, csv_dataset
 from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import AxisDataType, LimelightProject, array
+from limelight.writer import AxisDataType, LimelightProject, column
 
 # 2026-09-19T00:00:00Z = 1_789_776_000 s since the epoch = 20715 days.
 _T0 = "2026-09-19T00:00:00Z"
 _T0_DAYS = 1_789_776_000 / 86_400
 
 
-def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) -> tuple[list, dict]:
+def _points(tmp_path: Path, columns=None, *, line_x: str = "", **figure_and_x) -> tuple[list, dict]:
     x = {key: figure_and_x.pop(key) for key in ("x", "step", "start") if key in figure_and_x}
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays=arrays or {"y": [1.0, 2.0, 3.0]}, **x))
+    project.add_dataset(csv_dataset(id="src", columns=columns or {"y": [1.0, 2.0, 3.0]}, **x))
     project.add_figure(Figure.line(id="f", title="f", data="src", x=line_x, artists=["y"], **figure_and_x))
     project.write(tmp_path / "pkg.llf")
     with open_limelight(tmp_path / "pkg.llf") as package:
@@ -62,7 +62,7 @@ def test_elapsed_time_stays_in_its_unit(tmp_path: Path) -> None:
 
 def test_a_stored_datetime_x_is_in_days(tmp_path: Path) -> None:
     times = np.array(["2026-09-19T00:00:00", "2026-09-20T00:00:00", "2026-09-22T12:00:00"], dtype="datetime64[ns]")
-    points, _ = _points(tmp_path, {"t": array(times, dtype="datetime"), "y": [1.0, 2.0, 3.0]}, x="t")
+    points, _ = _points(tmp_path, {"t": column(times, dtype="datetime"), "y": [1.0, 2.0, 3.0]}, x="t")
 
     assert [x for x, _ in points] == pytest.approx([_T0_DAYS, _T0_DAYS + 1.0, _T0_DAYS + 3.5])
 
@@ -77,7 +77,7 @@ def test_a_range_of_days_is_in_days_at_the_period_start(tmp_path: Path) -> None:
 def test_a_date_column_a_line_names_is_in_days_too(tmp_path: Path) -> None:
     # Not the table's x: placed as lightspeed places dates, never as day ordinals.
     days = [date(2026, 9, 19), date(2026, 9, 21), date(2026, 9, 20)]
-    points, _ = _points(tmp_path, {"day": array(days, dtype="date"), "y": [1.0, 2.0, 3.0]}, line_x="day",
+    points, _ = _points(tmp_path, {"day": column(days, dtype="date"), "y": [1.0, 2.0, 3.0]}, line_x="day",
                         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"))
 
     assert [x for x, _ in points] == [_T0_DAYS, _T0_DAYS + 2.0, _T0_DAYS + 1.0]

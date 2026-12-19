@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from limelight import CapturingFigure, ControlParameter, Dataset, FormSpec, array, csv_dataset, mpl_subplots
+from limelight import CapturingFigure, ControlParameter, Dataset, FormSpec, column, csv_dataset, mpl_subplots
 
 
 FIGURE_COUNT = 30
@@ -140,8 +140,8 @@ def source(figure_number: int):
     return csv_dataset(
         id=dataset_id(figure_number),
         title=f"Performance series {figure_number:02d}",
-        arrays={
-            name: array(
+        columns={
+            name: column(
                 values,
                 dtype="double",
                 label=name.replace("-", " ").title(),

@@ -17,7 +17,7 @@ from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, Limel
 
 def _project() -> LimelightProject:
     project = LimelightProject(title="Forms", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
     project.add_control_parameter(
         ControlParameter.discrete(id="pick", label="Pick", options=[("one", "One"), ("two", "Two")], default="one")
     )

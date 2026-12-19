@@ -19,7 +19,7 @@ from limelight import csv_dataset, Figure, hdf_dataset, semantic
 from limelight.datasets import MAX_ARTIST_ROWS
 from limelight.errors import LimelightError
 from limelight.reader import LimelightPackage
-from limelight.writer import AxisDataType, LimelightProject, TimeSeriesArtist, hdf_array
+from limelight.writer import AxisDataType, LimelightProject, TimeSeriesArtist, hdf_column
 
 
 def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> Path:
@@ -31,7 +31,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
     project.add_dataset(hdf_dataset(
         id="bigseries",
         hdf5_path=h5_path,
-        y_arrays=[hdf_array("value", "/y")],
+        columns=[hdf_column("value", "/y")],
         step="1 ms", start="0 ms",
     ))
     project.add_figure(Figure.line(
@@ -119,8 +119,8 @@ def test_a_line_artist_over_a_million_rows_is_rejected(tmp_path: Path) -> None:
 
 def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
     project = LimelightProject(title="Pairs", authors=["Test"])
-    project.add_dataset(csv_dataset(id="a", arrays={"x": [1.0, 2.0]}))
-    project.add_dataset(csv_dataset(id="b", arrays={"y": [3.0, 4.0]}))
+    project.add_dataset(csv_dataset(id="a", columns={"x": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="b", columns={"y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="a", x="x", artists=[]))
     project.write(tmp_path / "pkg.llf")
     manifest, datasets, figures = _opened(tmp_path / "pkg.llf")
@@ -133,7 +133,7 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
 
 def _csv_timeseries_package(tmp_path: Path, step, start) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
-    project.add_dataset(csv_dataset(id="csvsrc", arrays={"y": [2.0, 4.0, 3.0]}, step=step, start=start))
+    project.add_dataset(csv_dataset(id="csvsrc", columns={"y": [2.0, 4.0, 3.0]}, step=step, start=start))
     project.add_figure(Figure.line(
         id="fig2", title="CSV Fig", data="csvsrc", x="unused", artists=[TimeSeriesArtist(data="csvsrc", array="y")],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),

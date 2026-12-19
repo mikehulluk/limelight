@@ -20,7 +20,7 @@ from limelight import (
     LimelightProject,
     LineArtist,
     TextControlParameterMatch,
-    array,
+    column,
     csv_dataset,
     mpl_subplots,
     read_dataset,
@@ -142,7 +142,7 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
 
 def test_a_builder_figure_added_to_a_report_brings_its_parameters():
     project = _project()
-    project.add_dataset(csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array(T.tolist(), dtype="double")}))
+    project.add_dataset(csv_dataset(id="d", columns={"x": column(T.tolist(), dtype="double"), "y": column(T.tolist(), dtype="double")}))
     project.add_figure(Figure.line(
         id="built",
         title="Built",
@@ -155,7 +155,7 @@ def test_a_builder_figure_added_to_a_report_brings_its_parameters():
 
 
 def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
-    source = csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array((T * 2).tolist(), dtype="double")})
+    source = csv_dataset(id="d", columns={"x": column(T.tolist(), dtype="double"), "y": column((T * 2).tolist(), dtype="double")})
     fig = Figure.line(
         id="built",
         title="Built",
@@ -233,7 +233,7 @@ def test_one_axis_holds_one_kind_of_date():
 def _dated_package(tmp_path: Path):
     source = csv_dataset(
         id="dated",
-        arrays={"date": array(DAYS, dtype="date"), "v": array([float(index) for index in range(20)], dtype="double")},
+        columns={"date": column(DAYS, dtype="date"), "v": column([float(index) for index in range(20)], dtype="double")},
     )
     return read_dataset(write_dataset(source, tmp_path / "dated.ssrec"))
 
@@ -264,7 +264,7 @@ def test_a_packages_dates_as_months_are_the_figures_own_copy(tmp_path: Path):
     assert panel.x.calendar == "month"
     assert line.data == "months-data"  # the figure's own dataset
     assert project.datasets[-1].id == "months-data"
-    assert set(project.datasets[-1].arrays) == {line.x, line.y}
+    assert set(project.datasets[-1].csv_columns) == {line.x, line.y}
 
 
 def test_utc_limits_on_a_monthly_axis_are_months_since_1970():

@@ -9,7 +9,7 @@ import pytest
 from limelight.errors import LimelightError
 
 from conftest import view_of
-from limelight import array, cli, csv_dataset, Figure, LimelightProject
+from limelight import column, cli, csv_dataset, Figure, LimelightProject
 from limelight.writer import FigureViewBuilder
 from limelight.story_markdown import (
     numbered_story_items,
@@ -71,7 +71,7 @@ def test_naming_a_figure_instead_of_a_view_says_so() -> None:
 
 def _project(story: str, tmp_path: Path) -> LimelightProject:
     project = LimelightProject(title="t", authors=["tests"])
-    project.add_dataset(csv_dataset(id="d", arrays={"x": array([0.0, 1.0], dtype="double"), "y": array([0.0, 1.0], dtype="double")}))
+    project.add_dataset(csv_dataset(id="d", columns={"x": column([0.0, 1.0], dtype="double"), "y": column([0.0, 1.0], dtype="double")}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"]))
     project.add_figure_view(view_of(project, "f", id="f-view"))
     project.set_story_markdown(story, base_dir=tmp_path)

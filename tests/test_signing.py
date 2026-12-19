@@ -65,7 +65,7 @@ def _signed_package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Signing Test", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="prices",
-        arrays={"value": [1, 2, 3]},
+        columns={"value": [1, 2, 3]},
         signers=[("alice", private_key)],
     ))
     out_dir = tmp_path / "pkg.llf"

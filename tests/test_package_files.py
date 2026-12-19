@@ -21,7 +21,7 @@ from limelight.bundle import bundle
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
-from limelight.writer import LimelightProject, csv_dataset, hdf_array, hdf_dataset
+from limelight.writer import LimelightProject, csv_dataset, hdf_column, hdf_dataset
 from conftest import view_of
 
 N = 64
@@ -43,7 +43,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 def _project(path: Path, **source) -> LimelightProject:
     project = LimelightProject(title="files", authors=["Test"])
-    project.add_dataset(hdf_dataset(id="rec", hdf5_path=path, y_arrays=[hdf_array("v", "/v")], **source))
+    project.add_dataset(hdf_dataset(id="rec", hdf5_path=path, columns=[hdf_column("v", "/v")], **source))
     return project
 
 
@@ -104,7 +104,7 @@ def test_a_folder_names_a_build_file_rather_than_holding_it(tmp_path: Path) -> N
 
 def test_a_written_csv_is_held_in_the_folder(tmp_path: Path) -> None:
     project = LimelightProject(title="files", authors=["Test"])
-    project.add_dataset(csv_dataset(id="small", arrays={"v": [1.0, 2.0]}))
+    project.add_dataset(csv_dataset(id="small", columns={"v": [1.0, 2.0]}))
     package_path = project.write(tmp_path / "r.llf")
     assert sorted(item.name for item in (package_path / "datasets").iterdir()) == ["small.csv", "small.ssrec"]
 
@@ -223,7 +223,7 @@ def test_ll_bundle_keeps_the_identity_and_the_signatures(tmp_path: Path) -> None
 
 def test_ll_bundle_copies_a_growing_file_only_up_to_its_extent(tmp_path: Path) -> None:
     project = LimelightProject(title="files", authors=["Test"])
-    project.add_dataset(csv_dataset(id="small", arrays={"v": [1.0, 2.0, 3.0]}))
+    project.add_dataset(csv_dataset(id="small", columns={"v": [1.0, 2.0, 3.0]}))
     package_path = project.write(tmp_path / "r.llf")
     csv = package_path / "datasets" / "small.csv"
     size = csv.stat().st_size
@@ -264,7 +264,7 @@ def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
     from limelight import Figure
 
     data = _h5(tmp_path / "data" / "rec.h5")
-    figure = Figure.line(id="f", title="f", data=hdf_dataset(id="rec", hdf5_path=data, y_arrays=[hdf_array("v", "/v")]),
+    figure = Figure.line(id="f", title="f", data=hdf_dataset(id="rec", hdf5_path=data, columns=[hdf_column("v", "/v")]),
                          x="", artists=["v"])
     _h5(data, offset=1.0)
     with pytest.raises(LimelightError):
@@ -275,7 +275,7 @@ def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
 def test_ll_bundle_leaves_url_files_remote(tmp_path: Path) -> None:
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
     project.add_dataset(hdf_dataset(
-        id="far", y_arrays=[hdf_array("v", "/v")],
+        id="far", columns=[hdf_column("v", "/v")],
         hdf5_path=_h5(tmp_path / "remote.h5", offset=2.0), url=URL,
     ))
     bundled = bundle(project.write(tmp_path / "build" / "report.llf"))

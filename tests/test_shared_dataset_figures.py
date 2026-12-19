@@ -25,9 +25,9 @@ from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.writer import (
     LimelightProject,
-    array,
+    column,
     csv_dataset,
-    hdf_array,
+    hdf_column,
     hdf_dataset,
     read_dataset,
     write_dataset,
@@ -40,11 +40,11 @@ def _package(tmp_path: Path, *, dataset_id: str = "simulation", scale: float = 1
     time = np.linspace(0.0, 10.0, N)
     source = csv_dataset(
         id=dataset_id,
-        arrays={
-            "time": array(time.tolist(), dtype="double", label="Time", unit="cycles"),
-            "prey": array((np.sin(time) * scale + 5).tolist(), dtype="double"),
-            "predator": array((np.cos(time) * scale + 3).tolist(), dtype="double"),
-            "weight": array(np.linspace(1, 5, N).tolist(), dtype="double"),
+        columns={
+            "time": column(time.tolist(), dtype="double", label="Time", unit="cycles"),
+            "prey": column((np.sin(time) * scale + 5).tolist(), dtype="double"),
+            "predator": column((np.cos(time) * scale + 3).tolist(), dtype="double"),
+            "weight": column(np.linspace(1, 5, N).tolist(), dtype="double"),
         },
         x="time",
     )
@@ -106,7 +106,7 @@ def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path:
 
 
 def test_a_regular_index_column_plots_against_its_index(tmp_path: Path) -> None:
-    source = csv_dataset(id="monthly", arrays={"v": array([1.0, 4.0, 2.0], dtype="double")})
+    source = csv_dataset(id="monthly", columns={"v": column([1.0, 4.0, 2.0], dtype="double")})
     monthly = read_dataset(write_dataset(source, tmp_path / "monthly.ssrec"))
     fig, ax = mpl_subplots()
     ax.plot(monthly["v"])
@@ -121,7 +121,7 @@ def test_an_hdf_dataset_is_plotted_as_a_line_or_a_series(tmp_path: Path) -> None
     h5 = tmp_path / "rec.h5"
     with h5py.File(h5, "w") as handle:
         handle["/v"] = np.arange(N, dtype=float)
-    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")])
+    source = hdf_dataset(id="recording", hdf5_path=h5, columns=[hdf_column("v", "/v")])
     recording = read_dataset(write_dataset(source, tmp_path / "rec.ssrec"))
     fig, ax = mpl_subplots()
     ax.plot(recording["v"])
@@ -201,7 +201,7 @@ def test_a_package_column_cannot_be_renamed(tmp_path: Path) -> None:
 
 def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path) -> None:
     count = mpl_capture.LARGE_SERIES_POINTS
-    source = csv_dataset(id="big", arrays={"v": array(np.arange(count, dtype=float).tolist(), dtype="double")})
+    source = csv_dataset(id="big", columns={"v": column(np.arange(count, dtype=float).tolist(), dtype="double")})
     big = read_dataset(write_dataset(source, tmp_path / "big.ssrec"))
     fig, ax = mpl_subplots()
     ax.plot(big["v"])
@@ -214,7 +214,7 @@ def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path)
 def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
     source = csv_dataset(
         id="days",
-        arrays={"day": array(["2024-01-01", "2024-01-02", "2024-01-03"], dtype="date"), "v": [1.0, 3.0, 2.0]},
+        columns={"day": column(["2024-01-01", "2024-01-02", "2024-01-03"], dtype="date"), "v": [1.0, 3.0, 2.0]},
         x="day",
     )
     days = read_dataset(write_dataset(source, tmp_path / "days.ssrec"))
@@ -288,7 +288,7 @@ def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:
         LimelightProject(title="r", authors=["a"]).add_figure_package(figure_package)
 
     declared = LimelightProject(title="r", authors=["a"])
-    declared.add_dataset(csv_dataset(id="simulation", arrays={"time": [1.0], "prey": [1.0], "predator": [1.0]}))
+    declared.add_dataset(csv_dataset(id="simulation", columns={"time": [1.0], "prey": [1.0], "predator": [1.0]}))
     with pytest.raises(FigurePackageError, match="stale"):
         declared.add_figure_package(figure_package)
 
@@ -331,7 +331,7 @@ def test_an_hdf_series_goes_through_a_figure_package_as_a_reference(tmp_path: Pa
     h5.parent.mkdir()
     with h5py.File(h5, "w") as handle:
         handle["/v"] = np.arange(N, dtype=float)
-    source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")])
+    source = hdf_dataset(id="recording", hdf5_path=h5, columns=[hdf_column("v", "/v")])
     recording = read_dataset(write_dataset(source, tmp_path / "build" / "rec.ssrec"))
     fig, ax = mpl_subplots()
     ax.series(recording, "v", label="Recording")

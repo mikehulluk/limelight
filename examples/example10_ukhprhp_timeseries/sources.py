@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from limelight import array, csv_dataset
+from limelight import column, csv_dataset
 
 SOURCE_CSV = Path("raw/gov.uk - Private rent and house prices/fig1_hp.csv")
 BANK_RATE_CSV = Path("raw/bank of england interest rates/data.csv")
@@ -239,26 +239,26 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
         csv_dataset(
             id="uk-house-price-rent-inflation",
             title="Private rent and house price annual inflation",
-            arrays={
-                "month": array(
+            columns={
+                "month": column(
                     [row.month for row in rows],
                     dtype="text",
                     label="Month",
                     description="Original calendar-period label from the source CSV",
                 ),
-                "date": array(
+                "date": column(
                     [row.date for row in rows],
                     dtype="date",
                     label="Month start",
                     description="Month-start date used for display and future calendar-basis migration",
                 ),
-                "month-ordinal": array(
+                "month-ordinal": column(
                     [row.month_ordinal for row in rows],
                     dtype="integer",
                     label="Month ordinal",
                     description="Months since January 1970; Jan 2016 is 552",
                 ),
-                "pipr": array(
+                "pipr": column(
                     [row.pipr for row in rows],
                     dtype="double",
                     label="PIPR",
@@ -266,7 +266,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     description="Private rent annual inflation",
                     nullable=True,
                 ),
-                "uk-hpi": array(
+                "uk-hpi": column(
                     [row.uk_hpi for row in rows],
                     dtype="double",
                     label="UK HPI",
@@ -280,21 +280,21 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
         csv_dataset(
             id="bank-rate-history",
             title="Bank of England Bank Rate history",
-            arrays={
-                "date": array(
+            columns={
+                "date": column(
                     [row.date for row in bank_rate_rows],
                     dtype="date",
                     label="Date",
                     description="Normalized ISO date label for the Bank Rate CalendarDay",
                 ),
-                "rate": array(
+                "rate": column(
                     [row.rate for row in bank_rate_rows],
                     dtype="double",
                     label="Bank Rate",
                     unit="%",
                     description="Bank of England Bank Rate",
                 ),
-                "dot-size": array(
+                "dot-size": column(
                     [22.0 for _ in bank_rate_rows],
                     dtype="double",
                     label="Dot size",
@@ -306,14 +306,14 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
         csv_dataset(
             id="bank-rate-history-step",
             title="Bank of England Bank Rate history as steps",
-            arrays={
-                "date": array(
+            columns={
+                "date": column(
                     [row.date for row in bank_rate_steps],
                     dtype="date",
                     label="Date",
                     description="Normalized ISO date label for the Bank Rate CalendarDay",
                 ),
-                "rate": array(
+                "rate": column(
                     [row.rate for row in bank_rate_steps],
                     dtype="double",
                     label="Bank Rate",
@@ -326,32 +326,32 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
         csv_dataset(
             id="uk-rpi-index",
             title="UK Retail Prices Index year-on-year change",
-            arrays={
-                "period": array(
+            columns={
+                "period": column(
                     [row.period for row in rpi_rows],
                     dtype="text",
                     label="Source period",
                     description="Original RPI period label from the source CSV",
                 ),
-                "period-kind": array(
+                "period-kind": column(
                     [row.period_kind for row in rpi_rows],
                     dtype="text",
                     label="Period kind",
                     description="Whether the source RPI value is annual or monthly",
                 ),
-                "date": array(
+                "date": column(
                     [row.date for row in rpi_rows],
                     dtype="date",
                     label="Date",
                     description="Normalized ISO period-start date for the RPI CalendarDay",
                 ),
-                "rpi-index": array(
+                "rpi-index": column(
                     [row.index_value for row in rpi_rows],
                     dtype="double",
                     label="RPI index",
                     description="Retail Prices Index value from the source CSV",
                 ),
-                "yoy-change": array(
+                "yoy-change": column(
                     [row.yoy_change for row in rpi_rows],
                     dtype="double",
                     label="RPI year-on-year change",
@@ -359,7 +359,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     description="Year-on-year percentage change from the comparable prior period",
                     nullable=True,
                 ),
-                "annual-yoy-change": array(
+                "annual-yoy-change": column(
                     [row.yoy_change if row.period_kind == "year" else None for row in rpi_rows],
                     dtype="double",
                     label="Annual RPI year-on-year change",
@@ -367,7 +367,7 @@ def datasets(rows: list[InflationRow], bank_rate_rows: list[BankRateRow], rpi_ro
                     description="Annual RPI year-on-year percentage change",
                     nullable=True,
                 ),
-                "monthly-yoy-change": array(
+                "monthly-yoy-change": column(
                     [row.yoy_change if row.period_kind == "month" else None for row in rpi_rows],
                     dtype="double",
                     label="Monthly RPI year-on-year change",

@@ -14,7 +14,7 @@ from common import REGIONS, dataset_path
 
 import seriessource as ss
 
-from limelight import array, csv_dataset, write_dataset
+from limelight import column, csv_dataset, write_dataset
 from limelight.build import run_here
 
 
@@ -36,7 +36,7 @@ def damped_oscillations():
     return csv_dataset(
         id="damped-oscillations",
         title="Damped oscillations",
-        arrays={name: array(values, dtype="double") for name, values in signals.items()},
+        columns={name: column(values, dtype="double") for name, values in signals.items()},
         x="time",
     )
 
@@ -51,11 +51,11 @@ def depth_measurements() -> tuple[object, dict[str, list]]:
     source = csv_dataset(
         id="depth-measurements",
         title="Depth measurements",
-        arrays={
-            "depth-m": array(depth_m, dtype="double", label="Depth", unit="m"),
-            "temperature-c": array(temperature_c, dtype="double", label="Temperature", unit="C"),
-            "sample-volume-ml": array(sample_volume_ml, dtype="double", label="Sample volume", unit="mL"),
-            "region": array(region, dtype="category", label="Region"),
+        columns={
+            "depth-m": column(depth_m, dtype="double", label="Depth", unit="m"),
+            "temperature-c": column(temperature_c, dtype="double", label="Temperature", unit="C"),
+            "sample-volume-ml": column(sample_volume_ml, dtype="double", label="Sample volume", unit="mL"),
+            "region": column(region, dtype="category", label="Region"),
         },
     )
     return source, {"region": region, "temperature-c": temperature_c}
@@ -68,9 +68,9 @@ def region_mean_temperature(measurements: dict[str, list]):
     return csv_dataset(
         id="region-mean-temperature",
         title="Region mean temperature",
-        arrays={
-            "region": array(REGIONS, dtype="category", label="Region"),
-            "mean-temperature-c": array(
+        columns={
+            "region": column(REGIONS, dtype="category", label="Region"),
+            "mean-temperature-c": column(
                 [sum(totals[region]) / len(totals[region]) for region in REGIONS],
                 dtype="double",
                 label="Mean temperature",
@@ -86,7 +86,7 @@ def monthly_revenue():
     return csv_dataset(
         id="monthly-revenue",
         title="Monthly revenue",
-        arrays={"revenue": array(revenue, dtype="double", label="Revenue", unit="USD")},
+        columns={"revenue": column(revenue, dtype="double", label="Revenue", unit="USD")},
         x=ss.Column("month", "calendarPeriod", label="Month"),
         step="1 month",
         start="2024-01",

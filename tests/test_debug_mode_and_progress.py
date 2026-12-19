@@ -27,7 +27,7 @@ def qt_app():
 
 def _package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Debug", authors=["Test"])
-    project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))
+    project.add_dataset(csv_dataset(id="src", columns={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     project.add_figure_view(view_of(project, "fig", id="fig-view"))
     view = "@figure(fig-view)"

@@ -23,7 +23,7 @@ def build_project() -> LimelightProject:
     project = LimelightProject(title="Archive Round Trip", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="prices",
-        arrays={"value": [1, 2, 3]},
+        columns={"value": [1, 2, 3]},
     ))
     return project
 

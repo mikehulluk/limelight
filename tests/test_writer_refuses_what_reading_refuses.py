@@ -18,7 +18,7 @@ from limelight.reader import open_limelight
 
 def _project_drawing_a_missing_column() -> LimelightProject:
     project = LimelightProject(title="t", authors=["tests"])
-    dataset = csv_dataset(id="d", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
+    dataset = csv_dataset(id="d", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     project.add_figure(Figure.line(id="f", title="F", data=dataset, x="x", artists=["nope"]))
     return project
 
@@ -31,7 +31,7 @@ def test_a_figure_drawing_a_column_its_dataset_has_not_is_refused_before_writing
 
 
 def test_write_pfig_refuses_it_as_a_figure_package_error(tmp_path: Path) -> None:
-    dataset = csv_dataset(id="d", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
+    dataset = csv_dataset(id="d", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     figure = Figure.line(id="f", title="F", data=dataset, x="x", artists=["nope"])
     with pytest.raises(FigurePackageError, match="no column 'nope'"):
         figure.write_pfig(tmp_path / "f.pfig")
@@ -53,7 +53,7 @@ def _times() -> Any:
     import numpy as np
 
     times = np.array(["2024-01-01T00:00", "2024-01-02T00:00"], dtype="datetime64[ns]")
-    return csv_dataset(id="ts", arrays={"t": times, "y": [1.0, 2.0], "z": [5.0, 6.0]}, x="t")
+    return csv_dataset(id="ts", columns={"t": times, "y": [1.0, 2.0], "z": [5.0, 6.0]}, x="t")
 
 
 @pytest.mark.parametrize("x, axis", [("t", pfig.TimeAxis), ("z", pfig.ContinuousAxis)])
@@ -69,7 +69,7 @@ def test_a_panel_given_no_x_axis_takes_it_from_its_x_column_whoever_built_it(tmp
 
 
 def test_every_panel_of_a_figure_takes_its_own_x_axis() -> None:
-    plain = csv_dataset(id="n", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
+    plain = csv_dataset(id="n", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     model = LimelightProject(title="t", authors=["tests"]).add_figure(Figure(
         id="f", title="F", datasets=[_times(), plain],
         panels=[Panel(data="ts", x="t", artists=["y"]), Panel(data="n", x="x", artists=["y"]),
@@ -88,7 +88,7 @@ def test_a_panel_given_an_x_axis_keeps_it() -> None:
 
 
 def _line(figure_id: str = "f") -> Figure:
-    dataset = csv_dataset(id="d", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
+    dataset = csv_dataset(id="d", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     return Figure.line(id=figure_id, title="F", data=dataset, x="x", artists=["y"])
 
 

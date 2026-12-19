@@ -24,7 +24,7 @@ from limelight.app import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures, verify_datasets
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
-from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_array
+from limelight.writer import LimelightProject, TimeSeriesArtist, hdf_column
 
 URL = "https://data.example.org/recordings/rec.h5"
 
@@ -44,7 +44,7 @@ def _h5(path: Path) -> Path:
 
 
 def _dataset(h5: Path, **kwargs):
-    return hdf_dataset(id="rec", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")],
+    return hdf_dataset(id="rec", hdf5_path=h5, columns=[hdf_column("v", "/v")],
                        url=URL, **kwargs)
 
 
@@ -88,17 +88,17 @@ def test_a_url_without_a_local_copy_is_downloaded_once_to_be_checked(tmp_path: P
     h5 = _h5(tmp_path / "served.h5")
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
     url = _url(h5)
-    dataset = hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")],
+    dataset = hdf_dataset(id="rec", columns=[hdf_column("v", "/v")],
                           url=URL, sha256=url.sha256, size_bytes=url.size_bytes)
     assert len(https_server.requests_to("/recordings/rec.h5")) == 1
     assert url.downloaded() and dataset["v"][5] == 5.0
     with pytest.raises(ValueError, match="sha256 and size_bytes"):
-        hdf_dataset(id="rec", y_arrays=[hdf_array("v", "/v")], url=URL)
+        hdf_dataset(id="rec", columns=[hdf_column("v", "/v")], url=URL)
 
 
 def test_only_an_https_url_is_accepted(tmp_path: Path) -> None:
     with pytest.raises(Exception, match="https"):
-        hdf_dataset(id="rec", hdf5_path=_h5(tmp_path / "rec.h5"), y_arrays=[hdf_array("v", "/v")],
+        hdf_dataset(id="rec", hdf5_path=_h5(tmp_path / "rec.h5"), columns=[hdf_column("v", "/v")],
                     url="http://data.example.org/rec.h5")
 
 
