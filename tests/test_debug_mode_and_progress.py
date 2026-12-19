@@ -12,6 +12,7 @@ import pytest
 from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject
+from conftest import view_of
 
 
 @pytest.fixture(scope="module")
@@ -28,7 +29,7 @@ def _package(tmp_path: Path) -> Path:
     project = LimelightProject(title="Debug", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
-    project.add_figure_view(id="fig-view", ref="fig")
+    project.add_figure_view(view_of(project, "fig", id="fig-view"))
     view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\n{view}\n", base_dir=tmp_path)
     return project.write(tmp_path / "pkg.llf")

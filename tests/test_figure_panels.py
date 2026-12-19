@@ -478,7 +478,6 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     from limelight.writer import (
         Panel,
         axes_action_set_y_limits,
-        figure_view_builder,
         panel_axes_id,
     )
 
@@ -496,7 +495,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     assert figure.panel_ids() == ["fig-plot", "fig-plot2", "named"]
     assert panel_axes_id("fig") == "fig-plot" and panel_axes_id("fig", 3) == "fig-plot3"
 
-    view = figure_view_builder("fig", id="view").ylim(0.0, 10.0, panel=2)
+    view = figure.view(id="view").ylim(0.0, 10.0, panel=2)
     view.actions.append(FigureViewAction(ref="named", action=axes_action_set_y_limits(-1.0, 1.0)))
     project.add_figure_view(view)
     folder = tmp_path / "pkg.llf"
@@ -559,11 +558,11 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     limiting x on any of them - the top one, as fig.view().xlim() does by
     default - is the window of all of them."""
     from limelight.figure_render import render_figure_view
-    from limelight.writer import figure_view_builder
+    from limelight.writer import FigureViewBuilder
 
     package_dir = _two_panel_package(tmp_path)
-    actions = figure_view_builder("bode").xlim(2.0, 50.0, panel=panel).actions
-    project_view = LimelightProject(title="v", authors=["Test"]).add_figure_view(id="zoom", ref="bode", actions=actions)
+    project_view = LimelightProject(title="v", authors=["Test"]).add_figure_view(
+        FigureViewBuilder("bode", id="zoom").xlim(2.0, 50.0, panel=panel))
     view_actions = [
         {"ref": action.ref, "action": {"xLower": 2.0, "xUpper": 50.0}} for action in project_view.actions
     ]

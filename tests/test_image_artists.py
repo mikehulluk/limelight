@@ -27,6 +27,7 @@ from limelight.mpl_capture import MplCaptureWarning
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import AxisDataType, ImageArtist, Panel
+from conftest import view_of
 
 
 @pytest.fixture(autouse=True)
@@ -281,7 +282,7 @@ def test_an_image_prints_in_the_pdf(tmp_path: Path):
     ax.pcolormesh(np.arange(5.0), np.arange(4.0), np.arange(12.0).reshape(3, 4), cmap="RdBu")
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="mesh", title="Mesh"))
-    project.add_figure_view(id="mesh-view", ref="mesh")
+    project.add_figure_view(view_of(project, "mesh", id="mesh-view"))
     project.set_story_markdown("# Report\n\n@figure(mesh-view)\n", base_dir=tmp_path)
     folder = project.write(tmp_path / "report.llf")
     assert cli.main(["pdf", str(folder)]) == 0

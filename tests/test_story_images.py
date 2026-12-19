@@ -14,6 +14,7 @@ from limelight.semantic import validate_manifest_semantics
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.story_markdown import CrossReferenceError
 from limelight.writer import LimelightProject
+from limelight.writer import FigureViewBuilder
 
 
 def _write_image(path: Path, size: tuple[int, int] = (2400, 1600)) -> Path:
@@ -213,7 +214,8 @@ def test_figures_and_images_are_numbered_as_a_reader_meets_them(tmp_path: Path) 
         "Both in [Figure](#fig-a) and [Figure](#rig).\n",
     )
     project = LimelightProject(title="Test", authors=["Test"])
-    project.add_figure_view(id="fig-a", ref="unused")
+    # A view of a figure the project has not: the story only numbers it.
+    project.add_figure_view(FigureViewBuilder("unused", id="fig-a"))
     project.set_story_markdown_file(story)
 
     resolved = project.resolve_story()

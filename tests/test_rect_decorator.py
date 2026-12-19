@@ -24,10 +24,12 @@ from limelight.writer import FigureViewAction, LimelightProject, axes_action_add
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     project = LimelightProject(title="Rect", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
-    project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
+    spec = project.add_figure(BuiltFigure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
     bounds = {"x_lower": 1.0, "x_upper": 2.0, "y_lower": 4.0, "y_upper": 12.0}
     bounds.update(rect)
-    project.add_figure_view(id="view", ref="fig", actions=[FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds))])
+    view = spec.view(id="view")
+    view.actions.append(FigureViewAction(ref="fig-plot", action=axes_action_add_rect_decorator(**bounds)))
+    project.add_figure_view(view)
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -118,10 +120,10 @@ def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
 
 
 def test_a_views_limits_and_bands_take_dates_or_numbers() -> None:
-    from limelight import figure_view_builder
+    from limelight.writer import FigureViewBuilder
 
-    dated = figure_view_builder("fig", id="v").xlim("2024-01-01", "2024-12-31").vspan("2024-04-01", "2024-06-30")
-    numbered = figure_view_builder("fig", id="v").xlim(1.0, 2.0).vspan(1.2, 1.4)
+    dated = FigureViewBuilder("fig", id="v").xlim("2024-01-01", "2024-12-31").vspan("2024-04-01", "2024-06-30")
+    numbered = FigureViewBuilder("fig", id="v").xlim(1.0, 2.0).vspan(1.2, 1.4)
     dated_text = " ".join(str(action.action) for action in dated.actions)
     numbered_text = " ".join(str(action.action) for action in numbered.actions)
     assert dated_text.count("AxisLimitXUtcTime") == 2 and "Float" not in dated_text

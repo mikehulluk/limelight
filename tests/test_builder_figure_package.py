@@ -28,7 +28,7 @@ from limelight.writer import (
     ScatterArtist,
     array,
     csv_dataset,
-    figure_view_builder,
+    FigureViewBuilder,
     map_action_add_dataset_scatter,
 )
 
@@ -133,7 +133,7 @@ def test_a_report_without_the_dataset_package_or_with_other_data_is_refused(tmp_
 def test_only_the_figures_own_views(tmp_path: Path) -> None:
     fig = _figure(_waves(tmp_path))
     with pytest.raises(ValueError, match="is of figure 'other'"):
-        fig.write_pfig(tmp_path / "waves.pfigf", views=[figure_view_builder("other", id="other-view")])
+        fig.write_pfig(tmp_path / "waves.pfigf", views=[FigureViewBuilder("other", id="other-view")])
     with pytest.raises(ValueError, match="needs an id"):
         fig.write_pfig(tmp_path / "waves.pfigf", views=[fig.view()])
 

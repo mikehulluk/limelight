@@ -1156,6 +1156,10 @@ class FigureSpec:
     table_views: list["TableViewSpec"] = field(default_factory=list)
     forms: list[FormSpec] = field(default_factory=list)
 
+    def view(self, id: str | None = None) -> "FigureViewBuilder":
+        """A view of this figure, for `project.add_figure_view(...)`."""
+        return FigureViewBuilder(self.id, id=id)
+
     def panel_ids(self) -> list[str]:
         """The id of each panel, in order, as the manifest will carry it.
 
@@ -1810,7 +1814,7 @@ class FigureViewBuilder:
     unless said otherwise) and returns `self`, so a view reads as one
     expression:
 
-        view = figure_view_builder("dt-scatter-zoom", id="dt-scatter-zoom-c1") \\
+        view = fig.view(id="dt-scatter-zoom-c1") \\
             .xlim(1.5, 2.2) \\
             .shade_regions(regions, colors=STEP_COLORS, y=(0.0, y_max)) \\
             .hline(1.0, label="1.0s", color="#888888", alpha=0.5, linewidth=0.9)
@@ -1969,13 +1973,6 @@ class FigureViewBuilder:
 
 
 
-def figure_view_builder(figure_id: str, *, id: str | None = None) -> FigureViewBuilder:
-    """A `FigureViewBuilder` for `figure_id` - see that class for the chainable
-    `.xlim()`/`.shade_regions()`/`.hline()`/... methods it offers."""
-
-    return FigureViewBuilder(figure_id, id=id)
-
-
 @dataclass(frozen=True)
 class PlotArrow:
     start: tuple[float, float]
@@ -2130,7 +2127,7 @@ class Figure:
         self,
         path: str | Path,
         *,
-        views: Sequence["FigureView | FigureViewBuilder"] = (),
+        views: Sequence["FigureViewBuilder"] = (),
         context: "FigureContext | None" = None,
         overwrite: bool = False,
     ) -> Path:
@@ -2286,40 +2283,22 @@ class LimelightProject:
         self._control_parameters.append(parameter)
         return parameter
 
-    def add_figure_view(
-        self,
-        view: "FigureView | FigureViewBuilder | None" = None,
-        *,
-        id: str | None = None,
-        ref: str | None = None,
-        actions: Sequence[FigureViewAction] = (),
-    ) -> FigureView:
-        """Add a view of a figure, which the story places as `@figure(id)`.
-
-        Give the view - `fig.view(id=...)`, `figure_view_builder(figure_id,
-        id=...)` or a `FigureView` - or its `id`, the figure it shows (`ref`)
-        and its `actions`. A figure package brings its own views; this is
-        for a view the report adds.
+    def add_figure_view(self, view: "FigureViewBuilder") -> FigureView:
+        """Add a view of a figure, `fig.view(id=...)`, which the story places
+        as `@figure(id)`. `fig` is the figure (built or captured) or what
+        `add_figure`/`add_figure_package` returned. A figure package brings
+        its own views; this is for a view the report adds.
         """
 
-        if view is not None:
-            if id is not None or ref is not None or actions:
-                raise TypeError("add_figure_view takes a view, or id= and ref=, not both")
-            if isinstance(view, FigureViewBuilder):
-                id, ref, actions = view.id, view.figure_id, view.actions
-            elif isinstance(view, FigureView):
-                id, ref, actions = view.id, view.ref, view.actions
-            else:
-                raise TypeError(f"add_figure_view takes a FigureView or a view builder, not {type(view).__name__}")
-        if id is None or ref is None:
-            raise TypeError("a figure view needs an id, which the story names, and the figure it shows (ref)")
-        if any(existing.id == id for existing in self._figure_views):
-            raise ValueError(f"this project already has a figure view {id!r}")
-        figure_view = FigureView(
-            id=id,
-            ref=ref,
-            actions=list(actions),
-        )
+        if not isinstance(view, FigureViewBuilder):
+            raise TypeError(f"add_figure_view takes a view, fig.view(id=...), not {type(view).__name__}")
+        return self._add_view(FigureView(id=view.id, ref=view.figure_id, actions=list(view.actions)))
+
+    def _add_view(self, figure_view: FigureView) -> FigureView:
+        if figure_view.id is None:
+            raise TypeError("a figure view needs an id, which the story names: fig.view(id=...)")
+        if any(existing.id == figure_view.id for existing in self._figure_views):
+            raise ValueError(f"this project already has a figure view {figure_view.id!r}")
         self._figure_views.append(figure_view)
         return figure_view
 
@@ -3005,7 +2984,7 @@ class LimelightProject:
             [figure.id for figure in self._figures],
         )
         if problem is not None:
-            raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(id=..., ref=...)")
+            raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(fig.view(id=...))")
 
     @staticmethod
     def _copy_schema(package_root: Path) -> None:

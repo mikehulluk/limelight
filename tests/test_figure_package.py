@@ -18,14 +18,14 @@ from matplotlib import pyplot
 
 import seriessource as ss
 
-from limelight import cli, mpl_capture
+from limelight import cli, mpl_capture, mpl_subplots
 from limelight.bundle import bundle
 from limelight.figure_package import FigurePackageError, read_figure_package
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
     FigureContext,
-    FigureView,
+    FigureViewBuilder,
     LimelightProject,
     PageGeometry,
     hdf_array,
@@ -45,7 +45,7 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def _small_figure(figure_id: str = "sine") -> mpl_capture.CapturingFigure:
     x = np.linspace(0.0, 10.0, 50)
-    fig, ax = mpl_capture.subplots(figsize=(6, 3))
+    fig, ax = mpl_subplots(figsize=(6, 3))
     ax.plot(x, np.sin(x), "r-", label="sin")
     ax.set_xlabel("t")
     ax.legend()
@@ -54,7 +54,7 @@ def _small_figure(figure_id: str = "sine") -> mpl_capture.CapturingFigure:
 
 def _large_figure(figure_id: str = "big") -> mpl_capture.CapturingFigure:
     x = np.arange(mpl_capture.LARGE_SERIES_POINTS, dtype=float)
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(x, np.sin(x / 1000.0))
     return fig.configure(id=figure_id, title="Big")
 
@@ -68,7 +68,7 @@ def _h5(path: Path, *, offset: float = 0.0) -> Path:
 
 def _local_figure(data: str, figure_id: str = "rec") -> mpl_capture.CapturingFigure:
     source = hdf_dataset(id=f"{figure_id}-src", hdf5_path=data, y_arrays=[hdf_array("v", "/v")])
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.series(source, "v")
     return fig.configure(id=figure_id, title="Recording")
 
@@ -140,7 +140,7 @@ def test_views_travel_with_their_figure(tmp_path: Path) -> None:
     views = [
         fig.view(id="early").xlim(0.0, 2.0),
         fig.view(id="late").xlim(8.0, 10.0).vspan(8.5, 9.0, label="burst"),
-        FigureView(id="whole", ref="sine"),
+        fig.view(id="whole"),
     ]
     package = fig.write_pfig(tmp_path / "sine.pfigf", views=views)
     project = _project(package)
@@ -156,7 +156,7 @@ def test_a_view_needs_an_id_and_must_be_of_the_figure(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="needs an id"):
         fig.write_pfig(tmp_path / "a.pfigf", views=[fig.view().xlim(0, 1)])
     with pytest.raises(ValueError, match="not of 'sine'"):
-        fig.write_pfig(tmp_path / "b.pfigf", views=[FigureView(id="v", ref="other")])
+        fig.write_pfig(tmp_path / "b.pfigf", views=[FigureViewBuilder("other", id="v")])
 
 
 # --- the same figure, the same bytes ----------------------------------------
@@ -244,7 +244,7 @@ def test_ids_already_in_the_project_are_refused(tmp_path: Path) -> None:
 
 def test_a_packaged_dataset_cannot_be_extended(tmp_path: Path) -> None:
     project = _project(_small_figure().write_pfig(tmp_path / "a.pfigf"))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(np.arange(50.0), np.arange(50.0) ** 2)
     with pytest.raises(ValueError, match="cannot add to it"):
         project.add_figure(fig.configure(id="square", title="Square", dataset_id="sine-data"))
@@ -409,7 +409,7 @@ def test_an_entry_the_package_does_not_list_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     x = np.linspace(0.0, 1.0, 5)
     ax.plot(x, x * 3.0, name="zeta", x_name="time")
     ax.plot(x, x * 2.0, name="alpha", x_name="time")
@@ -424,7 +424,7 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
 def test_a_panel_draws_its_artists_in_the_order_the_script_drew_them(tmp_path: Path) -> None:
     from limelight.writer import LimelightProject, LineArtist, ScatterArtist
 
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.scatter([0.0, 1.0], [1.0, 2.0])
     ax.plot([0.0, 1.0], [2.0, 1.0])
     ax.scatter([0.0, 1.0], [0.0, 3.0])

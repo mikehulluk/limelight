@@ -27,6 +27,7 @@ from limelight import (
 )
 from limelight.figure_package import read_figure_package
 from limelight.figure_package import FigurePackageError
+from conftest import view_of
 
 SCENARIO = ControlParameter.discrete(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
 FORM = FormSpec(controls=[SCENARIO.dropdown()])
@@ -172,7 +173,7 @@ def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path
     fig.configure(id="f", title="F", forms=[FORM])
     project = _project()
     project.add_figure_package(fig.write_pfig(tmp_path / "f.pfig"))
-    project.add_figure_view(id="f-view", ref="f")
+    project.add_figure_view(view_of(project, "f", id="f-view"))
     project.set_story_markdown("@figure(f-view)\n", base_dir=tmp_path)
     from limelight.reader import open_limelight
     from limelight.semantic import validate_manifest_semantics

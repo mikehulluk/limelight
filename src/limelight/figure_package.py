@@ -99,11 +99,10 @@ def _figure_errors() -> Iterator[None]:
 # --- writing ----------------------------------------------------------------
 
 
-def _as_view(view: FigureView | FigureViewBuilder, figure_id: str) -> FigureView:
-    if isinstance(view, FigureViewBuilder):
-        view = FigureView(id=view.id, ref=view.figure_id, actions=list(view.actions))
-    if not isinstance(view, FigureView):
-        raise TypeError(f"a figure package's views are FigureViews or fig.view() builders, not {type(view).__name__}")
+def _as_view(view: FigureViewBuilder, figure_id: str) -> FigureView:
+    if not isinstance(view, FigureViewBuilder):
+        raise TypeError(f"a figure package's views are fig.view(id=...), not {type(view).__name__}")
+    view = FigureView(id=view.id, ref=view.figure_id, actions=list(view.actions))
     if view.id is None:
         raise ValueError("a view written into a figure package needs an id, to be named in the story: view(id=...)")
     if view.ref != figure_id:
@@ -301,7 +300,7 @@ def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any
     return figure
 
 
-def _checked_views(views: Sequence[FigureView | FigureViewBuilder], figure_id: str) -> list[FigureView]:
+def _checked_views(views: Sequence[FigureViewBuilder], figure_id: str) -> list[FigureView]:
     """The views a package holds: those given, or with none given, one plain
     view with the figure's id, which a story places as `@figure(figure-id)`."""
     if not views:
@@ -374,7 +373,7 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
             project.add_dataset(Dataset(opened.held[dataset.id]))
     project._add_figure_spec(figure_spec)
     for view in views:
-        project.add_figure_view(view)
+        project._add_view(view)
     # A zip's held recordings read their files from its scratch folder, which
     # lives as long as the package is open: as long as the project.
     project._opened_figure_packages.append(opened)

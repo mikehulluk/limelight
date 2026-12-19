@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import view_of
 from limelight import array, cli, csv_dataset, Figure, LimelightProject
 from limelight.story_markdown import (
     numbered_story_items,
@@ -69,7 +70,7 @@ def _project(story: str, tmp_path: Path) -> LimelightProject:
     project = LimelightProject(title="t", authors=["tests"])
     project.add_dataset(csv_dataset(id="d", arrays={"x": array([0.0, 1.0], dtype="double"), "y": array([0.0, 1.0], dtype="double")}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"]))
-    project.add_figure_view(id="f-view", ref="f")
+    project.add_figure_view(view_of(project, "f", id="f-view"))
     project.set_story_markdown(story, base_dir=tmp_path)
     return project
 
@@ -123,27 +124,27 @@ def test_a_figure_package_given_views_holds_only_those(tmp_path: Path) -> None:
     assert [view.id for view in read_figure_package(package).package.views] == ["zoom"]
 
 
-def test_add_figure_view_takes_a_built_view_and_refuses_a_taken_id(tmp_path: Path) -> None:
-    from limelight import figure_view_builder
-
+def test_add_figure_view_takes_a_view_and_refuses_a_taken_id(tmp_path: Path) -> None:
     project = _project("@figure(f-view)\n", tmp_path)
-    added = project.add_figure_view(figure_view_builder("f", id="zoom").xlim(0.0, 0.5))
+    added = project.add_figure_view(view_of(project, "f", id="zoom").xlim(0.0, 0.5))
     assert (added.id, added.ref, len(added.actions)) == ("zoom", "f", 1)
     with pytest.raises(ValueError, match="already has a figure view 'zoom'"):
-        project.add_figure_view(id="zoom", ref="f")
-    with pytest.raises(TypeError, match="not both"):
-        project.add_figure_view(figure_view_builder("f", id="other"), ref="f")
+        project.add_figure_view(view_of(project, "f", id="zoom"))
+    with pytest.raises(TypeError, match="needs an id"):
+        project.add_figure_view(project.figures[0].view())
 
 
 def test_a_view_that_adds_an_artist_is_refused(tmp_path: Path) -> None:
     from limelight.reader import LimelightError, open_limelight
-    from limelight.writer import AxesAction, FigureView, FigureViewAction
+    from limelight.writer import AxesAction, FigureViewAction
 
     project = _project("@figure(marked)\n", tmp_path)
     figure = project.figures[0]
     (panel,) = figure.panel_ids()
     (add_line,) = figure._artist_actions(figure.panels[0])
-    project.add_figure_view(FigureView(id="marked", ref="f", actions=[FigureViewAction(ref=panel, action=AxesAction(add_line))]))
+    view = figure.view(id="marked")
+    view.actions.append(FigureViewAction(ref=panel, action=AxesAction(add_line)))
+    project.add_figure_view(view)
     with open_limelight(project.write(tmp_path / "r.llf")) as package:
         with pytest.raises(LimelightError, match="adds an artist"):
             package.checked()

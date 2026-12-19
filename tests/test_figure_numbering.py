@@ -15,6 +15,7 @@ from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_view_caption_markup
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject, TableViewSpec
+from conftest import view_of
 
 
 def _project() -> LimelightProject:
@@ -36,9 +37,9 @@ def _numbers(tmp_path: Path, project: LimelightProject) -> dict[str, int | None]
 
 def test_story_figures_are_numbered_from_one(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure_view(id="view-prey", ref="prey")
+    project.add_figure_view(view_of(project, "prey", id="view-prey"))
     first = "@figure(view-prey)"
-    project.add_figure_view(id="view-predator", ref="predator")
+    project.add_figure_view(view_of(project, "predator", id="view-predator"))
     second = "@figure(view-predator)"
     project.set_story_markdown(f"# Numbering\n\n{first}\n\n{second}\n", base_dir=tmp_path)
 
@@ -47,9 +48,9 @@ def test_story_figures_are_numbered_from_one(tmp_path: Path) -> None:
 
 def test_numbering_follows_the_document_not_the_call_order(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure_view(id="view-prey", ref="prey")
+    project.add_figure_view(view_of(project, "prey", id="view-prey"))
     first = "@figure(view-prey)"
-    project.add_figure_view(id="view-predator", ref="predator")
+    project.add_figure_view(view_of(project, "predator", id="view-predator"))
     second = "@figure(view-predator)"
     # Written into the story the other way round.
     project.set_story_markdown(f"# Numbering\n\n{second}\n\n{first}\n", base_dir=tmp_path)
@@ -59,9 +60,9 @@ def test_numbering_follows_the_document_not_the_call_order(tmp_path: Path) -> No
 
 def test_a_repeated_figure_keeps_its_first_number(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure_view(id="view-prey", ref="prey")
+    project.add_figure_view(view_of(project, "prey", id="view-prey"))
     first = "@figure(view-prey)"
-    project.add_figure_view(id="view-predator", ref="predator")
+    project.add_figure_view(view_of(project, "predator", id="view-predator"))
     second = "@figure(view-predator)"
     project.set_story_markdown(f"# Numbering\n\n{first}\n\n{second}\n\n{first}\n", base_dir=tmp_path)
 
@@ -70,8 +71,8 @@ def test_a_repeated_figure_keeps_its_first_number(tmp_path: Path) -> None:
 
 def test_a_view_the_story_never_shows_has_no_number(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure_view(id="view-unused", ref="predator")
-    project.add_figure_view(id="view-prey", ref="prey")
+    project.add_figure_view(view_of(project, "predator", id="view-unused"))
+    project.add_figure_view(view_of(project, "prey", id="view-prey"))
     shown = "@figure(view-prey)"
     project.set_story_markdown(f"# Numbering\n\n{shown}\n", base_dir=tmp_path)
 
@@ -80,7 +81,7 @@ def test_a_view_the_story_never_shows_has_no_number(tmp_path: Path) -> None:
 
 def test_the_manifest_stores_no_number(tmp_path: Path) -> None:
     project = _project()
-    project.add_figure_view(id="view-prey", ref="prey")
+    project.add_figure_view(view_of(project, "prey", id="view-prey"))
     shown = "@figure(view-prey)"
     project.set_story_markdown(f"# Numbering\n\n{shown}\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")
@@ -98,7 +99,7 @@ def _story_with_figures_and_tables(tmp_path: Path) -> LimelightProject:
         project.add_figure(Figure(id=spec_id, title=spec_id, table_views=[TableViewSpec(data="src")]))
     placed = [("view-plot-a", "prey"), ("view-table-a", "table-a"), ("view-plot-b", "predator"), ("view-table-b", "table-b")]
     for view_id, ref in placed:
-        project.add_figure_view(id=view_id, ref=ref)
+        project.add_figure_view(view_of(project, ref, id=view_id))
     story = "\n\n".join(
         [
             "# Counts",

@@ -24,6 +24,14 @@ versions may break things.
 
 ### Changed
 
+- **One way to make a view: `fig.view(id=...)`,** added with
+  `project.add_figure_view(view)`. `fig` is a built or captured figure, or
+  the `FigureSpec` that `add_figure`/`add_figure_package` returned (which
+  gained `.view()`). `figure_view_builder` and `add_figure_view(id=, ref=,
+  actions=)` are gone, and `write_pfig(views=)` takes views made so.
+- **One name for capture's subplots: `limelight.mpl_subplots`**
+  (`mpl_capture.subplots` is now `mpl_capture.mpl_subplots`, the same
+  function).
 - **A captured figure's package preview is drawn by Limelight,** as a
   built figure's is and as the report will show it; it was the script's
   matplotlib figure, restyled. `figure_package.render_preview` is gone.

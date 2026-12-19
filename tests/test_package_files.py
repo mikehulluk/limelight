@@ -21,6 +21,7 @@ from limelight.bundle import bundle
 from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import LimelightProject, csv_dataset, hdf_array, hdf_dataset
+from conftest import view_of
 
 N = 64
 URL = "https://data.example.org/rec.h5"
@@ -310,7 +311,7 @@ def _figure_package(tmp_path: Path) -> Path:
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
     project.add_figure(Figure.line(
         id="fig", title="Rec", data="rec", x="unused", artists=[TimeSeriesArtist(data="rec", array="v")]))
-    project.add_figure_view(id="view", ref="fig")
+    project.add_figure_view(view_of(project, "fig", id="view"))
     project.set_story_markdown("# Report\n\n@figure(view)\n", base_dir=tmp_path)
     return project.write(tmp_path / "build" / "report.llf")
 

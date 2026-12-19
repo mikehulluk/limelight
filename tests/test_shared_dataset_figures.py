@@ -19,7 +19,7 @@ import seriessource as ss
 matplotlib.use("Agg")
 
 from limelight.figure_package import FigurePackageError
-from limelight import mpl_capture
+from limelight import mpl_capture, mpl_subplots
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
@@ -65,7 +65,7 @@ def _written(project: LimelightProject, path: Path) -> dict:
 
 
 def _populations(simulation) -> mpl_capture.CapturingFigure:
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(simulation["time"], simulation["prey"], label="Prey")
     ax.plot(simulation["time"], simulation["predator"], label="Predator")
     return fig.configure(id="populations", title="Populations")
@@ -97,7 +97,7 @@ def test_a_line_from_a_package_refers_to_it(tmp_path: Path) -> None:
 
 def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(simulation["prey"])
     project = _report(simulation.path)
     (line,) = project.add_figure(fig.configure(id="alone", title="Alone")).panels[0].artists
@@ -107,7 +107,7 @@ def test_a_column_plotted_alone_is_drawn_against_its_coordinate_column(tmp_path:
 def test_a_regular_index_column_plots_against_its_index(tmp_path: Path) -> None:
     source = csv_dataset(id="monthly", arrays={"v": array([1.0, 4.0, 2.0], dtype="double")})
     monthly = read_dataset(write_dataset(source, tmp_path / "monthly.ssrec"))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(monthly["v"])
     project = _report(monthly.path)
     (line,) = project.add_figure(fig.configure(id="m", title="Monthly")).panels[0].artists
@@ -122,7 +122,7 @@ def test_an_hdf_dataset_is_plotted_as_a_line_or_a_series(tmp_path: Path) -> None
         handle["/v"] = np.arange(N, dtype=float)
     source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")])
     recording = read_dataset(write_dataset(source, tmp_path / "rec.ssrec"))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(recording["v"])
     ax.series(recording, "v")
     project = _report(recording.path)
@@ -135,7 +135,7 @@ def test_an_hdf_dataset_is_plotted_as_a_line_or_a_series(tmp_path: Path) -> None
 def test_a_line_pairing_two_datasets_is_copied(tmp_path: Path) -> None:
     first = read_dataset(_package(tmp_path, dataset_id="first"))
     second = read_dataset(_package(tmp_path, dataset_id="second", scale=2.0))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     with pytest.warns(UserWarning, match="is copied into this figure"):
         ax.plot(first["prey"], second["prey"], label="Second against first")
     project = _report(first.path, second.path)
@@ -148,7 +148,7 @@ def test_a_line_pairing_two_datasets_is_copied(tmp_path: Path) -> None:
 def test_two_packages_columns_of_one_name_get_their_own_artists(tmp_path: Path) -> None:
     first = read_dataset(_package(tmp_path, dataset_id="first"))
     second = read_dataset(_package(tmp_path, dataset_id="second", scale=2.0))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(first["time"], first["prey"], label="First")
     ax.plot(second["time"], second["prey"], label="Second")
     project = _report(first.path, second.path)
@@ -159,7 +159,7 @@ def test_two_packages_columns_of_one_name_get_their_own_artists(tmp_path: Path) 
 
 def test_a_scatter_binds_its_colour_and_size_from_the_same_package(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.scatter(simulation["prey"], simulation["predator"], c=simulation["weight"], s=simulation["weight"])
     project = _report(simulation.path)
     (scatter,) = project.add_figure(fig.configure(id="dots", title="Dots")).panels[0].artists
@@ -171,7 +171,7 @@ def test_a_scatter_binds_its_colour_and_size_from_the_same_package(tmp_path: Pat
 
 def test_a_scatter_with_colour_computed_here_is_copied(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     with pytest.warns(UserWarning, match="is copied into this figure"):
         ax.scatter(simulation["prey"], simulation["predator"], c=np.arange(N, dtype=float))
     project = _report(simulation.path)
@@ -183,7 +183,7 @@ def test_a_scatter_with_colour_computed_here_is_copied(tmp_path: Path) -> None:
 
 def test_a_slice_is_copied_with_a_hint(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     with pytest.warns(UserWarning, match="slice of column 'prey'.*set_xlim"):
         ax.plot(simulation["time"][5:], simulation["prey"][5:])
     project = _report(simulation.path)
@@ -193,7 +193,7 @@ def test_a_slice_is_copied_with_a_hint(tmp_path: Path) -> None:
 
 def test_a_package_column_cannot_be_renamed(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    _, ax = mpl_capture.subplots()
+    _, ax = mpl_subplots()
     with pytest.raises(ValueError, match="already has its name"):
         ax.plot(simulation["time"], simulation["prey"], name="rabbits")
 
@@ -202,7 +202,7 @@ def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path)
     count = mpl_capture.LARGE_SERIES_POINTS
     source = csv_dataset(id="big", arrays={"v": array(np.arange(count, dtype=float).tolist(), dtype="double")})
     big = read_dataset(write_dataset(source, tmp_path / "big.ssrec"))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(big["v"])
     project = _report(big.path)
     panel = project.add_figure(fig.configure(id="big-figure", title="Big")).panels[0]
@@ -217,7 +217,7 @@ def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
         x="day",
     )
     days = read_dataset(write_dataset(source, tmp_path / "days.ssrec"))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(days["day"], days["v"])
     project = _report(days.path)
     panel = project.add_figure(fig.configure(id="daily", title="Daily")).panels[0]
@@ -268,7 +268,7 @@ def test_a_figure_package_refers_to_its_dataset(tmp_path: Path, suffix: str) -> 
 def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
     populations = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.plot(simulation["prey"], simulation["predator"], label="Trajectory")
     phase = fig.configure(id="phase", title="Phase").write_pfig(tmp_path / "phase.pfigf")
 
@@ -333,7 +333,7 @@ def test_an_hdf_series_goes_through_a_figure_package_as_a_reference(tmp_path: Pa
         handle["/v"] = np.arange(N, dtype=float)
     source = hdf_dataset(id="recording", hdf5_path=h5, y_arrays=[hdf_array("v", "/v")])
     recording = read_dataset(write_dataset(source, tmp_path / "build" / "rec.ssrec"))
-    fig, ax = mpl_capture.subplots()
+    fig, ax = mpl_subplots()
     ax.series(recording, "v", label="Recording")
     fig.configure(id="rec", title="Recording")
     figure_package = fig.write_pfig(tmp_path / "build" / "rec.pfig")

@@ -276,3 +276,8 @@ def https_server(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.M
     yield local
     httpd.shutdown()
     httpd.server_close()
+
+
+def view_of(project, ref: str, *, id: str):
+    """A view of the project's figure `ref`, for `project.add_figure_view`."""
+    return next(spec for spec in project.figures if spec.id == ref).view(id=id)

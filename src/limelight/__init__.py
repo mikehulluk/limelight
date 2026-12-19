@@ -16,11 +16,12 @@ from typing import Any
 
 # Each name, and the module (and the name in it) it comes from; a module itself when None.
 _EXPORTS: dict[str, tuple[str, str | None]] = {
+    # The report
     "LimelightProject": (".writer", "LimelightProject"),
     "LimelightError": (".reader", "LimelightError"),
     "MetadataEntry": (".writer", "MetadataEntry"),
-    "PageGeometry": (".writer", "PageGeometry"),
-    "StorySpacing": (".writer", "StorySpacing"),
+    "PageGeometry": (".geometry", "PageGeometry"),
+    "StorySpacing": (".geometry", "StorySpacing"),
     "FrontMatter": (".writer", "FrontMatter"),
     "ImageWidth": (".writer", "ImageWidth"),
     "Typography": (".typography", "Typography"),
@@ -28,6 +29,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "SyntaxStyle": (".typography", "SyntaxStyle"),
     "Font": (".writer", "Font"),
     "BundledFontFace": (".writer", "BundledFontFace"),
+    # Data
     "csv_dataset": (".datasets", "csv_dataset"),
     "hdf_dataset": (".datasets", "hdf_dataset"),
     "array": (".datasets", "array"),
@@ -39,12 +41,14 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "Dataset": (".datasets", "Dataset"),
     "read_dataset": (".datasets", "read_dataset"),
     "write_dataset": (".datasets", "write_dataset"),
+    # Figures captured from matplotlib
     "mpl_capture": (".mpl_capture", None),
-    "mpl_subplots": (".mpl_capture", "subplots"),
+    "mpl_subplots": (".mpl_capture", "mpl_subplots"),
     "CapturingFigure": (".mpl_capture", "CapturingFigure"),
     "CapturingAxes": (".mpl_capture", "CapturingAxes"),
     "CapturingDataset": (".mpl_capture", "CapturingDataset"),
     "MplCaptureWarning": (".mpl_capture", "MplCaptureWarning"),
+    # Figures written with the builders
     "Figure": (".writer", "Figure"),
     "FigureSize": (".writer", "FigureSize"),
     "FigureContext": (".writer", "FigureContext"),
@@ -64,9 +68,9 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "map_action_add_dataset_scatter": (".writer", "map_action_add_dataset_scatter"),
     "map_action_add_geojson_layer": (".writer", "map_action_add_geojson_layer"),
     "map_action_set_limits": (".writer", "map_action_set_limits"),
-    "figure_view_builder": (".writer", "figure_view_builder"),
     "read_figure_package": (".figure_package", "read_figure_package"),
     "FigurePackageError": (".figure_package", "FigurePackageError"),
+    # Controls
     "ControlParameter": (".writer", "ControlParameter"),
     "TextControlParameterMatch": (".writer", "TextControlParameterMatch"),
     "FormSpec": (".writer", "FormSpec"),
@@ -91,67 +95,4 @@ def __dir__() -> list[str]:
     return sorted({*globals(), *_EXPORTS})
 
 
-__all__ = [
-    # The report
-    "LimelightProject",
-    "LimelightError",
-    "MetadataEntry",
-    "PageGeometry",
-    "StorySpacing",
-    "FrontMatter",
-    "ImageWidth",
-    "Typography",
-    "TextStyle",
-    "SyntaxStyle",
-    "Font",
-    "BundledFontFace",
-    # Data
-    "csv_dataset",
-    "hdf_dataset",
-    "array",
-    "hdf_array",
-    "AxisDataType",
-    "SourceProvenance",
-    "StatusCode",
-    "summary_statistics",
-    "Dataset",
-    "read_dataset",
-    "write_dataset",
-    # Figures captured from matplotlib
-    "mpl_capture",
-    "mpl_subplots",
-    "CapturingFigure",
-    "CapturingAxes",
-    "CapturingDataset",
-    "MplCaptureWarning",
-    # Figures written with the builders
-    "Figure",
-    "FigureSize",
-    "FigureContext",
-    "Panel",
-    "LineArtist",
-    "ScatterArtist",
-    "StemArtist",
-    "TimeSeriesArtist",
-    "ImageArtist",
-    "COLORMAPS",
-    "PlotArrow",
-    "TableViewSpec",
-    "ColumnFormat",
-    "ColumnWidth",
-    "CellStyleRule",
-    "MapSpec",
-    "map_action_add_dataset_scatter",
-    "map_action_add_geojson_layer",
-    "map_action_set_limits",
-    "figure_view_builder",
-    "read_figure_package",
-    "FigurePackageError",
-    # Controls
-    "ControlParameter",
-    "TextControlParameterMatch",
-    "FormSpec",
-    "DropdownCtrlSpec",
-    "SliderCtrlSpec",
-    "TextOption",
-]
+__all__ = list(_EXPORTS)

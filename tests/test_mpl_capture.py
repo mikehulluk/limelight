@@ -373,7 +373,7 @@ def test_limelight_mpl_capture_is_the_module() -> None:
     import limelight.mpl_capture as module
 
     assert limelight.mpl_capture is module
-    assert limelight.mpl_subplots is module.subplots
+    assert limelight.mpl_subplots is module.mpl_subplots
 
 
 # --- grids and colour bars ---------------------------------------------------

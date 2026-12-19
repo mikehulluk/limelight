@@ -14,6 +14,7 @@ import pytest
 from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
 from limelight.writer import ControlParameter, LimelightProject
+from conftest import view_of
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -90,7 +91,7 @@ def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
         caption="Every value.",
         table_views=[TableViewSpec(data="src", columns=["x", "y"])],
     ))
-    project.add_figure_view(id="tbl-view", ref="tbl")
+    project.add_figure_view(view_of(project, "tbl", id="tbl-view"))
     project.set_story_markdown("# Story\n\n@figure(tbl-view)\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")
     return tmp_path / "pkg.llf"
@@ -183,7 +184,7 @@ def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> Non
     project = LimelightProject(title="Zoom", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
-    project.add_figure_view(id="fig-view", ref="fig")
+    project.add_figure_view(view_of(project, "fig", id="fig-view"))
     view = "@figure(fig-view)"
     project.set_story_markdown(f"# Story\n\n{view}\n", base_dir=tmp_path)
     folder = tmp_path / "pkg.limelight"

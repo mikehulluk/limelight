@@ -1,15 +1,12 @@
 """Write normal matplotlib code; get a real interactive Limelight figure too.
 
-    from limelight import mpl_capture
+    from limelight import mpl_subplots
 
-    fig, (ax1, ax2) = mpl_capture.subplots(2, 1, sharex=True)
+    fig, (ax1, ax2) = mpl_subplots(2, 1, sharex=True)
     ax1.plot(t, voltage, "b-", label="V")
     ax2.scatter(t, current, s=8)
     fig.savefig("preview.png")                    # an ordinary matplotlib preview
     project.add_figure(fig.configure(id="vi", title="V and I"))
-
-(`limelight.mpl_subplots` is the same `subplots` function, for a shorter
-import.)
 
 `CapturingAxes` stands in for a matplotlib `Axes`. The calls a build script
 mostly uses - `plot`, `scatter`, `fill_between` (as the fill of a line
@@ -2423,11 +2420,11 @@ class CapturingFigure:
         here - use `view_action` for that case.
         """
 
-        from .writer import figure_view_builder
+        from .writer import FigureViewBuilder
 
         if self.id is None:
             raise ValueError("view() needs this figure's id - call configure(id=...) first")
-        return figure_view_builder(self.id, id=id)
+        return FigureViewBuilder(self.id, id=id)
 
     def savefig(self, path: Any, **kwargs: Any) -> None:
         self.mpl_figure.savefig(path, **kwargs)
@@ -2539,7 +2536,7 @@ def _share_groups(nrows: int, ncols: int, share: Any, share_name: str | None, *,
     return groups
 
 
-def subplots(
+def mpl_subplots(
     nrows: int = 1,
     ncols: int = 1,
     *,
@@ -2639,7 +2636,7 @@ def capture() -> Iterator[list[CapturingFigure]]:
             wrappers[id(panel.mpl_axes)] = panel
 
     def patched_subplots(*args: Any, **kwargs: Any) -> Any:
-        fig, axes = subplots(*args, **kwargs)
+        fig, axes = mpl_subplots(*args, **kwargs)
         adopt(fig)
         return fig, axes
 
