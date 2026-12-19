@@ -1,6 +1,12 @@
 # Plan: language reference v2
 
-Status: proposed. Nothing here is built yet.
+Status: **superseded** by `figures-core.md` (2026-12-19). Its problem, union
+alternatives that arrive in JSON without a tag, so that readers tell them
+apart by their fields, goes with the figures: a project's figures become
+pfig documents, which are tagged. What is
+left of the manifest (project, story, typography, fonts, assets, metadata)
+is plain data, for which the open question is Dhall or JSON, not a tagged
+v2. Kept for its history; nothing here was built.
 
 > **seriessource (2026-12-18).** Datasets are replaced by seriessource
 > `RecordingSpec`s: the `Dataset`, `HdfFile`, `Index` and status types planned
