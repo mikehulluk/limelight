@@ -14,10 +14,13 @@ object a script just built".
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Sequence
 
 import numpy as np
 from matplotlib.patches import Rectangle
+
+from . import refs
 
 # A line artist's drawStyle, as matplotlib's drawstyle names it.
 MPL_DRAW_STYLES = {"straight": "default", "stepsPre": "steps-pre", "stepsPost": "steps-post", "stepsMid": "steps-mid"}
@@ -266,3 +269,99 @@ def draw_vspan_decorator(
             **text_kwargs,
         )
     return artist
+
+
+# --- images -------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class DrawnImage:
+    """An image drawn: its matplotlib artist (for a colour bar), the colour
+    bar's default label (the image's label, or name, and unit), its category
+    labels in colour order for a category image, and its cell count."""
+
+    mappable: Any
+    label: str
+    category_labels: list[str] | None
+    cells: int
+
+
+def image_edges(axis: Any) -> np.ndarray:
+    """An image axis's cell edges as a panel places them: numbers as they
+    are, moments as matplotlib date numbers (days since 1970 UTC)."""
+    edges = axis.edges()
+    if edges.dtype.kind == "M":
+        return edges.astype("datetime64[ns]").view(np.int64) / refs.NS_PER_DAY
+    return np.asarray(edges, dtype=np.float64)
+
+
+def _evenly_spaced(edges: np.ndarray) -> bool:
+    steps = np.diff(edges)
+    return bool(len(steps)) and bool(np.allclose(steps, steps[0], rtol=1e-9, atol=0.0))
+
+
+def draw_image(
+    axes: Any,
+    spec: Any,
+    name: str,
+    *,
+    colormap: str | None = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
+    scale: str | None = None,
+    interpolation: str | None = None,
+    aspect: str | None = None,
+    alpha: float | None = None,
+    missing_color: str | None = None,
+) -> DrawnImage:
+    """Image `name` of recording `spec` on `axes` (pfig-format.md, 8.3): its
+    columns across x and its rows up y, each cell where the image's
+    coordinates put it. Evenly spaced cells are drawn as one picture
+    (`imshow`, over the extent their edges give); others cell by cell
+    (`pcolormesh`). Missing cells, and values <= 0 on a log scale, are
+    `missing_color`, transparent when unset."""
+    import matplotlib
+    from matplotlib.colors import BoundaryNorm, ListedColormap, LogNorm, Normalize
+
+    with spec.open() as recording:
+        reader = recording.images[name]
+        image = reader.image
+        values = np.asarray(reader.read())
+        x_edges = image_edges(reader.column_axis)
+        y_edges = image_edges(reader.row_axis)
+    category_labels: list[str] | None = None
+    if image.categories is not None:
+        # One colour a category, in their order: the cell holds its code.
+        codes = list(image.categories)
+        lookup = {code: index for index, code in enumerate(codes)}
+        values = np.vectorize(lambda code: lookup[int(code)], otypes=[float])(values)
+        palette = matplotlib.colormaps[colormap or "tab10"].colors
+        cmap = ListedColormap(palette[: len(codes)])
+        norm: Any = BoundaryNorm(np.arange(len(codes) + 1) - 0.5, len(codes))
+        category_labels = [str(label) for label in image.categories.values()]
+    else:
+        values = values.astype(np.float64)
+        cmap = matplotlib.colormaps[colormap or "viridis"].copy()
+        norm = LogNorm(vmin=vmin, vmax=vmax) if scale == "log" else Normalize(vmin=vmin, vmax=vmax)
+    cmap = cmap.copy()
+    cmap.set_bad(missing_color or (0.0, 0.0, 0.0, 0.0))
+    if _evenly_spaced(x_edges) and _evenly_spaced(y_edges):
+        # imshow's extent runs left to right and bottom to top: cells whose
+        # coordinates step down are turned round to match.
+        if x_edges[-1] < x_edges[0]:
+            values, x_edges = values[:, ::-1], x_edges[::-1]
+        if y_edges[-1] < y_edges[0]:
+            values, y_edges = values[::-1, :], y_edges[::-1]
+        mappable = axes.imshow(
+            values, cmap=cmap, norm=norm, alpha=alpha, origin="lower", aspect="auto",
+            extent=(x_edges[0], x_edges[-1], y_edges[0], y_edges[-1]),
+            interpolation="antialiased" if interpolation == "auto" else "nearest",
+        )
+    else:
+        mappable = axes.pcolormesh(x_edges, y_edges, np.ma.masked_invalid(values), cmap=cmap, norm=norm,
+                                   alpha=alpha, shading="flat")
+    if aspect == "equal":
+        axes.set_aspect("equal", adjustable="box")
+    label = image.label or image.name
+    if image.unit:
+        label = f"{label} ({image.unit})"
+    return DrawnImage(mappable=mappable, label=label, category_labels=category_labels, cells=int(values.size))

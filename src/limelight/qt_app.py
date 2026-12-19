@@ -1954,7 +1954,8 @@ def _draw_plot_contents(
     # discrete axis's categories leaves the panel saying so, not half drawn:
     try:
         all_series = [
-            None if _is_timeseries_artist(artist) else runtime.plot_series(artist, x_categories=x_categories, y_categories=y_categories)
+            None if _is_timeseries_artist(artist) or _is_image_artist(artist)
+            else runtime.plot_series(artist, x_categories=x_categories, y_categories=y_categories)
             for artist in visible_artists
         ]
     except CategoryError as error:
@@ -1963,6 +1964,24 @@ def _draw_plot_contents(
         axes.set_axis_off()
         return [], []
     for artist, series in zip(visible_artists, all_series):
+        if _is_image_artist(artist):
+            artist_start_time = runtime.timing.start()
+            try:
+                cells = _draw_image_artist(runtime, axes, artist, text)
+            except (ss.Error, ValueError, KeyError) as error:
+                message = f"{artist['image']}: not drawn ({error})"
+                logger.warning("Figure %r panel %r not drawn: %s", figure_id, axes_spec["id"], message)
+                axes.text(0.5, 0.5, message, ha="center", va="center", wrap=True, fontproperties=text.body)
+                axes.set_axis_off()
+                return [], []
+            runtime.timing.log(
+                "plot.artist.build",
+                artist_start_time,
+                [("figure", figure_id), ("artist", artist.get("id") or artist["image"]), ("kind", "image"),
+                 ("points", cells)],
+            )
+            has_data = True
+            continue
         if series is None:
             artist_start_time = runtime.timing.start()
             try:
@@ -2089,6 +2108,12 @@ def _draw_plot_contents(
         axes.set_xlim(*x_window)
     if y_window is not None:
         axes.set_ylim(*y_window)
+    # An axis said `inverted` runs the other way (set, not toggled, so a
+    # shared axis drawn twice stays one way).
+    if x_axis_binding.get("inverted"):
+        axes.xaxis.set_inverted(True)
+    if y_axis_binding.get("inverted"):
+        axes.yaxis.set_inverted(True)
 
     _apply_axes_action_decorators(axes, axes_spec, axes_actions, text)
     text.set_ylabel(axes, axis_label(y_axis_binding))
@@ -2369,7 +2394,7 @@ def _axes_action_plot_artist(action: Any) -> dict[str, Any] | None:
     add_data = action.get("AxesActionAddData")
     if add_data is not None:
         return add_data
-    if "y" in action:
+    if "y" in action or "image" in action:
         return action
     return None
 
@@ -6489,6 +6514,31 @@ def _is_stem_artist(artist: dict[str, Any]) -> bool:
 
 def _is_timeseries_artist(artist: dict[str, Any]) -> bool:
     return refs.artist_kind(artist) == "timeSeries"
+
+
+def _is_image_artist(artist: dict[str, Any]) -> bool:
+    return refs.artist_kind(artist) == "image"
+
+
+def _draw_image_artist(runtime: LimelightRuntime, axes: Any, artist: dict[str, Any], text: FigureText) -> int:
+    """An image artist (pfig-format.md, 8.3), drawn by `panel_render.draw_image`,
+    with its colour bar unless it says none. Returns its cell count."""
+    dataset_id, name = refs.parse_column_ref(artist["image"])
+    drawn = panel_render.draw_image(
+        axes, runtime.dataset(dataset_id), name, colormap=artist.get("colormap"),
+        vmin=_to_float(artist.get("vmin")), vmax=_to_float(artist.get("vmax")), scale=artist.get("scale"),
+        interpolation=artist.get("interpolation"), aspect=artist.get("aspect"), alpha=_to_float(artist.get("alpha")),
+        missing_color=artist.get("missingColor"),
+    )
+    if artist.get("colorbar") is not False:
+        colorbar = _add_colorbar(axes, drawn.mappable)
+        if drawn.category_labels is not None:
+            colorbar.set_ticks(range(len(drawn.category_labels)), labels=drawn.category_labels)
+        color_label = artist.get("colorLabel")
+        colorbar.set_label(drawn.label if color_label is None else color_label, fontproperties=text.axis_label,
+                           labelpad=text.axis_label_pad_pt)
+        text.style_ticks(colorbar.ax)
+    return drawn.cells
 
 
 def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dict[str, Any]) -> Any:
