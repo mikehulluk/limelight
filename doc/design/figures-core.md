@@ -20,51 +20,44 @@ limelight.
 
 ## 2. How limelight meets it
 
-limelight reads and writes figure packages only through pfig. Its own
-figures are still the writer's classes rendered to the project's Dhall,
-which the app evaluates into dicts and draws; between those and pfig there
-are two converters, each in one place:
+limelight has one figure model, pfig's, end to end:
 
-| Direction | Where | Used by |
-|---|---|---|
-| a figure's evaluated Dhall (dicts) to the pfig model | `pfig_adapter.to_pfig` | `write_figure_package` (then `pfig.write`), and `semantic.py`, which checks every figure of a project with `pfig.check` |
-| the pfig model to the writer's classes | `figure_package.figure_from_pfig` | `add_figure_package` (after `pfig.open` and `pfig.check`) |
+- **A project holds its figures as pfig documents.** Each figure is
+  `figures/<id>.json` in the package (`.limelight` zip or `.llf` folder),
+  a figure package's document exactly as a `.pfig`'s `spec.json` is: the
+  figure, its views (one named after the figure when it has none) and the
+  control parameters it uses. It refers to the datasets it draws by id
+  (`ReferencedDataset`, with their `dataSha256`): the project's `datasets`
+  hold the recordings. The manifest (`project.dhall`, still Dhall) names
+  the documents in `figures : List Text`; it has no figure, view or
+  parameter types of its own any more.
+- **Reading:** `LimelightPackage.figures()` reads each document with
+  `pfig.loads`; `verify` (`semantic.py`) runs `pfig.check` on each against
+  the project's datasets, and checks across figures that a view id and a
+  parameter id each name one thing.
+- **Drawing:** the runtime (`app.py`) keeps the `pfig.FigurePackage`s, and
+  every renderer reads them: `figure_render.py` (the one renderer the
+  viewer, the preview and the PDF share), `panel_render.py`,
+  `pdf_export.py` and `qt_app.py`.
+- **Writing:** the writer's figure classes (`Panel`, the artists,
+  `AxisDataType`, `FormSpec`, `TableViewSpec`, `MapSpec`, the
+  `axes_action_*` and `map_action_*` helpers, `FigureViewBuilder`,
+  `ControlParameter`) are thin builders: each `build()`s pfig's model.
+  Capture records its panels with them. A project holds what they build
+  from the moment a figure is added (`LimelightProject.figures` are
+  `pfig.Figure`s, `figure_views` `pfig.View`s, `control_parameters`
+  pfig's parameters), and writes each figure's document
+  (`figure_document`) with `pfig.dumps`, which checks it against the
+  format.
+- **Figure packages:** `write_figure_package` writes the same document,
+  listing the figure's own datasets as held, with `pfig.write` and a
+  preview drawn as `LL pdf` draws the figure; `add_figure_package` adds a
+  package's figure, views and parameters to a project as they are, after
+  `pfig.open` and `pfig.check`.
 
-`figure_package.py` keeps what is limelight's: making the document from a
-captured or built figure, drawing its preview, and adding a package to a
-project. The old manifest, the spec encoding of the writer's classes, the
-reference bookkeeping and the Dhall-fragment checks are gone, and so is
-`package_io`'s spec encoding (`replacing`, `write_zip` and the rest of its
-file handling stay, for projects). `semantic.py` imports neither
-matplotlib nor lightspeed; `limelight/__init__.py` is lazy, so
-`import limelight.figure_package` loads no matplotlib.
+So what a project holds and what a package holds are the same thing:
+nothing is converted between two descriptions of a figure.
 
-## 3. What is still a second structure
-
-- **The renderers read the project's evaluated Dhall**, not the pfig
-  model: `app.py`, `figure_render.py` (`render_figure_view`,
-  the one renderer the viewer, the preview and the PDF share),
-  `panel_render.py`, `pdf_export.py`, with `refs.py` telling artists apart
-  by their fields. A figure package's figure reaches them as writer
-  classes (`figure_from_pfig`) rendered to Dhall.
-- **The writer's figure classes** (`writer.Panel`, the artists,
-  `AxisDataType`, the axes actions as Dhall text) are what capture and the
-  builders make, and render themselves as Dhall.
-
-What a project can hold that a package cannot, refused when a package is
-written: a list caption, artists a view adds (`AddData`), GeoJSON map
-layers, a map without points, time-valued parameters, and a table naming
-one table of a dataset of several. What a package can hold that a project
-cannot keep, refused when it is added: artists of different kinds
-interleaved (a project draws images, lines, scatters, stems, then time
-series).
-
-## 4. Next steps
-
-1. The project names figures by file (`figures/<id>.json`, pfig's
-   figure documents) instead of Dhall; the Dhall figure types leave
-   `language-reference/`.
-2. Capture and the builders make pfig model objects; the writer's figure
-   classes and `figure_from_pfig` go.
-3. The renderers read the model; `pfig_adapter`, `refs.py` and the
-   field-presence helpers go.
+`semantic.py` imports neither matplotlib nor lightspeed;
+`limelight/__init__.py` is lazy, so `import limelight.figure_package`
+loads no matplotlib.

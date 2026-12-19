@@ -28,11 +28,41 @@ versions may break things.
   (`~/.config/limelight/`, `%APPDATA%\limelight\`), not the current folder or
   home; and one that cannot be used is refused by the app as by `LL` (the
   app used to log it and carry on).
+- **One figure model, pfig's, end to end.** A project stores each figure
+  as its pfig document, `figures/<id>.json` in the package, the same
+  document as a `.pfig`'s `spec.json`: the figure, its views (one named
+  after the figure when it has none) and the control parameters it uses,
+  referring to the project's datasets by id. The manifest names them
+  (`figures : List Text`); its `controlParameters` and `figureViews`, and
+  the Dhall figure types (`limelight-v1-05-figure-*.dhall`, and
+  `ControlParameter` and its kin in the core), are gone. A package made by
+  an older Limelight is refused: rebuild it. A control parameter no
+  figure uses is not written. `LimelightPackage.figures()` reads the
+  documents; `validate_manifest_semantics(manifest, datasets, figures)`
+  takes them.
+- **The writer's figure classes build pfig's model.** Each builder has
+  `build()`, giving pfig's dataclass; `.render()` (Dhall) is gone from
+  them. What a project holds is pfig's model, from the moment it is added:
+  - `add_figure(...)` and `add_figure_package(...)` return the
+    `pfig.Figure` (was the writer's `FigureSpec`); `project.figures` are
+    `pfig.Figure`s, `project.figure_views` `pfig.View`s (no `.ref`) and
+    `project.control_parameters` pfig's parameters. `add_figure_view`
+    returns the `pfig.View`.
+  - `AxesAction` holds limits (`axis`, `limits`) or a `decoration`, pfig's
+    model (was Dhall text); `MapAction` holds its `model`, `ColumnWidth` its
+    `model`. `FigureView`, `geojson_layer_action` and
+    `FigureSpec._artist_actions` are gone, and so are `MapSpec.frame` and
+    `TableViewSpec.frame`, which were never drawn.
+  - A value the format refuses is refused when the project (or a figure
+    package) is written, as a `ValueError` naming the figure and the place
+    (`figure 'f': figure.panels[0].artists[0].lineWidth: ...`), not when it
+    is verified. A dropdown sets a discrete parameter and a slider an
+    integer or float one (it was the parameter that chose).
 - **One way to make a view: `fig.view(id=...)`,** added with
-  `project.add_figure_view(view)`. `fig` is a built or captured figure, or
-  the `FigureSpec` that `add_figure`/`add_figure_package` returned (which
-  gained `.view()`). `figure_view_builder` and `add_figure_view(id=, ref=,
-  actions=)` are gone, and `write_pfig(views=)` takes views made so.
+  `project.add_figure_view(view)`. `fig` is a built or captured figure; for
+  a figure added from a package, `FigureViewBuilder(figure_id, id=...)`.
+  `figure_view_builder` and `add_figure_view(id=, ref=, actions=)` are
+  gone, and `write_pfig(views=)` takes views made so.
 - **One name for capture's subplots: `limelight.mpl_subplots`**
   (`mpl_capture.subplots` is now `mpl_capture.mpl_subplots`, the same
   function).
