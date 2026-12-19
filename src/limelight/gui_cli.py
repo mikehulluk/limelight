@@ -3,20 +3,13 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from pathlib import Path
 from typing import Sequence
 
 import seriessource as ss
 
-if __package__ in {None, ""}:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from limelight.app import run_app
-    from limelight.logging_config import configure_logging
-    from limelight.reader import LimelightError
-else:
-    from .app import run_app
-    from .logging_config import configure_logging
-    from .reader import LimelightError
+from .app import run_app
+from .logging_config import configure_logging
+from .reader import LimelightError
 
 logger = logging.getLogger("limelight.gui_cli")
 

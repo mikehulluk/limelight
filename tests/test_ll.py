@@ -32,3 +32,8 @@ def test_help_describes_both_forms(capsys) -> None:
     assert "LL example.limelight" in out
     for command in cli.COMMANDS:
         assert command in out
+
+
+def test_every_subcommand_the_cli_parses_is_one_ll_sends_it() -> None:
+    # mpl-compare was once parsed but not listed, so `LL mpl-compare` opened the app.
+    assert "mpl-compare" in cli.COMMANDS

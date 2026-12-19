@@ -9,14 +9,9 @@ so the two never need to share a parser.
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 from typing import Sequence
 
-if __package__ in {None, ""}:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from limelight import cli, gui_cli
-else:
-    from . import cli, gui_cli
+from . import cli, gui_cli
 
 USAGE = f"""usage: LL [<package>] [--log-file PATH] [--debug-timing]
        LL {{{",".join(cli.COMMANDS)}}} ...

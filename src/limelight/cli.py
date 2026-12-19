@@ -10,32 +10,18 @@ from typing import Any, Sequence
 
 import seriessource as ss
 
-if __package__ in {None, ""}:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from limelight.app import LimelightRuntime
-    from limelight.logging_config import configure_logging
-    from limelight.metadata import metadata_entries
-    from limelight.reader import LimelightError, LimelightPackage, open_limelight
-    from limelight.typography import verify_fonts
-    from limelight.story_syntax import verify_code_tokens
-    from limelight.story_markdown import unknown_story_figure_views
-    from limelight.settings import load_settings
-else:
-    from .app import LimelightRuntime
-    from .logging_config import configure_logging
-    from .metadata import metadata_entries
-    from .reader import LimelightError, LimelightPackage, open_limelight
-    from .typography import verify_fonts
-    from .story_syntax import verify_code_tokens
-    from .story_markdown import unknown_story_figure_views
-    from .settings import load_settings
-    from .signing import verify_manifest_signatures
+from .app import LimelightRuntime
+from .logging_config import configure_logging
+from .metadata import metadata_entries
+from .reader import LimelightError, LimelightPackage, open_limelight
+from .settings import load_settings
+from .signing import verify_manifest_signatures
+from .story_markdown import unknown_story_figure_views
+from .story_syntax import verify_code_tokens
+from .typography import verify_fonts
 
 logger = logging.getLogger("limelight.cli")
 
-# The subcommands, in the order they are shown. `LL` uses these to tell a
-# request for the CLI from a package to open in the app.
-COMMANDS = ("json", "summary", "verify", "pdf", "meta", "bundle", "login", "logout", "desktop-entry")
 
 
 _ALLOW_DOWNLOADS_HELP = (
@@ -120,10 +106,7 @@ def _run_logout(resource: str) -> int:
     return 0
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    settings = load_settings()
-    pdf_settings = settings.get("pdf", {})
-    default_rolling_build = bool(pdf_settings.get("rollingBuild", False))
+def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
     from .pdf_export import DEFAULT_RASTER_DPI, DEFAULT_RASTERIZE_ABOVE_POINTS
 
     parser = argparse.ArgumentParser(
@@ -226,6 +209,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--threshold", type=float, default=None, help="How far (0..1) a pixel may differ before it counts (default 0.1)"
     )
 
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    settings = load_settings()
+    pdf_settings = settings.get("pdf", {})
+    parser = _parser(default_rolling_build=bool(pdf_settings.get("rollingBuild", False)))
     args = parser.parse_args(argv)
     log_path = configure_logging()
     logger.info("Limelight CLI started with log file %s", log_path)
@@ -246,7 +236,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             figure_options = _figure_pdf_options(pdf_settings, args.rasterize_above, args.raster_dpi)
         except (TypeError, ValueError) as error:
-            pdf_parser.error(str(error))
+            parser.error(str(error))
         return _run_pdf(
             args.packages,
             rolling_build=args.rolling_build,
@@ -537,5 +527,14 @@ def _run_pdf(
     return 1 if failed else 0
 
 
+# The subcommands, in the order they are shown. `LL` uses these to tell a
+# request for the CLI from a package to open in the app.
+COMMANDS: tuple[str, ...] = tuple(
+    next(action for action in _parser(default_rolling_build=False)._actions
+         if isinstance(action, argparse._SubParsersAction)).choices
+)
+
+
 if __name__ == "__main__":
     raise SystemExit(main())
+
