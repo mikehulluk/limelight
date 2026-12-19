@@ -290,7 +290,7 @@ def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: st
     # Named in the parametrised source, which is evaluated here.
     from limelight.writer import FigureSize, ImageWidth, Panel  # noqa: F401
 
-    kwargs = {key: (eval(value) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
+    kwargs = {key: (eval(value, {"FigureSize": FigureSize, "ImageWidth": ImageWidth, "Panel": Panel}) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
     with open_limelight(_sized_package(tmp_path, **kwargs)) as package:
         manifest = package.manifest_json()
     with pytest.raises(LimelightError, match=message):
