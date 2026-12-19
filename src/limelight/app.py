@@ -11,6 +11,7 @@ from threading import RLock
 from time import perf_counter
 from typing import Any, Callable, Sequence
 
+import pfig
 import seriessource as ss
 
 from .geometry import PageGeometry, StorySpacing, mm_to_px
@@ -28,6 +29,7 @@ from .datasets import (
 from .logging_config import configure_logging
 from .reader import LimelightError, LimelightPackage, open_limelight
 from .semantic import (
+    figure_packages,
     axis_categories,
     axis_data_type_kind,
     control_parameter_data_type_kind,
@@ -560,7 +562,14 @@ class LimelightRuntime:
         self.datasets: dict[str, ss.RecordingSpec] = package.datasets()
         manifest_figure_specs = manifest["figures"]
         self.figure_specs = {item["id"]: item for item in manifest_figure_specs}
-        self.figures = self.figure_specs
+        # Each figure as pfig's model: its document, with its views and the
+        # parameters it uses. What the renderers draw.
+        self.figures: dict[str, pfig.FigurePackage] = figure_packages(manifest, self.datasets)
+        # Each view, by id, with the figure it is of.
+        self.views: dict[str, tuple[str, pfig.View]] = {
+            view.id: (figure_id, view) for figure_id, package in self.figures.items() for view in package.views
+            if view.id in {item["id"] for item in manifest["figureViews"]}
+        }
         self.figure_views = {item["id"]: item for item in manifest["figureViews"]}
         self.figure_spec_order = [
             figure_spec["id"]

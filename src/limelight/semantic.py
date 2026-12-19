@@ -141,6 +141,28 @@ def check_control_parameter(control_parameter: dict[str, Any]) -> None:
         raise LimelightError(f"ControlParameter {name!r} default {default!r} is outside min..max ({minimum!r}..{maximum!r})")
 
 
+def figure_packages(manifest: dict[str, Any], datasets: dict[str, Any]) -> dict[str, pfig.FigurePackage]:
+    """Each figure of the manifest as pfig's model, by id, in order: its
+    document, with its views and the control parameters it uses. Every
+    dataset is held (a project holds its datasets). LimelightError for a
+    figure the format cannot hold."""
+    parameters = {parameter["id"]: parameter for parameter in manifest["controlParameters"]}
+    figure_ids = {figure["id"] for figure in manifest["figures"]}
+    views: dict[str, list[dict[str, Any]]] = {}
+    for figure_view in manifest["figureViews"]:
+        if figure_view["ref"] not in figure_ids:
+            raise LimelightError(f"FigureView {figure_view['id']!r} references unknown FigureSpec {figure_view['ref']!r}")
+        views.setdefault(figure_view["ref"], []).append(figure_view)
+    packages = {}
+    for figure in manifest["figures"]:
+        try:
+            packages[figure["id"]] = pfig_adapter.to_pfig(figure, views.get(figure["id"], []), parameters, datasets,
+                                                          held=datasets)
+        except (pfig.Error, pfig_adapter.AdapterError) as error:
+            raise LimelightError(f"FigureSpec {figure['id']!r}: {error}") from None
+    return packages
+
+
 def optional_field(record: dict[str, Any], field: str) -> Any | None:
     return record[field] if field in record else None
 
@@ -207,20 +229,11 @@ class _SemanticValidator:
             check_control_parameter(control_parameter)
 
     def _validate_figures(self) -> None:
-        views: dict[str, list[dict[str, Any]]] = {}
-        for figure_view in self.manifest["figureViews"]:
-            if figure_view["ref"] not in self.figures:
-                raise LimelightError(
-                    f"FigureView {figure_view['id']!r} references unknown FigureSpec {figure_view['ref']!r}"
-                )
-            views.setdefault(figure_view["ref"], []).append(figure_view)
-        for figure in self.manifest["figures"]:
+        for figure_id, package in figure_packages(self.manifest, self.datasets).items():
             try:
-                package = pfig_adapter.to_pfig(figure, views.get(figure["id"], []), self.control_parameters,
-                                               self.datasets, held=self.datasets)
                 pfig.check(package, self.datasets)
-            except (pfig.Error, pfig_adapter.AdapterError) as error:
-                raise LimelightError(f"FigureSpec {figure['id']!r}: {error}") from None
+            except pfig.Error as error:
+                raise LimelightError(f"FigureSpec {figure_id!r}: {error}") from None
 
     def _require_safe_package_path(self, path: str, context: str) -> None:
         """Every path in a manifest names a file inside the package."""
