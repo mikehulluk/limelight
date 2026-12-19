@@ -77,11 +77,6 @@ from .writer import (
     TimeSeriesArtist,
 )
 
-FORMAT_VERSION = pfig.FORMAT_VERSION
-ZIP_SUFFIX = pfig.ZIP_SUFFIX
-FOLDER_SUFFIX = pfig.FOLDER_SUFFIX
-SUFFIXES = (FOLDER_SUFFIX, ZIP_SUFFIX)
-PREVIEW = "preview.png"
 # The share groups mpl_capture names for itself, numbered from a counter for
 # the whole process; a name the script gave is none of these.
 _AUTOMATIC_SHARE_GROUP = re.compile(r"(?:panel-\d+-\d+-\d+|share-[xy]-\d+(?:-(?:col|row)\d+)?)")
@@ -100,12 +95,6 @@ def _figure_errors() -> Iterator[None]:
         raise
     except (pfig.Error, pfig_adapter.AdapterError, PackageError) as error:
         raise FigurePackageError(str(error)) from None
-
-
-def package_kind(path: str | os.PathLike[str]) -> str:
-    """"zip" or "folder" from a figure package's name; FigurePackageError for any other name."""
-    with _figure_errors():
-        return pfig.package_kind(path)
 
 
 # --- writing ----------------------------------------------------------------
@@ -164,7 +153,8 @@ def write_figure_package(
     """
 
     target = Path(path)
-    kind = package_kind(target)
+    with _figure_errors():
+        kind = pfig.package_kind(target)
     if (target.exists() or target.is_symlink()) and not overwrite:
         raise FileExistsError(f"{target} already exists; pass overwrite=True to replace it")
     # Added as a report adds it, into a project of its own that is never
@@ -734,13 +724,9 @@ def figure_from_pfig(
 
 
 __all__ = [
-    "FOLDER_SUFFIX",
-    "FORMAT_VERSION",
     "FigurePackageError",
-    "ZIP_SUFFIX",
     "add_figure_package",
     "figure_from_pfig",
-    "package_kind",
     "read_figure_package",
     "render_preview",
     "write_figure_package",

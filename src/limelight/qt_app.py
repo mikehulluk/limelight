@@ -4,7 +4,6 @@ import functools
 import base64
 import calendar
 import html
-import math
 import io
 import json
 import logging
@@ -283,15 +282,6 @@ def _figure_view_state_from_block(runtime: LimelightRuntime, block: Any) -> Stor
     if "figureView" in block:
         return _figure_view_state_from_payload(runtime, block)
     return None
-
-
-def _story_figure_view_states(runtime: LimelightRuntime, blocks: Sequence[Any]) -> list[StoryFigureViewState]:
-    states: list[StoryFigureViewState] = []
-    for block in blocks:
-        state = _figure_view_state_from_block(runtime, block)
-        if state is not None:
-            states.append(state)
-    return states
 
 
 # The figure view a Figures-tab row stands for, where the row is a view rather
@@ -1987,7 +1977,7 @@ def _draw_plot_contents(
             except ss.NotDownloaded as error:
                 # Not downloaded, and no pyramid to draw its overview from:
                 # blanked, saying so; the remote-data bar downloads it.
-                dataset_id = refs.parse_column_ref(artist["y"])[0]
+                dataset_id = refs.parse_column_ref(artist["series"])[0]
                 message = f"{dataset_id}: not downloaded - Download it from the bar above ({error})"
                 logger.warning("Figure %r panel %r not drawn: %s", figure_id, axes_spec["id"], message)
                 axes.text(0.5, 0.5, message, ha="center", va="center", wrap=True, fontproperties=text.body)
@@ -2000,7 +1990,7 @@ def _draw_plot_contents(
                 artist_start_time,
                 [
                     ("figure", figure_id),
-                    ("artist", artist.get("id") or artist["y"]),
+                    ("artist", artist.get("id") or artist["series"]),
                     ("kind", "timeSeries"),
                 ],
             )
@@ -2381,7 +2371,7 @@ def _map_scatter_points(runtime: LimelightRuntime, scatter: dict[str, Any]) -> M
 
 
 def _axes_action_plot_artist(action: Any) -> dict[str, Any] | None:
-    if "y" in action or "image" in action:
+    if "y" in action or "image" in action or "series" in action:
         return action
     return None
 
@@ -6504,7 +6494,7 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
     Returns the `SeriesPlot`, which follows the zoom until closed."""
     import lightspeed
 
-    dataset_id, column = refs.parse_column_ref(artist["y"])
+    dataset_id, column = refs.parse_column_ref(artist["series"])
     spec = runtime.datasets[dataset_id]
     report = runtime.cache_progress
     progress = (lambda done, total: report(dataset_id, column, done, total)) if report is not None else None

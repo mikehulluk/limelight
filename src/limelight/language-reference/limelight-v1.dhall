@@ -7,8 +7,6 @@ let Core       = ./limelight-v1-00-core.dhall
 
 let Document   = ./limelight-v1-01-document.dhall
 
-let Transforms = ./limelight-v1-04-transform.dhall
-
 let Figure     = ./limelight-v1-05-figure.dhall
 
 let Assets     = ./limelight-v1-06-assets.dhall
@@ -53,7 +51,6 @@ let Manifest =
 -- was added, renamed, or moved between files.
 in    Core
    // Document
-   // Transforms
    // Figure
    // Assets
    // { Manifest = Manifest }

@@ -145,7 +145,6 @@ in    { limelightVersion = "1.0"
             [] : List Limelight.MapSpec
           , formSpecs =
             [ { id = "voltage-controls"
-              , frame = None Limelight.Frame
               , title = None Text
               , caption = None Limelight.DisplayText
               , controls =

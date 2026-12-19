@@ -849,16 +849,6 @@ class LimelightRuntime:
         if maximum is not None and value > maximum:
             raise ValueError(f"{value!r} is above max {maximum!r} for control parameter {control_parameter_id!r}")
 
-    def artist_visible(self, artist: dict[str, Any]) -> bool:
-        visible_when = artist.get("visibleWhen")
-        if visible_when is None:
-            return True
-        control_parameter_id = visible_when.get("controlParameter")
-        expected_value = visible_when.get("value")
-        if control_parameter_id is None:
-            return True
-        return self.control_parameter_values.get(control_parameter_id) == expected_value
-
     @property
     def project_title(self) -> str:
         return self.manifest["project"]["title"]
@@ -1214,9 +1204,6 @@ class LimelightRuntime:
         if index is None:
             return title
         return f"{figure_spec_label(figure_spec)} {index}. {title}"
-
-    def figure_heading(self, figure_id: str) -> str:
-        return self.figure_view_heading(figure_id)
 
     def code_tokens(self, code_id: str) -> list[CodeToken] | None:
         """A code block's labelled tokens; None, set plain, when they are not declared or not readable."""

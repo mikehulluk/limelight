@@ -19,8 +19,6 @@
 
 let Core = ./limelight-v1-00-core.dhall
 
-let Transforms = ./limelight-v1-04-transform.dhall
-
 let TextControlParameterMatch = { controlParameter : Core.ControlParameterId, value : Text }
 
 -- `missingMarker` says how a missing sample (a null / NaN cell) is shown:
@@ -88,7 +86,8 @@ let ScatterArtist =
       }
 
 -- A large-series (min/max envelope) artist: one column of any dataset, drawn
--- by lightspeed from its pyramids.
+-- by lightspeed from its pyramids. `series` is that column, and is what tells
+-- it from the other artists.
 -- The envelope is drawn at one min/max bucket per pixel column; `targetBuckets`
 -- caps that, for a series that need not be drawn at full resolution.
 -- `color` is the envelope's edge lines (and the line itself once zoomed in
@@ -98,9 +97,8 @@ let ScatterArtist =
 -- missing samples draws its good ones and there is nothing to mark.
 let TimeSeriesArtist =
       { id : Core.Id
-      , y : Text
+      , series : Text
       , label : Optional Core.DisplayText
-      , transform : Transforms.Transform
       , targetBuckets : Optional Natural
       , color : Optional Text
       , fillColor : Optional Text

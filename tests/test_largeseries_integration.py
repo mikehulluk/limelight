@@ -64,8 +64,7 @@ def test_an_hdf_dataset_is_an_ssrec_naming_its_file_where_it_is(tmp_path: Path) 
     assert Path(array.file.path).resolve() == (tmp_path / "series.h5").resolve()
 
     [artist] = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    assert artist["y"] == "bigseries['value']"
-    assert artist["transform"] == "identity"
+    assert artist["series"] == "bigseries['value']"
 
 
 def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> None:
@@ -151,10 +150,3 @@ def test_a_timeseries_artist_may_draw_a_range_of_months(tmp_path: Path) -> None:
     semantic.validate_manifest_semantics(manifest, datasets)
 
 
-def test_a_timeseries_artist_with_a_transform_is_rejected(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_hdf_package(tmp_path))
-    [artist] = manifest["figures"][0]["axesSpecs"][0]["actions"]
-    artist["transform"] = "log10"
-
-    with pytest.raises(LimelightError, match="only identity is drawn"):
-        semantic.validate_manifest_semantics(manifest, datasets)

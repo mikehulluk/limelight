@@ -588,7 +588,6 @@ FONT_STYLES = {"Bold", "Italic"}
 AXIS_SCALES = {"Linear", "Log"}
 MISSING_MARKERS = {"cross", "none"}
 DRAW_STYLES = {"straight", "stepsPre", "stepsPost", "stepsMid"}
-TRANSFORMS = {"identity"}
 
 
 def _enum(dhall_type: str, choices: set[str], value: str) -> str:
@@ -1030,10 +1029,6 @@ class Panel:
     # artist on it is labelled.
     legend: bool | None = None
 
-    @property
-    def has_artists(self) -> bool:
-        return bool(self.lines or self.scatters or self.stems or self.time_series or self.images)
-
 
 def _to_lines(items: Sequence["str | tuple[str, str] | LineArtist"]) -> list["LineArtist"]:
     lines: list[LineArtist] = []
@@ -1060,9 +1055,6 @@ class TimeSeriesArtist:
     # "cross" (default) or "none": how a missing sample is shown in the raw view.
     missing_marker: str | None = None
     visible_when: "TextControlParameterMatch | None" = None
-    # The manifest's only Transform today; named here so the field is the
-    # artist's rather than the renderer's assumption.
-    transform: str = "identity"
 
 
 IMAGE_SCALES = {"linear", "log"}
@@ -1361,21 +1353,18 @@ class FormSpec:
 
     `controls` are the dropdowns and sliders that edit the project's control
     parameters. A figure can carry more than one form - a group per thing
-    being controlled - and each has its own `title`, `caption` and `id`. A
-    `frame` places the form in figure coordinates the way a panel's does.
+    being controlled - and each has its own `title`, `caption` and `id`.
     """
 
     controls: Sequence[DropdownCtrlSpec | SliderCtrlSpec] = ()
     title: str | None = None
     caption: str | None = None
     id: str | None = None
-    frame: Frame | None = None
 
     def render(self, *, default_id: str) -> str:
         return _record(
             [
                 ("id", _quote(self.id or default_id)),
-                ("frame", _optional_frame(self.frame)),
                 ("title", _optional_display_text(self.title)),
                 ("caption", _optional_display_text(self.caption)),
                 ("controls", _list([control.render() for control in self.controls], "Limelight.FormCtrlSpec")),
@@ -1536,9 +1525,8 @@ class FigureSpec:
             payload = _record(
                 [
                     ("id", _quote(artist_id)),
-                    ("y", _quote(_column_ref(time_series.data, time_series.array))),
+                    ("series", _quote(_column_ref(time_series.data, time_series.array))),
                     ("label", _optional_display_text(time_series.label)),
-                    ("transform", _enum("Transform", TRANSFORMS, time_series.transform)),
                     ("targetBuckets", _optional_natural(time_series.target_buckets)),
                     ("color", _optional_text(time_series.color)),
                     ("fillColor", _optional_text(time_series.fill_color)),

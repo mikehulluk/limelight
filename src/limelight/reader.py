@@ -107,9 +107,6 @@ class LimelightPackage:
     def __del__(self) -> None:
         self.close()
 
-    def list_files(self) -> list[str]:
-        return sorted(item.relative_to(self.root).as_posix() for item in self.root.rglob("*") if item.is_file())
-
     def package_path(self, relative_path: str | Path) -> Path:
         root = self.root.resolve()
         target = (root / relative_path).resolve()

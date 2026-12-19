@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
 import pfig
 import seriessource as ss
@@ -124,12 +124,6 @@ def control_parameter_default_min_max(data_type: dict[str, Any], kind: str) -> t
 
 def optional_field(record: dict[str, Any], field: str) -> Any | None:
     return record[field] if field in record else None
-
-
-def iter_axes_actions(axes_spec: dict[str, Any], figure_view_actions: Iterable[dict[str, Any]] = ()) -> Iterable[dict[str, Any]]:
-    yield from axes_spec["actions"]
-    for action_binding in figure_view_actions:
-        yield action_binding["action"]
 
 
 class _SemanticValidator:

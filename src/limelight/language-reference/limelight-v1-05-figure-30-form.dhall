@@ -14,7 +14,6 @@ let FormCtrlSpec = < dropdown : DropdownCtrlSpec | slider : SliderCtrlSpec >
 
 let FormSpec =
       { id : Core.Id
-      , frame : Optional Types.Frame
       , title : Optional Core.DisplayText
       , caption : Optional Core.DisplayText
       , controls : List FormCtrlSpec

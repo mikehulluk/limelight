@@ -176,10 +176,6 @@ class ResolvedFont:
     faces: tuple[FontFace, ...]
     licence: Path | None = None
 
-    @property
-    def guaranteed(self) -> bool:
-        return self.source in GUARANTEED_SOURCES
-
 
 @dataclass(frozen=True)
 class TextStyle:

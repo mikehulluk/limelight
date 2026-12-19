@@ -113,10 +113,6 @@ def tex_to_typst(tex: str) -> str:
     return converted
 
 
-class TypstImageError(Exception):
-    """Raised when a story image cannot be placed on the page."""
-
-
 @dataclass(frozen=True)
 class TypstImage:
     """A story image as the Typst document reaches it.

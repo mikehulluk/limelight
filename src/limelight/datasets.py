@@ -33,7 +33,6 @@ import re
 import shutil
 import tempfile
 from dataclasses import dataclass, field, replace
-from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 

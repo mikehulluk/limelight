@@ -25,7 +25,8 @@ def artist_kind(artist: dict[str, Any]) -> str:
     # `image` is always written, and only an image artist has it.
     if "image" in artist:
         return "image"
-    if "transform" in artist:
+    # As is `series`, which only a time series artist has.
+    if "series" in artist:
         return "timeSeries"
     if "baseline" in artist:
         return "stem"

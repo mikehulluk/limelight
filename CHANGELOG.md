@@ -84,6 +84,20 @@ versions may break things.
 - `LL verify` runs each dataset's `spec.verify()`; signatures are over
   `spec.signing_digest()`. A drawing error names its dataset.
 
+### Removed
+
+- **Reading packages written before a field existed.** A manifest without
+  `page`, `spacing`, `typography` (or its pads, maths scale, maths font or
+  syntax styles), `fonts`, `metadata`, `assets` or `codeTokens`, with one
+  `margin`, a bare `discrete` axis or a span's old `label`, is refused.
+- **`TimeSeriesArtist.transform` and the Dhall `Transform` type**: there
+  was only `identity`. A hand-written time series artist names its column
+  `series` (was `y`).
+- **`FormSpec.frame`**, which nothing read.
+- Unused helpers: `figure_package.FORMAT_VERSION`, `ZIP_SUFFIX`,
+  `FOLDER_SUFFIX`, `package_kind`; `signing.private_key_to_pem` and
+  `private_key_from_pem`; `LimelightPackage.list_files`.
+
 ### Fixed
 
 - **Story images and links whose text holds brackets**, as

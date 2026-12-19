@@ -57,31 +57,6 @@ def test_a_figure_carries_more_than_one_form(tmp_path: Path) -> None:
     assert [control["controlParameter"] for form in forms for control in form["controls"]] == ["pick", "level"]
 
 
-def test_a_form_can_be_placed_by_a_frame(tmp_path: Path) -> None:
-    project = _project()
-    project.add_figure(Figure(
-        id="fig",
-        title="Fig",
-        panels=[Panel(lines=["a"], data="src", x="t")],
-        forms=[
-            FormSpec(
-                controls=[DropdownCtrlSpec(id="pick-control", control_parameter="pick")],
-                frame=(0.7, 0.1, 0.25, 0.2),
-            )
-        ],
-    ))
-    folder = tmp_path / "pkg"
-    project.write(folder)
-
-    with open_limelight(folder) as package:
-        manifest = package.manifest_json()
-        validate_manifest_semantics(manifest, package.datasets())
-
-    [figure_spec] = manifest["figures"]
-    [form_spec] = figure_spec["formSpecs"]
-    assert form_spec["frame"] == {"left": 0.7, "bottom": 0.1, "width": 0.25, "height": 0.2}
-
-
 def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Path) -> None:
     project = _project()
     project.add_figure(Figure.line(

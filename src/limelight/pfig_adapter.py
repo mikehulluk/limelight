@@ -103,7 +103,7 @@ def artist(spec: Mapping[str, Any]) -> pfig.Line | pfig.Scatter | pfig.Stem | pf
                           vmax=spec.get("vmax"), scale=spec.get("scale"), colorbar=spec.get("colorbar"),
                           color_label=spec.get("colorLabel"), interpolation=spec.get("interpolation"),
                           aspect=spec.get("aspect"), alpha=spec.get("alpha"), missing_color=spec.get("missingColor"))
-    data, y = _column(spec["y"])
+    data, y = _column(spec["series" if kind == "timeSeries" else "y"])
 
     def same(field: str) -> str | None:
         ref = spec.get(field)
@@ -116,8 +116,6 @@ def artist(spec: Mapping[str, Any]) -> pfig.Line | pfig.Scatter | pfig.Stem | pf
         return column
 
     if kind == "timeSeries":
-        if spec.get("transform", "identity") != "identity":
-            raise AdapterError(f"artist {spec['id']!r} has transform {spec['transform']!r}; only identity is drawn")
         return pfig.TimeSeries(data=data, y=y, **common, color=spec.get("color"), fill_color=spec.get("fillColor"),
                                fill_alpha=spec.get("fillAlpha"), target_buckets=spec.get("targetBuckets"),
                                missing_marker=spec.get("missingMarker"))
@@ -179,7 +177,7 @@ def decoration(spec: Mapping[str, Any]) -> pfig.XSpan | pfig.YSpan | pfig.Rect |
 
 
 def _is_artist(action: Mapping[str, Any]) -> bool:
-    return "y" in action or "image" in action
+    return "y" in action or "image" in action or "series" in action
 
 
 class _Figure:

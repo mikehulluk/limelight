@@ -554,12 +554,6 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
     assert axes_spec["xAxis"]["id"] == "time-axis" and axes_spec["yAxis"]["id"] == "value-axis"
 
 
-def test_a_time_series_artist_names_its_transform() -> None:
-    from limelight.writer import TimeSeriesArtist
-
-    assert TimeSeriesArtist(data="src", array="y").transform == "identity"
-
-
 @pytest.mark.parametrize("panel", [1, 2])
 def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path, panel: int) -> None:
     """Only the bottom of stacked panels labels the shared x-axis, but a view

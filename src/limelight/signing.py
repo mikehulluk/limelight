@@ -12,7 +12,6 @@ from cryptography.hazmat.primitives.serialization import (
     NoEncryption,
     PrivateFormat,
     PublicFormat,
-    load_pem_private_key,
 )
 
 if TYPE_CHECKING:
@@ -52,22 +51,6 @@ def generate_ed25519_keypair() -> tuple[bytes, bytes]:
     )
     public_bytes = public_key.public_bytes(encoding=Encoding.Raw, format=PublicFormat.Raw)
     return private_bytes, public_bytes
-
-
-def private_key_to_pem(private_key_bytes: bytes) -> str:
-    private_key = Ed25519PrivateKey.from_private_bytes(private_key_bytes)
-    return private_key.private_bytes(
-        encoding=Encoding.PEM, format=PrivateFormat.PKCS8, encryption_algorithm=NoEncryption()
-    ).decode("ascii")
-
-
-def private_key_from_pem(pem_text: str) -> bytes:
-    private_key = load_pem_private_key(pem_text.encode("ascii"), password=None)
-    if not isinstance(private_key, Ed25519PrivateKey):
-        raise SigningError("PEM does not contain an Ed25519 private key")
-    return private_key.private_bytes(
-        encoding=Encoding.Raw, format=PrivateFormat.Raw, encryption_algorithm=NoEncryption()
-    )
 
 
 def sign_document(
