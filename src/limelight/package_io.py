@@ -8,6 +8,7 @@ Figure packages are pfig's (`figure_package.py`), which writes its own.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import secrets
 import shutil
@@ -27,6 +28,15 @@ class PackageError(LimelightError):
 
 
 # --- writing ----------------------------------------------------------------
+
+
+def sha256_of_file(path: Path) -> str:
+    """The SHA-256 of the file at `path`, as lower-case hex."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 @contextlib.contextmanager

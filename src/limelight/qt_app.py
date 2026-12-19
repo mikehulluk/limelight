@@ -1362,7 +1362,9 @@ class _InstallerDownloadTask(QRunnable):
         try:
             expected = updates.expected_sha256(self.release, self.asset_name)
             updates.download(self.url, self.destination, progress=self.signals.progress.emit)
-            if expected is not None and updates.sha256_of(self.destination) != expected:
+            from .package_io import sha256_of_file
+
+            if expected is not None and sha256_of_file(self.destination) != expected:
                 self.destination.unlink(missing_ok=True)
                 raise updates.UpdateError(
                     f"{self.asset_name} did not match the release's published checksum; not installing it."

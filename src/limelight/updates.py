@@ -19,7 +19,6 @@ point at the download. Nothing here touches Qt: the window drives it.
 from __future__ import annotations
 
 import enum
-import hashlib
 import json
 import os
 import importlib.util
@@ -283,14 +282,6 @@ def parse_sha256sums(text: str) -> dict[str, str]:
             continue
         digests[name.lstrip("*").strip()] = digest.lower()
     return digests
-
-
-def sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def download_directory() -> Path:

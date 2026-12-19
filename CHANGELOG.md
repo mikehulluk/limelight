@@ -24,6 +24,15 @@ versions may break things.
 
 ### Changed
 
+- **`hdf_dataset` is `ss.from_hdf5`'s spec** with labels, descriptions,
+  nullability, a column of a 2-D dataset, a title, provenance, signatures
+  and a URL added. Evenly spaced rows are `step=` (with `start=`), as there:
+  `step="1 ms"` for `x=ss.Range(0, "1/1000"), x_column=ss.Column("time",
+  "double", unit="s")`. Left out, `status_codes` are seriessource's
+  valid/invalid.
+- **Limelight's cache folder is `limelight` in the user's cache folder**
+  (`ss.user_cache_folder()`, beside seriessource's and lightspeed's), unless
+  `LIMELIGHT_CACHE_DIR` names one. On Windows it was `Limelight\Cache`.
 - **A panel's artists are one ordered list,** drawn in that order:
   `Panel(artists=[...])` (was `lines=`, `scatters=`, `stems=`,
   `time_series=` and `images=`, drawn by kind) and `Figure.line(...,

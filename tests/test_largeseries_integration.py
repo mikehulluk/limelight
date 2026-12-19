@@ -28,7 +28,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
         id="bigseries",
         hdf5_path=h5_path,
         y_arrays=[hdf_array("value", "/y")],
-        x=ss.Range(0, 1), x_column=ss.Column("time", "double", unit="ms"),
+        step="1 ms", start="0 ms",
     ))
     project.add_figure(Figure.line(
         id="fig1",

@@ -182,7 +182,9 @@ def test_sha256sums_are_parsed_and_files_hashed(tmp_path: Path) -> None:
 
     payload = tmp_path / "blob"
     payload.write_bytes(b"limelight")
-    assert updates.sha256_of(payload) == hashlib.sha256(b"limelight").hexdigest()
+    from limelight.package_io import sha256_of_file
+
+    assert sha256_of_file(payload) == hashlib.sha256(b"limelight").hexdigest()
 
 
 @pytest.fixture(scope="module")

@@ -78,14 +78,6 @@ class ConvertedImage:
         return _SUFFIXES[self.format]
 
 
-def sha256_of_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def check_svg_is_safe(source: bytes) -> None:
     """Refuse an SVG that holds script, or refers to anything outside itself."""
 
@@ -315,6 +307,8 @@ def convert_image(
 
     if path.suffix.lower() == ".svg":
         return _convert_svg(path, max_width=max_width, format=format, quality=quality)
+
+    from .package_io import sha256_of_file
 
     source_sha256 = sha256_of_file(path)
 

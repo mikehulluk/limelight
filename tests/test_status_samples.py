@@ -95,16 +95,9 @@ def test_a_dataset_without_status_has_none(tmp_path: Path) -> None:
     assert not dataset.spec.status_codes and not part.status
 
 
-@pytest.mark.parametrize(
-    "codes",
-    [
-        [],
-        [*CODES, StatusCode(1, "skip", "Again")],
-    ],
-)
-def test_the_writer_refuses_a_code_table_the_file_or_viewer_cannot_honour(tmp_path: Path, codes) -> None:
+def test_the_writer_refuses_a_code_table_that_says_a_code_twice(tmp_path: Path) -> None:
     with pytest.raises(LimelightError, match="hdf dataset 'rec'"):
-        _project(_recording(tmp_path / "rec.h5"), codes=codes)
+        _project(_recording(tmp_path / "rec.h5"), codes=[*CODES, StatusCode(1, "skip", "Again")])
 
 
 def test_a_bad_colour_is_refused_where_the_code_is_made() -> None:
@@ -119,9 +112,8 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
         handle["/short_status"] = np.zeros((10, 3), dtype=np.uint8)
     with pytest.raises(LimelightError, match="different numbers of rows"):
         _project(h5, status="/short_status")
-    # A float status is refused when the dataset is made: seriessource's
-    # checked() opens each array at its column's type.
-    with pytest.raises(LimelightError, match="integer column cannot be read from"):
+    # A float status is refused when the dataset is made (ss.from_hdf5).
+    with pytest.raises(LimelightError, match="status codes are integers"):
         _project(h5, status="/float_status")
 
 

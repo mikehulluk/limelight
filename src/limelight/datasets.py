@@ -272,35 +272,18 @@ def hdf_array(
                         categories=categories)
 
 
-def _hdf_dtype(path: Path, spec: HdfArraySpec) -> str:
-    import h5py
-
-    with h5py.File(path, "r") as handle:
-        found = handle.get(spec.dataset)
-        if not isinstance(found, h5py.Dataset):
-            raise LimelightError(f"{path} has no dataset {spec.dataset}")
-        if h5py.check_string_dtype(found.dtype) is not None:
-            return "text"
-        stored = found.dtype
-    if spec.categories is not None:
-        return "category"
-    dtypes = {"f": "double", "i": "integer", "u": "natural", "b": "boolean"}
-    if stored.kind not in dtypes:
-        raise LimelightError(f"{path}: {spec.dataset} holds {stored} values; give hdf_array its dtype")
-    return dtypes[stored.kind]
-
-
 def hdf_dataset(
     *,
     id: str,
     hdf5_path: str | os.PathLike[str] | None = None,
     y_arrays: Sequence[HdfArraySpec | tuple[str, str]],
-    x: str | ss.Range | None = None,
-    x_column: ss.Column | None = None,
+    x: str | None = None,
+    step: Any = None,
+    start: Any = None,
     title: str | None = None,
     provenance: Any = None,
     signers: Sequence[tuple[str, bytes]] = (),
-    status_codes: Sequence[ss.StatusCode] = (),
+    status_codes: Sequence[ss.StatusCode] | None = None,
     url: str | None = None,
     sha256: str | None = None,
     size_bytes: int | None = None,
@@ -310,14 +293,21 @@ def hdf_dataset(
     A package written as a folder names the file where it is; one written as
     a zip (or `LL bundle`d) holds a copy.
 
+    The spec is `ss.from_hdf5`'s: a column's type is its dataset's unless
+    `hdf_array` says it, and `x` names one of `y_arrays`, or `step` (with
+    `start`) makes evenly spaced rows, as there. To it this adds each
+    column's label, description and nullability, a column of a 2-D dataset,
+    a title, provenance and signatures.
+
     With `url` the file is downloaded by readers from there: `hdf5_path` is a
     copy of it to check now, or, left out, the file is downloaded once
     (`ss.fetch`, asking nothing) to be checked; `sha256` and `size_bytes` are
     then the file's, as `ss.Url` needs them.
 
     `status_codes` (`ss.StatusCode`) say what the codes in the arrays'
-    `status` datasets mean. `x` and `x_column` are as `csv_dataset`'s: `x`
-    names one of `y_arrays`, or is an `ss.Range`."""
+    `status` datasets mean; left out, seriessource's valid/invalid."""
+    from .package_io import sha256_of_file
+
     arrays = [entry if isinstance(entry, HdfArraySpec) else hdf_array(*entry) for entry in y_arrays]
     if not arrays:
         raise ValueError(f"hdf dataset {id!r} has no arrays")
@@ -325,7 +315,7 @@ def hdf_dataset(
     if url is not None:
         if hdf5_path is not None:
             local = Path(hdf5_path)
-            sha256 = sha256 or _file_sha256(local)
+            sha256 = sha256 or sha256_of_file(local)
             size_bytes = local.stat().st_size if size_bytes is None else size_bytes
         if sha256 is None or size_bytes is None:
             raise ValueError(f"hdf dataset {id!r}: a url with no local copy needs its sha256 and size_bytes")
@@ -336,25 +326,34 @@ def hdf_dataset(
     if hdf5_path is None:
         raise ValueError(f"hdf dataset {id!r}: give hdf5_path, or a url")
     path = Path(os.path.abspath(hdf5_path))
+    given = {spec.name: spec for spec in arrays}
     try:
-        columns = [ss.Column(spec.name, spec.dtype or _hdf_dtype(path, spec), label=spec.label, unit=spec.unit,
-                             description=spec.description, nullable=spec.nullable, categories=spec.categories)
-                   for spec in arrays]
-        files: dict[str, Any] = {spec.name: ss.Hdf5(path, spec.dataset, column=spec.column) for spec in arrays}
-        if isinstance(x, ss.Range):
-            column = x_column if x_column is not None else ss.Column("time", _range_type(x))
-            columns.insert(0, column)
-            files = {column.name: x, **files}
-            x = column.name
-        elif x_column is not None:
-            raise ValueError(f"hdf dataset {id!r}: x_column is the column of a range x; x={x!r} is not an ss.Range")
-        part = ss.Part(
-            arrays=files,
-            status={spec.name: ss.Hdf5(path, spec.status, column=spec.status_column)
-                    for spec in arrays if spec.status is not None} or None,
-        )
-        spec = ss.RecordingSpec(id, [ss.Table(id, columns, [part], x=x)], title=title,
-                                provenance=provenance_of(provenance), status_codes=list(status_codes) or None).checked()
+        made = ss.from_hdf5(
+            path, {spec.name: spec.dataset for spec in arrays},
+            status={spec.name: spec.status for spec in arrays if spec.status is not None} or None,
+            x=x, step=step, start=start,
+            types={spec.name: spec.dtype for spec in arrays if spec.dtype is not None} or None,
+            units={spec.name: spec.unit for spec in arrays if spec.unit is not None} or None,
+            categories={spec.name: spec.categories for spec in arrays if spec.categories is not None} or None,
+            codes=None if status_codes is None else list(status_codes), id=id)
+        (table,) = made.tables
+        (part,) = table.parts
+
+        def described(column: ss.Column) -> ss.Column:
+            spec = given.get(column.name)
+            if spec is None:
+                return column
+            return replace(column, label=spec.label, description=spec.description, nullable=spec.nullable)
+
+        part = replace(
+            part,
+            arrays={name: array if name not in given else replace(array, column=given[name].column)
+                    for name, array in part.arrays.items()},
+            status=None if part.status is None else {name: replace(array, column=given[name].status_column)
+                                                     for name, array in part.status.items()})
+        spec = replace(made, title=title, provenance=provenance_of(provenance),
+                       tables=[replace(table, name=id, columns=[described(column) for column in table.columns],
+                                       parts=[part])]).checked()
         if remote is not None:
             spec = _from_url(spec, remote)
         if signers:
@@ -362,16 +361,6 @@ def hdf_dataset(
     except ss.Error as error:
         raise LimelightError(f"hdf dataset {id!r}: {error}") from error
     return Dataset(spec)
-
-
-def _range_type(x: ss.Range) -> str:
-    """The type of the column a range x is, as `RecordingWriter.table` gives it."""
-    if re.match(r"^\d{4}-\d{2}-\d{2}T", x.start):
-        return "datetime"
-    match = re.match(r"^\d+ (day|week|month|quarter|year)s?$", x.step)
-    if match:
-        return "date" if match.group(1) == "day" else "calendarPeriod"
-    return "double"
 
 
 def _from_url(spec: ss.RecordingSpec, remote: ss.Url) -> ss.RecordingSpec:
@@ -384,16 +373,6 @@ def _from_url(spec: ss.RecordingSpec, remote: ss.Url) -> ss.RecordingSpec:
                                     for part in table.parts])
               for table in spec.tables]
     return replace(spec, tables=tables)
-
-
-def _file_sha256(path: Path) -> str:
-    import hashlib
-
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 # --- a dataset ----------------------------------------------------------------
