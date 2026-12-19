@@ -222,15 +222,28 @@ def test_the_runtime_resolves_a_token_from_the_settings_then_the_document(tmp_pa
     assert (style.colour, style.weight) == ("#7a3e9d", 700)
 
 
-def test_unusable_settings_syntax_is_set_aside(tmp_path: Path, monkeypatch, caplog) -> None:
+def test_unusable_settings_syntax_is_refused(tmp_path: Path, monkeypatch) -> None:
     from limelight import app
 
     monkeypatch.setattr(app, "load_settings", lambda: {"syntax": {"keyword": {"colour": "red"}}})
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
-        runtime = app.LimelightRuntime(opened, opened.manifest_json())
-    assert runtime.syntax_overrides == ()
-    assert "Ignoring the syntax styles" in caplog.text
+        with pytest.raises(LimelightError, match="limelight-setting.json"):
+            app.LimelightRuntime(opened, opened.manifest_json())
+
+
+def test_settings_are_read_from_the_config_folder_only(tmp_path: Path, monkeypatch) -> None:
+    from limelight import settings
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "config"))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "limelight-setting.json").write_text('{"pdf": {"rollingBuild": true}}', encoding="utf-8")
+    assert settings.load_settings() == {}
+    settings.settings_path().parent.mkdir(parents=True)
+    settings.settings_path().write_text("[]", encoding="utf-8")
+    with pytest.raises(LimelightError, match="not an object of settings"):
+        settings.load_settings()
 
 
 # --- System and bundled fonts ---------------------------------------------

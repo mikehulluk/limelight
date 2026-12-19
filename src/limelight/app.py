@@ -71,13 +71,15 @@ GUI_MISSING_MESSAGE = (
 
 
 def _syntax_overrides() -> tuple[SyntaxStyle, ...]:
-    """The settings file's syntax styles; a file that cannot be read is reported and set aside."""
+    """The settings file's syntax styles; a file that cannot be read raises, as it does for `LL`."""
 
+    from .settings import settings_path
+
+    settings = load_settings()
     try:
-        return syntax_overrides_from_settings(load_settings())
+        return syntax_overrides_from_settings(settings)
     except (LimelightError, ValueError) as error:
-        logger.warning("Ignoring the syntax styles in limelight-setting.json: %s", error)
-        return ()
+        raise LimelightError(f"{settings_path()}: {error}") from None
 
 
 def run_app(path: str | None = None, *, debug_timing: bool = False, dbg_server_port: int | None = None) -> None:

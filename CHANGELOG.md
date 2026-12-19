@@ -24,6 +24,10 @@ versions may break things.
 
 ### Changed
 
+- **`limelight-setting.json` is read from the user's config folder only**
+  (`~/.config/limelight/`, `%APPDATA%\limelight\`), not the current folder or
+  home; and one that cannot be used is refused by the app as by `LL` (the
+  app used to log it and carry on).
 - **One way to make a view: `fig.view(id=...)`,** added with
   `project.add_figure_view(view)`. `fig` is a built or captured figure, or
   the `FigureSpec` that `add_figure`/`add_figure_package` returned (which

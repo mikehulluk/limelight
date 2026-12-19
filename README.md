@@ -212,7 +212,8 @@ Tokens are labelled in three places:
   screen; in the PDF Typst highlights it by its language.
 
 A reader can override any style by name in the `syntax` object of their
-`limelight-setting.json`, for instance `{"syntax": {"keyword": {"colour":
+`limelight-setting.json` (in the user's config folder,
+`~/.config/limelight/` or `%APPDATA%\limelight\`), for instance `{"syntax": {"keyword": {"colour":
 "#d73a49", "weight": 700}}}`; File › Document Information lists every style
 and where each property came from.
 
