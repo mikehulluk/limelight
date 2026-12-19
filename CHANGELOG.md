@@ -287,6 +287,11 @@ versions may break things.
   h))`, and `plt.subplots` under `capture()`, record `h / w` as the figure's
   aspect; its width is still the column's. It was dropped, so the figure was
   drawn at the default aspect. `configure(size=...)` still wins.
+- **A labelled GeoJSON layer is in the map's legend**, as a patch in its
+  colours. matplotlib makes no legend entry for the layer's shapes, so it
+  was left out, with a warning on every build. A map with nothing labelled
+  no longer asks for an empty legend. A layer's document holds only the
+  colours its author set; the defaults are the renderer's alone.
 
 ## [0.0.29] - 2026-12-06
 

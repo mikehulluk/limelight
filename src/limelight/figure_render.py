@@ -25,7 +25,7 @@ import matplotlib.dates as mdates
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.collections import PatchCollection
 from matplotlib.figure import Figure as MatplotlibFigure
-from matplotlib.patches import Polygon
+from matplotlib.patches import Patch, Polygon
 from matplotlib.ticker import FixedFormatter, FixedLocator, FuncFormatter, LogLocator, MultipleLocator, NullFormatter
 
 from . import panel_render
@@ -705,9 +705,13 @@ def _draw_map_contents(
 ) -> None:
     has_data = False
     text = runtime.figure_text()
-    # The GeoJSON layers under the points, as the format draws them.
+    # The GeoJSON layers under the points, as the format draws them; a
+    # labelled one is in the legend, first, by a patch of its colours.
+    layer_handles = []
     for layer in map_spec.layers:
-        _draw_geojson_layer(runtime, axes, layer)
+        handle = _draw_geojson_layer(runtime, axes, layer)
+        if handle is not None:
+            layer_handles.append(handle)
         has_data = True
     for points in map_spec.points:
         map_series = _map_scatter_points(runtime, points)
@@ -731,7 +735,10 @@ def _draw_map_contents(
     text.style_ticks(axes)
     axes.set_aspect("equal", adjustable="box")
     axes.grid(True, color="#dddddd", linewidth=0.6)
-    text.add_legend(axes, loc="best")
+    handles, labels = axes.get_legend_handles_labels()
+    handles = [*layer_handles, *handles]
+    if handles:
+        text.add_legend(axes, handles, [*(handle.get_label() for handle in layer_handles), *labels], loc="best")
 
 
 def _draw_map_scatter(axes: Any, points: pfig.MapPoints, series: "MapScatterSeries", text: FigureText) -> None:
@@ -780,25 +787,32 @@ def _draw_map_scatter(axes: Any, points: pfig.MapPoints, series: "MapScatterSeri
         )
 
 
-def _draw_geojson_layer(runtime: LimelightRuntime, axes: Any, layer: pfig.GeoJsonLayer) -> None:
+# A GeoJSON layer's look where it says none.
+GEOJSON_FILL = "#eeeeee"
+GEOJSON_STROKE = "#888888"
+GEOJSON_ALPHA = 0.75
+GEOJSON_LINE_WIDTH = 0.7
+
+
+def _draw_geojson_layer(runtime: LimelightRuntime, axes: Any, layer: pfig.GeoJsonLayer) -> Patch | None:
+    """Draw the layer's shapes; return, for a labelled layer with any, the
+    legend's handle for it (matplotlib makes none for a PatchCollection)."""
     geojson = json.loads(runtime.package.read_text(layer.file))
     patches = []
     for ring in _geojson_polygon_rings(geojson):
         if len(ring) >= 3:
             patches.append(Polygon(ring, closed=True))
     if not patches:
-        return
-    collection = PatchCollection(
-        patches,
-        facecolor=layer.fill or "#eeeeee",
-        edgecolor=layer.stroke or "#888888",
-        linewidths=0.7,
-        alpha=layer.alpha if layer.alpha is not None else 0.75,
-        zorder=1,
-        label=layer.label or "_nolegend_",
-    )
-    axes.add_collection(collection)
+        return None
+    look = {
+        "facecolor": layer.fill or GEOJSON_FILL,
+        "edgecolor": layer.stroke or GEOJSON_STROKE,
+        "linewidth": GEOJSON_LINE_WIDTH,
+        "alpha": layer.alpha if layer.alpha is not None else GEOJSON_ALPHA,
+    }
+    axes.add_collection(PatchCollection(patches, **look, zorder=1, label="_nolegend_"))
     axes.autoscale_view()
+    return Patch(**look, label=layer.label) if layer.label else None
 
 
 def _geojson_polygon_rings(geojson: dict[str, Any]) -> list[list[tuple[float, float]]]:

@@ -1021,13 +1021,15 @@ def map_action_add_geojson_layer(
     *,
     file: str | Path,
     label: str | None = None,
-    fill: str | None = "#eeeeee",
-    stroke: str | None = "#888888",
-    alpha: float | None = 0.75,
+    fill: str | None = None,
+    stroke: str | None = None,
+    alpha: float | None = None,
 ) -> MapAction:
     """A layer of GeoJSON shapes drawn under the map's points. `file` is the
     `.geojson` file on disk, read now; the report holds it as `maps/<its name>`,
-    as a figure package does."""
+    as a figure package does. Left unset, `fill`, `stroke` and `alpha` are
+    the renderer's (light grey, mid grey, 0.75). A labelled layer is in the
+    map's legend."""
     source = Path(file)
     if source.suffix != ".geojson":
         raise ValueError(f"a GeoJSON layer's file is a .geojson file, not {source.name!r}")

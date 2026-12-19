@@ -70,3 +70,48 @@ def test_a_figure_package_carries_its_geojson_layer_into_a_report(tmp_path: Path
         [figure] = written.figures().values()
         [layer] = figure.figure.map.layers
         assert layer.file == "maps/s.geojson"
+
+
+# --- drawing a layer ------------------------------------------------------------
+
+SQUARE = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {}, "geometry": {
+    "type": "Polygon", "coordinates": [[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0], [0.0, 0.0]]]}}]}
+
+
+def _drawn_map(tmp_path: Path, **layer):
+    import warnings
+
+    from limelight.app import LimelightRuntime
+    from limelight.figure_render import static_figure_view
+
+    shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)
+    project = LimelightProject(title="t", authors=["tests"])
+    project.add_figure(Figure(id="map", title="Map", map_specs=[MapSpec(actions=[
+        map_action_add_geojson_layer(file=shapes, **layer)])]))
+    with open_limelight(project.write(tmp_path / "r.llf")) as package:
+        manifest, _ = package.checked()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            return static_figure_view(LimelightRuntime(package, manifest), "map", figure_view_index=None,
+                                      figure_view_actions=(), parameter_values={}, width=600, height=400,
+                                      layout_dpi=96)
+
+
+def test_a_labelled_layer_is_in_the_legend_in_its_colours(tmp_path: Path) -> None:
+    from matplotlib.colors import to_hex
+
+    figure = _drawn_map(tmp_path, label="Land", fill="#336699", stroke="#112233")
+    legend = figure.axes[0].get_legend()
+    assert [text.get_text() for text in legend.get_texts()] == ["Land"]
+    [handle] = legend.legend_handles
+    assert (to_hex(handle.get_facecolor()), to_hex(handle.get_edgecolor())) == ("#336699", "#112233")
+
+
+def test_an_unlabelled_layer_is_not(tmp_path: Path) -> None:
+    assert _drawn_map(tmp_path).axes[0].get_legend() is None
+
+
+def test_a_layer_holds_only_the_colours_its_author_set(tmp_path: Path) -> None:
+    shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)
+    layer = map_action_add_geojson_layer(file=shapes, label="Land").model
+    assert (layer.fill, layer.stroke, layer.alpha) == (None, None, None)
