@@ -1,0 +1,11 @@
+# Images: a photograph read from a PNG, and a spectrogram of a recorded
+# signal shown above the signal on one time axis. The data once, a step per
+# figure, then the report.
+Import("env")
+
+data = env.Data("build_data.py", ["photo", "signal"], ["common.py", "raw/photo.png"], csv=False,
+                also=["_build/data/signal.h5"])
+photo = env.Step("build_figure_photo.py", "_build/figures/photo.pfig", ["common.py", data["photo"]])
+spectrogram = env.Step("build_figure_spectrogram.py", "_build/figures/spectrogram.pfig",
+                       ["common.py", data["signal"]])
+env.Report("example60-images", ["common.py", "story.md", data["signal"], photo, spectrogram])
