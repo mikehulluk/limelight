@@ -47,7 +47,7 @@ def test_a_rollover_step_run_again_writes_the_same_files(tmp_path: Path) -> None
     def record() -> list[str]:
         folder = fresh_folder(tmp_path / "rig")
         with ss.RecordingWriter(folder, rollover=ss.EveryRows(5), name="rig-{n:03d}") as out:
-            out.table("t", x=ss.Range("2026-12-18T09:00:00Z", "1 s"), columns=[ss.Column("x", "double")])
+            out.table("t", step="1 s", start="2026-12-18T09:00:00Z", columns=[ss.Column("x", "double")])
             out.write("t", {"x": np.arange(12.0)})
         return sorted(item.name for item in folder.iterdir())
 

@@ -123,7 +123,7 @@ def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: s
     with open_limelight(report) as opened:
         [spec] = opened.datasets().values()
     assert len(source["y"]) == mpl_capture.LARGE_SERIES_POINTS
-    assert spec.identity() == source.spec.identity()
+    assert spec.data_sha256() == source.spec.data_sha256()
 
 
 def test_hdf5_is_stored_uncompressed_in_a_zip(tmp_path: Path) -> None:
@@ -341,7 +341,7 @@ def test_the_document_gives_each_datasets_full_data_sha256(tmp_path: Path) -> No
     assert document["pfig"] == 3
     [entry] = document["datasets"]
     assert len(entry["dataSha256"]) == 64
-    assert entry["dataSha256"] == read_figure_package(package).held["sine-data"].identity()
+    assert entry["dataSha256"] == read_figure_package(package).held["sine-data"].data_sha256()
 
 
 # --- a package from somewhere else ------------------------------------------

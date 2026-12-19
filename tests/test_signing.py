@@ -103,7 +103,7 @@ def test_a_changed_title_breaks_the_dataset_signature(tmp_path: Path) -> None:
     folder = _signed_package(tmp_path)
     path = folder / "datasets" / "prices.ssrec"
     spec = ss.load(path)
-    replace(spec, title="Not what alice signed").save(path)
+    replace(spec, title="Not what alice signed").save(path, overwrite=True)
 
     [check] = _checks(folder)
 

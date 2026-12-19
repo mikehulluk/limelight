@@ -1,5 +1,5 @@
 """Remote (`url`) data through seriessource (5.5, 15.4): the writer records
-the url, its SHA-256 and size; the app reads with `ss.downloads("never")`
+the url, its SHA-256 and size; the app reads with `ss.downloads.mode("never")`
 and downloads only through its windows, asking per host; `verify` leaves a
 file not downloaded UNCHECKED; host decisions live in seriessource's
 hosts.json. The protocol (sign-in, redirects, retries, tokens) is
@@ -32,9 +32,9 @@ URL = "https://data.example.org/recordings/rec.h5"
 @pytest.fixture(autouse=True)
 def isolated_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    previous = ss.downloads()
+    previous = ss.downloads.mode()
     yield
-    ss.downloads(previous)
+    ss.downloads.mode(previous)
 
 
 def _h5(path: Path) -> Path:
@@ -76,7 +76,7 @@ def test_the_writer_records_url_digest_and_size_and_leaves_the_file_out(tmp_path
     [file] = datasets["rec"].urls()
     assert file == _url(h5)
     # Checked like any array (15.2): the url's blocks were read from the local copy.
-    assert datasets["rec"].tables[0].parts[0].known_count() == 1000
+    assert datasets["rec"].tables[0].row_count == 1000
     if name.endswith(".limelight"):
         with zipfile.ZipFile(folder) as archive:
             assert [n for n in archive.namelist() if n.startswith("datasets/")] == ["datasets/rec.ssrec"]
@@ -108,7 +108,7 @@ def test_only_an_https_url_is_accepted(tmp_path: Path) -> None:
 def test_the_runtime_reads_without_downloading(tmp_path: Path, https_server) -> None:
     folder, h5 = _package(tmp_path)
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
-    ss.downloads("never")
+    ss.downloads.mode("never")
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
         try:
@@ -117,7 +117,7 @@ def test_the_runtime_reads_without_downloading(tmp_path: Path, https_server) -> 
             preview = runtime.table_preview("rec", None)
             assert preview.rows == [] and URL in preview.unavailable
             assert https_server.seen == []
-            ss.fetch(url)
+            ss.downloads.fetch(url)
             preview = runtime.table_preview("rec", None, limit=3)
             assert [row[-1] for row in preview.rows] == ["0.0", "1.0", "2.0"]
         finally:
@@ -131,7 +131,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
     from limelight.figure_render import render_figure_view
 
     folder, _ = _package(tmp_path)
-    ss.downloads("never")
+    ss.downloads.mode("never")
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
         try:
@@ -227,9 +227,9 @@ def test_the_settings_dialog_lists_and_forgets_hosts(qt_app) -> None:
 def test_downloaded_data_can_be_deleted(tmp_path: Path, https_server) -> None:
     h5 = _h5(tmp_path / "rec.h5")
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
-    ss.fetch(_url(h5))
+    ss.downloads.fetch(_url(h5))
     assert _url(h5).downloaded()
-    ss.delete_downloads()
+    ss.downloads.delete_all()
     assert not _url(h5).downloaded()
 
 

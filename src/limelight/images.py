@@ -195,7 +195,7 @@ def _convert_svg(
 ) -> ConvertedImage:
     """Return the SVG's reader image, cached by source, renderer, and settings, and the SVG to print."""
 
-    from .cachedir import cache_lock, resolve_cache_dir
+    from .cachefolder import cache_lock, resolve_cache_folder
 
     source = path.read_bytes()
     source_sha256 = hashlib.sha256(source).hexdigest()
@@ -209,9 +209,9 @@ def _convert_svg(
 
     cache_key_source = "\0".join((SVG_CONVERTER_VERSION, typst_version, source_sha256, str(max_width)))
     cache_key = hashlib.sha256(cache_key_source.encode("utf-8")).hexdigest()
-    cache_root = resolve_cache_dir() / "svg-derivatives"
+    cache_root = resolve_cache_folder() / "svg-derivatives"
     png_path = cache_root / f"{cache_key}.png"
-    with cache_lock(resolve_cache_dir(), f"svg-derivative-{cache_key}"):
+    with cache_lock(resolve_cache_folder(), f"svg-derivative-{cache_key}"):
         cached_png = _read_cached_image(png_path)
         if cached_png is None:
             rendered_png, rendered_width, rendered_height = _render_svg(source, max_width)

@@ -301,7 +301,7 @@ def test_a_retitled_dataset_does_not_make_its_figures_stale(tmp_path: Path) -> N
     simulation = read_dataset(_package(tmp_path))
     figure_package = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
     retitled = tmp_path / "simulation.ssrec"
-    replace(ss.load(retitled), title="A better title").save(retitled)
+    replace(ss.load(retitled), title="A better title").save(retitled, overwrite=True)
     assert read_dataset(retitled).spec.title == "A better title"
     project = _report(retitled)
     project.add_figure_package(figure_package)

@@ -23,13 +23,13 @@ def _two_part_recording(folder: Path, *, second_start: str) -> Path:
     parts = []
     for number, start in enumerate(("2026-12-18T09:00:00Z", second_start)):
         with ss.RecordingWriter(folder / f"p{number}.csv", id="p") as out:
-            out.table("p", x=ss.Range(start, "1 s"), columns=[ss.Column("y", "double")])
+            out.table("p", step="1 s", start=start, columns=[ss.Column("y", "double")])
             out.write("p", {"y": np.arange(3.0) + 10 * number})
         [part] = out.spec.tables[0].parts
         parts.append(part)
-    table = ss.Table("p", out.spec.tables[0].columns, parts, x="time")
+    table = ss.Table("p", columns=out.spec.tables[0].columns, parts=parts, x="time")
     path = folder / "p.ssrec"
-    ss.RecordingSpec("p", [table]).checked().save(path)
+    ss.RecordingSpec("p", tables=[table]).checked().save(path)
     return path
 
 

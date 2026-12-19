@@ -103,7 +103,7 @@ def _svg(tmp_path: Path, body: str) -> Path:
 
 def test_an_svg_becomes_a_png_and_ships_itself_to_print(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("typst")
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / "cache"))
 
     converted = convert_image(_svg(tmp_path, SVG_DIAGRAM))
 
@@ -119,7 +119,7 @@ def test_an_svg_is_a_pixel_to_a_css_pixel_and_never_wider_than_asked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pytest.importorskip("typst")
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / "cache"))
     in_millimetres = (
         "<svg xmlns='http://www.w3.org/2000/svg' width='50.8mm' height='25.4mm'><rect width='9' height='9'/></svg>"
     )
@@ -142,7 +142,7 @@ def test_an_svg_is_drawn_once_and_then_cached(tmp_path: Path, monkeypatch: pytes
     pytest.importorskip("typst")
     from limelight import images
 
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / "cache"))
     svg = _svg(tmp_path, SVG_DIAGRAM)
     first = convert_image(svg)
     monkeypatch.setattr(images, "_render_svg", lambda *args: pytest.fail("drawn again"))
@@ -165,7 +165,7 @@ application = QApplication([])
 label = QLabel("drawn")
 print(type(application).__name__)
 """
-    environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "LIMELIGHT_CACHE_DIR": str(tmp_path / "cache")}
+    environment = {**os.environ, "QT_QPA_PLATFORM": "offscreen", "LIMELIGHT_CACHE_FOLDER": str(tmp_path / "cache")}
     result = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, env=environment, timeout=120)
 
     assert result.returncode == 0, result.stderr

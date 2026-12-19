@@ -20,7 +20,7 @@ from limelight.cli import main as cli_main
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / "cache"))
     yield
     plt.close("all")
 

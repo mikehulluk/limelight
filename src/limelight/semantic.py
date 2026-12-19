@@ -79,7 +79,7 @@ def check_figures(figures: dict[str, pfig.FigurePackage], datasets: dict[str, An
     parameters: dict[str, tuple[str, pfig.Parameter]] = {}
     for figure_id, package in figures.items():
         try:
-            pfig.check(package, datasets)
+            pfig.check(package, list(datasets.values()))
         except pfig.Error as error:
             raise LimelightError(f"figure {figure_id!r}: {error}") from None
         for view in package.views:

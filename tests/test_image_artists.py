@@ -292,7 +292,7 @@ def test_an_image_beside_a_shared_datasets_series_is_found(tmp_path: Path):
     # recordings capture wrote by the figure's own dataset id.
     path = tmp_path / "signal.ssrec"
     with ss.RecordingWriter(tmp_path / "signal.h5", id="signal") as out:
-        out.table("signal", columns=[ss.Column("v", "double")], x=ss.Range(0.0, 1.0), x_name="t")
+        out.table("signal", columns=[ss.Column("t", "double"), ss.Column("v", "double")], x="t", step=1.0, start=0.0)
         out.write("signal", {"v": np.arange(10.0)})
     out.spec.save(path)
     signal = read_dataset(path)

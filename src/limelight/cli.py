@@ -54,7 +54,7 @@ def _download(specs: Sequence[Any], allow_all: bool) -> None:
             print(f"  {host} is busy; trying again in {seconds:.0f} s (try {attempt + 1})", file=sys.stderr)
 
         try:
-            ss.fetch(url, progress=progress, on_wait=waiting)
+            ss.downloads.fetch(url, progress=progress, on_wait=waiting)
         except ss.NeedsSignIn as need:
             raise LimelightError(f"{need}; run: LL login {url.url}") from None
         except ss.Error as error:
@@ -346,7 +346,7 @@ def _run_bundle(package: str, out: str | None, *, overwrite: bool) -> int:
 def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
     from .semantic import verify_datasets
 
-    ss.downloads("never")
+    ss.downloads.mode("never")
     failed = False
     for raw_path in paths:
         try:
@@ -456,7 +456,7 @@ def _run_pdf(
     allow_downloads: bool = False,
 ) -> int:
 
-    ss.downloads("never")
+    ss.downloads.mode("never")
 
     try:
         # The same pipeline the app's File -> Export to PDF uses, so a story exported

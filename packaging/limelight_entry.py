@@ -12,8 +12,8 @@ import os
 from pathlib import Path
 
 
-def _matplotlib_cache_directory() -> Path:
-    """Pick a per-user cache directory, matching limelight.cachedir."""
+def _matplotlib_cache_folder() -> Path:
+    """Pick a per-user cache folder, matching limelight.cachefolder."""
 
     local_app_data = os.environ.get("LOCALAPPDATA")
     if local_app_data:
@@ -38,14 +38,14 @@ def _use_persistent_matplotlib_cache() -> None:
     """
 
     try:
-        cache_directory = _matplotlib_cache_directory()
-        cache_directory.mkdir(parents=True, exist_ok=True)
+        cache_folder = _matplotlib_cache_folder()
+        cache_folder.mkdir(parents=True, exist_ok=True)
     except OSError:
         # No writable cache: keep PyInstaller's temporary directory. Slow, but
         # a slow start beats failing to start.
         return
 
-    os.environ["MPLCONFIGDIR"] = str(cache_directory)
+    os.environ["MPLCONFIGDIR"] = str(cache_folder)
 
 
 _use_persistent_matplotlib_cache()

@@ -22,8 +22,6 @@ from .datasets import (
     column_cells,
     column_coordinates,
     read_table,
-    table_of,
-    table_rows,
 )
 from .logging_config import configure_logging
 from .manifest import CodeTokens, FrontMatter, ImageAsset, Manifest
@@ -211,10 +209,10 @@ def _column_header(column: ss.Column) -> str:
     return f"{header} ({column.unit})" if column.unit else header
 
 
-def _blanked(spec: ss.RecordingSpec, part: Any, name: str, start: int, end: int) -> Any:
-    """Rows start:end of a part's column, a row whose status is not valid made no value."""
-    codes = part.status[name].read_range(start, end) if name in part.status else None
-    return blank_invalid(spec, part.arrays[name].read_range(start, end), codes)
+def _blanked(spec: ss.RecordingSpec, column: ss.ColumnReader, start: int, end: int) -> Any:
+    """Rows start:end of a column (by table position), a row whose status is not valid made no value."""
+    codes = None if column.status is None else column.status.read(start, end)
+    return blank_invalid(spec, column.read(start, end), codes)
 
 
 def _with_status_labels(cells: list[Any], status: Any, spec: ss.RecordingSpec) -> list[Any]:
@@ -743,12 +741,12 @@ class LimelightRuntime:
         else:
             title = spec.title or dataset_id
         names = columns_filter if columns_filter is not None else spec.tables[0].columns.names()
-        table = table_of(spec, names)
+        table = spec.table_of(*names)
         schemas = [table.columns[name] for name in names]
         unavailable: str | None = None
         try:
             data = read_table(spec, names, limit=limit)
-            total_rows = table_rows(table)
+            total_rows = table.row_count
         except ss.NotDownloaded as error:
             data, total_rows, unavailable = None, 0, str(error)
         rows: list[list[Any]] = []
@@ -792,17 +790,19 @@ class LimelightRuntime:
         rows at a time."""
         spec = self.dataset(dataset_id)
         names = [column] if column is not None else spec.tables[0].columns.names()
-        table = table_of(spec, names)
+        table = spec.table_of(*names)
         with open(dest_path, "w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
             writer.writerow(names)
             with spec.open() as recording:
-                for part in recording.table(table.name).parts():
-                    for start in range(0, part.row_count, _EXPORT_BLOCK_ROWS):
-                        end = min(start + _EXPORT_BLOCK_ROWS, part.row_count)
-                        cells = [column_cells(_blanked(spec, part, name, start, end), table.columns[name]) for name in names]
-                        for row in zip(*cells):
-                            writer.writerow([_format_cell(value) for value in row])
+                readers = [recording.column(name) for name in names]
+                low, high = readers[0].positions
+                for start in range(low, high, _EXPORT_BLOCK_ROWS):
+                    end = min(start + _EXPORT_BLOCK_ROWS, high)
+                    cells = [column_cells(_blanked(spec, reader, start, end), table.columns[reader.name])
+                             for reader in readers]
+                    for row in zip(*cells):
+                        writer.writerow([_format_cell(value) for value in row])
 
     def plot_series(
         self,

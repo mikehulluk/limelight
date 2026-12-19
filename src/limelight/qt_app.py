@@ -155,7 +155,6 @@ from .qt_downloads import RemoteDataBar, SettingsDialog, fetch_remote_files
 import pfig
 import seriessource as ss
 
-from .datasets import table_rows
 from .settings import load_settings
 from . import updates
 from .manifest import FORMAT_VERSION as MANIFEST_FORMAT_VERSION, Manifest
@@ -1663,7 +1662,7 @@ class LimelightWindow(QMainWindow):
         super().__init__()
         # The app reads with downloads off: a url file is fetched only once the
         # reader agrees (qt_downloads), and a series not downloaded is blanked.
-        ss.downloads("never")
+        ss.downloads.mode("never")
         self.debug_timing = debug_timing
         self.runtime = LimelightRuntime(package, manifest, debug_timing=debug_timing)
         self._dbg_server: Any = None
@@ -2594,7 +2593,7 @@ class LimelightWindow(QMainWindow):
             dataset_item.setData(0, Qt.UserRole, ("table", dataset_id))
             tree.addTopLevelItem(dataset_item)
             for table in spec.tables:
-                rows = table_rows(table)
+                rows = table.row_count
                 for column in table.columns:
                     array_item = QTreeWidgetItem(
                         [column.label or column.name, column.dtype, column.unit or "", f"{rows:,}"]

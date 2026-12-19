@@ -29,7 +29,7 @@ _T0_DAYS = 1_789_776_000 / 86_400
 
 
 def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) -> tuple[list, dict]:
-    x = {key: figure_and_x.pop(key) for key in ("x", "x_column") if key in figure_and_x}
+    x = {key: figure_and_x.pop(key) for key in ("x", "step", "start") if key in figure_and_x}
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", arrays=arrays or {"y": [1.0, 2.0, 3.0]}, **x))
     project.add_figure(Figure.line(id="f", title="f", data="src", x=line_x, artists=["y"], **figure_and_x))
@@ -44,7 +44,7 @@ def _points(tmp_path: Path, arrays=None, *, line_x: str = "", **figure_and_x) ->
 
 
 def test_a_range_of_moments_is_in_days_since_the_epoch(tmp_path: Path) -> None:
-    points, axis = _points(tmp_path, x=ss.Range(_T0, "1 ms"))
+    points, axis = _points(tmp_path, step="1 ms", start=_T0)
 
     assert isinstance(axis, pfig.TimeAxis) and axis.calendar is None
     assert points[0][0] == pytest.approx(_T0_DAYS)
@@ -52,7 +52,7 @@ def test_a_range_of_moments_is_in_days_since_the_epoch(tmp_path: Path) -> None:
 
 
 def test_elapsed_time_stays_in_its_unit(tmp_path: Path) -> None:
-    points, axis = _points(tmp_path, x=ss.Range(0, 2500), x_column=ss.Column("time", "double", unit="us"))
+    points, axis = _points(tmp_path, x=ss.Column("time", "double", unit="us"), step=2500, start=0)
 
     assert isinstance(axis, pfig.ContinuousAxis) and axis.unit is None and axis.scale is None
     assert [x for x, _ in points] == [0.0, 2500.0, 5000.0]
@@ -66,7 +66,7 @@ def test_a_stored_datetime_x_is_in_days(tmp_path: Path) -> None:
 
 
 def test_a_range_of_days_is_in_days_at_the_period_start(tmp_path: Path) -> None:
-    points, _ = _points(tmp_path, x=ss.Range("2026-09-19", "1 day"),
+    points, _ = _points(tmp_path, step="1 day", start="2026-09-19",
                         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"))
 
     assert [x for x, _ in points] == pytest.approx([_T0_DAYS, _T0_DAYS + 1.0, _T0_DAYS + 2.0])
@@ -82,7 +82,7 @@ def test_a_date_column_a_line_names_is_in_days_too(tmp_path: Path) -> None:
 
 
 def test_a_range_of_months_is_at_each_month_start(tmp_path: Path) -> None:
-    points, _ = _points(tmp_path, x=ss.Range("2024-01", "1 month"), x_column=ss.Column("month", "calendarPeriod"),
+    points, _ = _points(tmp_path, step="1 month", start="2024-01",
                         x_axis=AxisDataType.time_series(label="Month", calendar="CalendarDay"))
 
     days = (np.array(["2024-01-01", "2024-02-01", "2024-03-01"], dtype="datetime64[D]") - np.datetime64("1970-01-01"))
@@ -91,5 +91,5 @@ def test_a_range_of_months_is_at_each_month_start(tmp_path: Path) -> None:
 
 def test_elapsed_time_on_a_time_axis_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="elapsed"):
-        _points(tmp_path, x=ss.Range(0, 1), x_column=ss.Column("time", "double", unit="ms"),
+        _points(tmp_path, x=ss.Column("time", "double", unit="ms"), step=1, start=0,
                 x_axis=AxisDataType.time_series(label="Time"))

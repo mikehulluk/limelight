@@ -12,7 +12,7 @@ font is whatever the reader's machine has under that name. The first two
 are registered with Qt and matplotlib from their files. A system font needs
 no registering, but where the operating system has it only as a variable
 font, matplotlib cannot pick a weight from it, so the weights the document
-asks for are instanced into static files, once, in the cache directory.
+asks for are instanced into static files, once, in the cache folder.
 """
 
 from __future__ import annotations
@@ -575,7 +575,7 @@ def _system_font_static_faces(font: ResolvedFont, weights: set[tuple[int, bool]]
     matplotlib finds a system font's file itself; this only steps in when
     that file is a variable font, which matplotlib draws at its default
     weight whatever is asked. Each instance is made once and kept in the
-    cache directory, keyed on the file it came from.
+    cache folder, keyed on the file it came from.
     """
 
     from matplotlib import font_manager
@@ -596,11 +596,11 @@ def _system_font_static_faces(font: ResolvedFont, weights: set[tuple[int, bool]]
 
 
 def _instance_variable_font(source: Path, weight: int) -> Path:
-    from .cachedir import cache_lock, resolve_cache_dir
+    from .cachefolder import cache_lock, resolve_cache_folder
 
     digest = hashlib.sha256(source.read_bytes()).hexdigest()[:16]
-    cache_dir = resolve_cache_dir()
-    target = cache_dir / "fonts" / f"{digest}-w{weight}.ttf"
+    cache_folder = resolve_cache_folder()
+    target = cache_folder / "fonts" / f"{digest}-w{weight}.ttf"
     if target.is_file():
         return target
     from fontTools.ttLib import TTFont
@@ -609,7 +609,7 @@ def _instance_variable_font(source: Path, weight: int) -> Path:
     # Another Limelight may be instancing this very face; it is written
     # whole, beside its final name, and moved into place, under a lock so
     # the second process finds it there rather than writing it again.
-    with cache_lock(cache_dir, f"font-{target.stem}"):
+    with cache_lock(cache_folder, f"font-{target.stem}"):
         if target.is_file():
             return target
         logger.info("Instancing %s at weight %d into %s", source.name, weight, target)

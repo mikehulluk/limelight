@@ -32,10 +32,10 @@ from limelight.writer import LimelightProject, Panel, TimeSeriesArtist, hdf_arra
 N = 20_000
 VALID_CODE, BAD_READ, NOT_SCHEDULED, ROW_GAP = 0, 1, 2, 3
 CODES = [
-    StatusCode(VALID_CODE, "valid", "Valid"),
-    StatusCode(BAD_READ, "absent", "Bad read", marker="cross", color="#d62728"),
-    StatusCode(NOT_SCHEDULED, "skip", "Not scheduled"),
-    StatusCode(ROW_GAP, "absent", "Row gap", marker="none"),
+    StatusCode(VALID_CODE, "valid", label="Valid"),
+    StatusCode(BAD_READ, "absent", label="Bad read", marker="cross", color="#d62728"),
+    StatusCode(NOT_SCHEDULED, "skip", label="Not scheduled"),
+    StatusCode(ROW_GAP, "absent", label="Row gap", marker="none"),
 ]
 
 
@@ -97,12 +97,12 @@ def test_a_dataset_without_status_has_none(tmp_path: Path) -> None:
 
 def test_the_writer_refuses_a_code_table_that_says_a_code_twice(tmp_path: Path) -> None:
     with pytest.raises(LimelightError, match="hdf dataset 'rec'"):
-        _project(_recording(tmp_path / "rec.h5"), codes=[*CODES, StatusCode(1, "skip", "Again")])
+        _project(_recording(tmp_path / "rec.h5"), codes=[*CODES, StatusCode(1, "skip", label="Again")])
 
 
 def test_a_bad_colour_is_refused_where_the_code_is_made() -> None:
     with pytest.raises(ss.SpecError, match="not-a-colour"):
-        StatusCode(9, "absent", "Odd", color="not-a-colour")
+        StatusCode(9, "absent", label="Odd", color="not-a-colour")
 
 
 def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Path) -> None:
@@ -113,7 +113,7 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
     with pytest.raises(LimelightError, match="different numbers of rows"):
         _project(h5, status="/short_status")
     # A float status is refused when the dataset is made (ss.from_hdf5).
-    with pytest.raises(LimelightError, match="status codes are integers"):
+    with pytest.raises(LimelightError, match="float64 values, which an integer column cannot be read from"):
         _project(h5, status="/float_status")
 
 

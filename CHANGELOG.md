@@ -7,6 +7,30 @@ versions may break things.
 
 ## [Unreleased]
 
+### Changed: one interface (old → new)
+
+- **seriessource's new interfaces.** limelight follows seriessource's
+  keyword-only constructors, `read`, `recording.column`, `data_sha256`,
+  `load_template`, `downloads.*` and pfig's recordings as a list.
+  - `csv_dataset(x=ss.Range(A, B), x_column=ss.Column("t", ...))` →
+    `csv_dataset(x=ss.Column("t", ...), step=B, start=A)`; `x=` names a
+    column, or is the `ss.Column` of evenly spaced rows. With a duration
+    or calendar step (`"1 ms"`, `"1 month"`), `x=` may be left out: the
+    column is `time`, or the period (`month`). A bare-number step needs
+    its column, as seriessource's writer does.
+  - `hdf_dataset` reads a column of a 2-D dataset through `ss.from_hdf5`;
+    with `url=` and a local copy, `ss.Url.of_file` gives its digest and
+    size.
+  - A saved or packaged dataset's copies are named by seriessource's
+    `ss.bundle`: `<stem>.h5`, then `<stem>-2.h5` (was `<stem>-0.h5`,
+    `<stem>-1.h5` when there were several).
+  - `datasets.table_of`, `datasets.table_rows` and
+    `datasets.require_checked` are gone: `spec.table_of(*columns)`,
+    `table.row_count` and `spec.is_checked` / `spec.require_checked`.
+  - `$LIMELIGHT_CACHE_DIR` → `$LIMELIGHT_CACHE_FOLDER`;
+    `limelight.cachedir.resolve_cache_dir` →
+    `limelight.cachefolder.resolve_cache_folder`.
+
 ### Added
 
 - **A cover, contents and table of figures.** `LimelightProject(...,

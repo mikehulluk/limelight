@@ -37,7 +37,7 @@ def test_a_calendar_axis_over_a_table_without_x_is_rejected(tmp_path: Path) -> N
 
 
 def test_a_range_of_days_satisfies_it(tmp_path: Path) -> None:
-    _validate(tmp_path, _package(tmp_path, x=ss.Range("2026-08-01", "1 day")))
+    _validate(tmp_path, _package(tmp_path, step="1 day", start="2026-08-01"))
 
 
 def test_a_column_of_numbers_the_line_names_is_refused(tmp_path: Path) -> None:
@@ -48,10 +48,10 @@ def test_a_column_of_numbers_the_line_names_is_refused(tmp_path: Path) -> None:
 
 def test_elapsed_time_is_not_a_calendar(tmp_path: Path) -> None:
     # ss.axis_kind says "elapsed s" for numbers in seconds: no moment to put on a calendar.
-    project = _package(tmp_path, x=ss.Range(0, 1), x_column=ss.Column("time", "double", unit="s"))
+    project = _package(tmp_path, x=ss.Column("time", "double", unit="s"), step=1, start=0)
     with pytest.raises(ValueError, match="elapsed"):
         _validate(tmp_path, project)
 
 
 def test_a_range_of_moments_satisfies_it(tmp_path: Path) -> None:
-    _validate(tmp_path, _package(tmp_path, x=ss.Range("2026-08-01T00:00:00Z", "24 h")))
+    _validate(tmp_path, _package(tmp_path, step="24 h", start="2026-08-01T00:00:00Z"))

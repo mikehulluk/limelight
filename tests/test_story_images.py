@@ -270,7 +270,7 @@ def test_an_svg_ships_a_png_to_read_and_itself_to_print(tmp_path: Path, monkeypa
     from limelight import cli
     from limelight.pdf_export import _StoryImageFiles
 
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / "cache"))
     package_path = _svg_package(tmp_path)
 
     assert cli.main(["verify", str(package_path)]) == 0
@@ -290,7 +290,7 @@ def test_a_package_with_an_svg_is_the_same_each_clean_write(tmp_path: Path, monk
 
     manifests = []
     for attempt in ("a", "b"):
-        monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / f"cache-{attempt}"))
+        monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / f"cache-{attempt}"))
         with open_limelight(_svg_package(tmp_path, f"{attempt}.llf")) as package:
             manifests.append(package.manifest())
 
@@ -299,7 +299,7 @@ def test_a_package_with_an_svg_is_the_same_each_clean_write(tmp_path: Path, monk
 
 def test_an_image_from_an_svg_names_its_svg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("typst")
-    monkeypatch.setenv("LIMELIGHT_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("LIMELIGHT_CACHE_FOLDER", str(tmp_path / "cache"))
     folder = _svg_package(tmp_path)
     with open_limelight(folder) as package:
         (asset,) = package.manifest().assets

@@ -178,8 +178,9 @@ def csv_dataset(
     id: str,
     arrays: Mapping[str, ArraySpec | Sequence[Any]],
     title: str | None = None,
-    x: str | ss.Range | None = None,
-    x_column: ss.Column | None = None,
+    x: str | ss.Column | None = None,
+    step: Any = None,
+    start: Any = None,
     provenance: Any = None,
     signers: Sequence[tuple[str, bytes]] = (),
 ) -> "Dataset":
@@ -190,10 +191,12 @@ def csv_dataset(
     Every column has one length.
 
     `x` is what the rows are ordered along (doc/seriessource.md, 7.2): the
-    name of one of `arrays`, whose values never decrease; or an `ss.Range`,
-    evenly spaced with nothing written, in the column `x_column` (default
-    `time`, of the type the range's start says; give `x_column` for a unit,
-    `ss.Column("time", "double", unit="us")`); or None, rows only."""
+    name of one of `arrays`, whose values never decrease; or, with `step=`
+    (and `start=`), evenly spaced rows with nothing written, in a column
+    `x` names (default `time`, or the period of a calendar step), or that
+    `x` is (an `ss.Column`, for a unit: `ss.Column("time", "double",
+    unit="us")`), as `ss.RecordingWriter.table` reads them; or None, rows
+    only."""
     specs = {name: spec if isinstance(spec, ArraySpec) else array(spec) for name, spec in arrays.items()}
     if not specs:
         raise ValueError(f"dataset {id!r} has no columns")
@@ -201,17 +204,19 @@ def csv_dataset(
     if len(lengths) != 1:
         raise ValueError(f"Dataset {id!r} arrays have different lengths: {sorted(lengths)}")
     columns = [spec.column(name) for name, spec in specs.items()]
-    if x_column is not None:
-        if not isinstance(x, ss.Range):
-            raise ValueError(f"dataset {id!r}: x_column is the column of a range x; x={x!r} is not an ss.Range")
-        columns.insert(0, x_column)
+    x_name = x
+    if isinstance(x, ss.Column):
+        if step is None:
+            raise ValueError(f"dataset {id!r}: x is an ss.Column for evenly spaced rows: give step= with it")
+        columns.insert(0, x)
+        x_name = x.name
     path = scratch_path(id, ".csv")
     try:
         with ss.RecordingWriter(path, id=id, title=title, provenance=provenance_of(provenance),
                                 sign=signer_callables(signers) or None) as out:
-            out.table(id, columns=columns, x=x, x_name=None if x_column is None else x_column.name)
+            out.table(id, columns=columns, x=x_name, step=step, start=start)
             out.write(id, {column.name: _write_values(column, spec.values)
-                           for column, spec in zip(columns[x_column is not None:], specs.values())})
+                           for column, spec in zip(columns[isinstance(x, ss.Column):], specs.values())})
     except ss.Error as error:
         raise LimelightError(f"dataset {id!r}: {error}") from error
     return Dataset(out.spec, arrays=specs)
@@ -293,22 +298,19 @@ def hdf_dataset(
 
     `status_codes` (`ss.StatusCode`) say what the codes in the arrays'
     `status` datasets mean; left out, seriessource's valid/invalid."""
-    from .package_io import sha256_of_file
-
     arrays = [entry if isinstance(entry, HdfArraySpec) else hdf_array(*entry) for entry in y_arrays]
     if not arrays:
         raise ValueError(f"hdf dataset {id!r} has no arrays")
     remote: ss.Url | None = None
     if url is not None:
-        if hdf5_path is not None:
-            local = Path(hdf5_path)
-            sha256 = sha256 or sha256_of_file(local)
-            size_bytes = local.stat().st_size if size_bytes is None else size_bytes
-        if sha256 is None or size_bytes is None:
+        if hdf5_path is not None and (sha256 is None or size_bytes is None):
+            remote = ss.Url.of_file(url, hdf5_path)
+        elif sha256 is None or size_bytes is None:
             raise ValueError(f"hdf dataset {id!r}: a url with no local copy needs its sha256 and size_bytes")
-        remote = ss.Url(url, sha256, size_bytes)
+        else:
+            remote = ss.Url(url, sha256, size_bytes)
         if hdf5_path is None:
-            (downloaded,) = ss.fetch([remote])
+            (downloaded,) = ss.downloads.fetch([remote])
             hdf5_path = downloaded
     if hdf5_path is None:
         raise ValueError(f"hdf dataset {id!r}: give hdf5_path, or a url")
@@ -316,13 +318,8 @@ def hdf_dataset(
     given = {spec.name: spec for spec in arrays}
     try:
         made = ss.from_hdf5(
-            path, {spec.name: spec.dataset for spec in arrays},
-            status={spec.name: spec.status for spec in arrays if spec.status is not None} or None,
-            x=x, step=step, start=start,
-            types={spec.name: spec.dtype for spec in arrays if spec.dtype is not None} or None,
-            units={spec.name: spec.unit for spec in arrays if spec.unit is not None} or None,
-            categories={spec.name: spec.categories for spec in arrays if spec.categories is not None} or None,
-            codes=None if status_codes is None else list(status_codes), id=id)
+            path, {spec.name: spec.dataset if spec.column is None else (spec.dataset, spec.column) for spec in arrays},
+            table=id, x=x, step=step, start=start, id=id)
         (table,) = made.tables
         (part,) = table.parts
 
@@ -330,36 +327,27 @@ def hdf_dataset(
             spec = given.get(column.name)
             if spec is None:
                 return column
-            return replace(column, label=spec.label, description=spec.description, nullable=spec.nullable)
+            return replace(column, dtype=spec.dtype or column.dtype, unit=spec.unit, categories=spec.categories,
+                           label=spec.label, description=spec.description, nullable=spec.nullable)
 
-        part = replace(
-            part,
-            arrays={name: array if name not in given else replace(array, column=given[name].column)
-                    for name, array in part.arrays.items()},
-            status=None if part.status is None else {name: replace(array, column=given[name].status_column)
-                                                     for name, array in part.status.items()})
+        # Status is added here, not by from_hdf5, which takes no column of a 2-D dataset for it.
+        status = {spec.name: ss.Hdf5(path, spec.status, column=spec.status_column)
+                  for spec in arrays if spec.status is not None}
+        if status_codes is not None and not status:
+            raise ss.SpecError("status_codes say what status codes mean: give them with a column's status=")
+        part = replace(part, status=status or None)
         spec = replace(made, title=title, provenance=provenance_of(provenance),
-                       tables=[replace(table, name=id, columns=[described(column) for column in table.columns],
+                       status_codes=(tuple(status_codes) if status_codes is not None else ss.VALID_ABSENT)
+                       if status else None,
+                       tables=[replace(table, columns=[described(column) for column in table.columns],
                                        parts=[part])]).checked()
         if remote is not None:
-            spec = _from_url(spec, remote)
+            spec = spec.relocated({path: remote})
         if signers:
             spec = replace(spec, signatures=[sign(spec.signing_digest()) for sign in signer_callables(signers)])
     except ss.Error as error:
         raise LimelightError(f"hdf dataset {id!r}: {error}") from error
     return Dataset(spec)
-
-
-def _from_url(spec: ss.RecordingSpec, remote: ss.Url) -> ss.RecordingSpec:
-    """The spec, checked against a local copy of `remote`, reading `remote` instead."""
-    tables = [replace(table, parts=[replace(part, arrays={name: array if isinstance(array, ss.Range)
-                                                          else replace(array, file=remote)
-                                                          for name, array in part.arrays.items()},
-                                            status={name: replace(array, file=remote)
-                                                    for name, array in part.status.items()} if part.status else None)
-                                    for part in table.parts])
-              for table in spec.tables]
-    return replace(spec, tables=tables)
 
 
 # --- a dataset ----------------------------------------------------------------
@@ -418,7 +406,7 @@ class Dataset:
     def data_sha256(self) -> str:
         """The recording's `dataSha256`: what its values are, never where."""
         if self._data_sha256 is None:
-            self._data_sha256 = self.spec.identity()
+            self._data_sha256 = self.spec.data_sha256()
         return self._data_sha256
 
     def __contains__(self, column: object) -> bool:
@@ -454,9 +442,7 @@ def as_dataset(value: Any) -> Dataset:
     if isinstance(value, ss.RecordingSpec):
         # A package's arrays are all checked: one that is not yet is checked
         # against its files as they are now (what the script drew).
-        try:
-            require_checked(value, f"recording {value.id!r}")
-        except ss.SpecError:
+        if not value.is_checked:
             value = value.checked()
         return Dataset(value)
     if isinstance(value, (str, os.PathLike)):
@@ -488,16 +474,6 @@ def write_dataset(dataset: Dataset | ss.RecordingSpec, path: str | os.PathLike[s
     return target
 
 
-def require_checked(spec: ss.RecordingSpec, what: str) -> None:
-    """Every array of a package has block checks (doc/seriessource.md, 15.2)."""
-    for table in spec.tables:
-        for number, part in enumerate(table.parts):
-            for kind, name, array in part.all_arrays():
-                if array.check is None:
-                    raise ss.SpecError(f"{what}: table {table.name!r}, part {number}, {kind}[{name!r}] has no block "
-                                       "checks; a package's arrays are all checked (spec.checked())")
-
-
 # --- files --------------------------------------------------------------------
 
 
@@ -507,7 +483,7 @@ def save_dataset(spec: ss.RecordingSpec, folder: str | os.PathLike[str], stem: s
     With `bundle`, or when it reads a file the writer API wrote to the
     scratch folder, its files are copied beside it by `ss.bundle`, which
     verifies every copy against the spec's checks before naming it: each
-    `<stem><suffix>`, or `<stem>-<n><suffix>` when it reads several.
+    `<stem><suffix>`, then `<stem>-2<suffix>` for another of one suffix.
     Otherwise it names its files where they are. A `url` stays a url: a
     spec reading urls and files that must be copied raises."""
     folder = Path(os.path.abspath(folder))
@@ -515,29 +491,12 @@ def save_dataset(spec: ss.RecordingSpec, folder: str | os.PathLike[str], stem: s
     files = spec.files()
     if not files or not (bundle or any(_in_scratch(path) for path in files)):
         folder.mkdir(parents=True, exist_ok=True)
-        spec.save(target)
+        spec.save(target, overwrite=True)
         return spec
-    if spec.urls():
-        raise LimelightError(f"dataset {spec.id!r} reads urls and files on this computer, so it cannot be "
-                             "bundled: its files are copied in, its urls left where they are, one or the other")
-    staging = folder / f".{stem}.bundling"
-    shutil.rmtree(staging, ignore_errors=True)
     try:
-        try:
-            bundled = ss.bundle(spec, staging, staging / f"{stem}.ssrec")
-        except ss.Error as error:
-            raise LimelightError(f"dataset {spec.id!r}: {error}") from error
-        copies = bundled.files()
-        names = {copy: folder / (f"{stem}{Path(copy).suffix}" if len(copies) == 1 else
-                                 f"{stem}-{number}{Path(copy).suffix}")
-                 for number, copy in enumerate(copies)}
-        for copy, final in names.items():
-            os.replace(copy, final)
-        saved = bundled.relocated(names)
-        saved.save(target)
-    finally:
-        shutil.rmtree(staging, ignore_errors=True)
-    return saved
+        return ss.bundle(spec, folder, target, overwrite=True)
+    except ss.Error as error:
+        raise LimelightError(f"dataset {spec.id!r}: {error}") from error
 
 
 def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec:
@@ -546,10 +505,8 @@ def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec
         spec = ss.load(path, confine=confine)
     except ss.Error as error:
         raise LimelightError(f"{what}: {error}") from error
-    if not isinstance(spec, ss.RecordingSpec):
-        raise LimelightError(f"{what} holds a {type(spec).__name__}, not a recording")
     try:
-        require_checked(spec, what)
+        spec.require_checked(f"{what}: a package's arrays are all checked")
     except ss.SpecError as error:
         raise LimelightError(str(error)) from error
     return spec
@@ -593,30 +550,6 @@ class TableData:
         return column_coordinates(self.values[name])
 
 
-def table_of(spec: ss.RecordingSpec, columns: Sequence[str], what: str = "") -> ss.Table:
-    """The one table holding every column of `columns`, which an artist pairs."""
-    tables = []
-    for name in columns:
-        try:
-            table = spec.table_of(name)
-        except KeyError:
-            raise LimelightError(f"{what}dataset {spec.id!r} has no column {name!r}") from None
-        if table not in tables:
-            tables.append(table)
-    if len(tables) != 1:
-        raise LimelightError(f"{what}columns {', '.join(map(repr, columns))} of dataset {spec.id!r} are in "
-                             f"tables {', '.join(repr(t.name) for t in tables)}; columns drawn together are in one table")
-    return tables[0]
-
-
-def table_rows(table: ss.Table) -> int:
-    """How many rows a table has: the sum of its parts' `rowCount`s, which a
-    checked spec, and so every dataset of a package, has."""
-    if any(part.row_count is None for part in table.parts):
-        raise LimelightError(f"table {table.name!r} has a part with no rowCount: its spec was not checked")
-    return sum(part.row_count for part in table.parts)
-
-
 def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = False, limit: int | None = None,
                max_rows: int | None = None, what: str = "") -> TableData:
     """Reads `columns` of one table of `spec` (and with `x`, each row's place
@@ -624,52 +557,43 @@ def read_table(spec: ss.RecordingSpec, columns: Sequence[str], *, x: bool = Fals
     raises."""
     import lightspeed
 
-    table = table_of(spec, columns, what) if columns else spec.tables[0]
     want = list(dict.fromkeys(columns))
-    pieces: dict[str, list[np.ndarray]] = {name: [] for name in want}
-    status_pieces: dict[str, list[np.ndarray]] = {name: [] for name in want}
-    has_status: dict[str, bool] = {name: False for name in want}
-    x_pieces: list[np.ndarray] = []
-    breaks: list[int] = []
-    rows = 0
+    try:
+        table = spec.table_of(*want) if want else spec.tables[0]
+    except KeyError as error:
+        raise LimelightError(f"{what}dataset {spec.id!r} has no column {error}") from None
+    except ss.SpecError as error:
+        raise LimelightError(f"{what}dataset {spec.id!r}: {error}; columns drawn together are in one table") from None
     with spec.open() as recording:
-        parts = list(recording.table(table.name).parts())
+        reader = recording.tables[table.name]
+        parts = list(reader.parts())
         total = sum(part.row_count for part in parts)
         if max_rows is not None and total > max_rows:
             raise LimelightError(
                 f"{what}dataset {spec.id!r} has {total:,} rows in table {table.name!r}, more than the "
                 f"{max_rows:,} a line, scatter or stem artist reads whole: draw it as a timeSeries artist")
+        rows = total if limit is None else min(total, limit)
+        values: dict[str, np.ndarray] = {}
+        status: dict[str, np.ndarray | None] = {}
+        for name in want:
+            column = recording.column(name)
+            low = column.positions[0]
+            status[name] = None if column.status is None else column.status.read(low, low + rows)
+            values[name] = blank_invalid(spec, column.read(low, low + rows), status[name])
+        breaks: list[int] = []
+        x_pieces: list[np.ndarray] = []
+        done = 0
         for part in parts:
-            count = part.row_count if limit is None else min(part.row_count, limit - rows)
+            count = min(part.row_count, rows - done)
             if count <= 0:
                 break
-            if rows and not part.joins_previous:
-                breaks.append(rows)
-            for name in want:
-                pieces[name].append(part.arrays[name].read_range(0, count))
-                codes = part.status.get(name) if name in part.status else None
-                if codes is not None:
-                    has_status[name] = True
-                    status_pieces[name].append(codes.read_range(0, count))
-                else:
-                    status_pieces[name].append(np.zeros(count, dtype=np.int64))
+            if done and not part.joins_previous:
+                breaks.append(done)
             if x:
                 x_pieces.append(lightspeed.axis_x(part, 0, count))
-            rows += count
-    values = {name: _joined(pieces[name], table.columns[name]) for name in want}
-    status = {name: (np.concatenate(status_pieces[name]) if has_status[name] else None) for name in want}
-    for name in want:
-        values[name] = blank_invalid(spec, values[name], status[name])
+            done += count
     x_values = (np.concatenate(x_pieces) if x_pieces else np.array([], dtype=float)) if x else None
     return TableData(table=table, rows=rows, values=values, status=status, x=x_values, breaks=breaks)
-
-
-def _joined(pieces: list[np.ndarray], column: ss.Column) -> np.ndarray:
-    if pieces:
-        return np.concatenate(pieces) if len(pieces) > 1 else pieces[0]
-    if column.dtype in ("text", "calendarPeriod") or (column.dtype == "category" and column.categories is None):
-        return np.array([], dtype=object)
-    return np.array([], dtype=np.float64)
 
 
 def blank_invalid(spec: ss.RecordingSpec, values: np.ndarray, codes: np.ndarray | None) -> np.ndarray:
@@ -775,6 +699,6 @@ def column_cells(values: np.ndarray, column: ss.Column) -> list[Any]:
 __all__ = [
     "ArraySpec", "Dataset", "HdfArraySpec", "MAX_ARTIST_ROWS", "TableData", "array", "as_dataset",
     "column_cells", "column_of", "csv_dataset", "hdf_array", "hdf_dataset", "load_spec", "place", "python_values",
-    "read_dataset", "read_table", "table_of", "write_dataset",
+    "read_dataset", "read_table", "write_dataset",
 ]
 

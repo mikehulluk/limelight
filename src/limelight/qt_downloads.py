@@ -1,9 +1,9 @@
 """The app's side of `url` files: asking, signing in, downloading, the bar, Settings.
 
-Downloading itself is seriessource's (`ss.fetch`, `ss.signin`, and the
+Downloading itself is seriessource's (`ss.downloads.fetch`, `ss.signin`, and the
 host decisions of `ss.downloads.decide`, which every tool of this user
 shares); this module is the windows around it. The app reads with
-`ss.downloads("never")`, so nothing is fetched behind the reader's back.
+`ss.downloads.mode("never")`, so nothing is fetched behind the reader's back.
 
 The window is shown first, then `fetch_remote_files` runs (first open, Open
 and Reload alike), over the files the datasets name (`spec.urls()`). Files
@@ -421,7 +421,7 @@ class RemoteDataBar(QFrame):
 
     def show_waiting(self, host: str, seconds: float, attempt: int) -> None:
         self.label.setText(
-            f"{host_label_html(host)} is busy: trying again in {seconds:.0f} s (try {attempt + 1} of {ss.MAX_TRIES})"
+            f"{host_label_html(host)} is busy: trying again in {seconds:.0f} s (try {attempt + 1} of {ss.downloads.MAX_TRIES})"
         )
         self.cancel_button.show()
 
@@ -577,7 +577,7 @@ def _download_in_background(
             host = remote.host
             signals.progress.emit(index + 1, host)
             try:
-                ss.fetch(
+                ss.downloads.fetch(
                     remote,
                     cancelled=cancel.is_set,
                     on_wait=lambda _url, seconds, attempt, host=host: signals.waiting.emit(host, seconds, attempt),
@@ -656,7 +656,7 @@ class SettingsDialog(QDialog):
         group_layout.addLayout(sign_in_row)
 
         cache_row = QHBoxLayout()
-        location = QLabel(f"Downloads are kept in {ss.download_folder()}")
+        location = QLabel(f"Downloads are kept in {ss.downloads.folder()}")
         location.setWordWrap(True)
         location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         cache_row.addWidget(location, stretch=1)
@@ -716,8 +716,8 @@ class SettingsDialog(QDialog):
         answer = QMessageBox.question(
             self,
             "Delete Downloaded Data",
-            f"Delete everything downloaded, in {ss.download_folder()}? Packages that need it will "
+            f"Delete everything downloaded, in {ss.downloads.folder()}? Packages that need it will "
             "ask to download it again.",
         )
         if answer == QMessageBox.StandardButton.Yes:
-            ss.delete_downloads()
+            ss.downloads.delete_all()

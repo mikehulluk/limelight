@@ -150,7 +150,7 @@ def write_figure_package(
         recordings = _durable(recordings, package, target)
     png = _render_preview(project, model.id, context)
     with _figure_errors():
-        return pfig.write(target, package, recordings, preview_png=png, map_files=project._map_files(),
+        return pfig.write(target, package, list(recordings.values()), preview_png=png, map_files=project._map_files(),
                           overwrite=overwrite)
 
 
@@ -322,7 +322,7 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> pfig.Figur
     recordings = {**opened.held, **{dataset_id: dataset.spec for dataset_id, dataset in project._datasets.items()
                                     if dataset_id not in opened.held}}
     try:
-        pfig.check(package, recordings)
+        pfig.check(package, list(recordings.values()))
     except pfig.Error as error:
         raise FigurePackageError(f"{path}: {error}") from None
     for parameter in package.parameters:

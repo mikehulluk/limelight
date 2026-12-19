@@ -855,7 +855,7 @@ class CapturingAxes:
         table = package.spec.table_of(y_column)
         if any(package.spec.table_of(f[1]).name != table.name for f in found):
             return None
-        rows = sum(part.known_count() or 0 for part in table.parts)
+        rows = table.row_count or 0
         _too_many(kind, rows)
         for _, column in found:
             self.dataset.use_package_column(package, column)
@@ -1284,18 +1284,22 @@ class CapturingAxes:
         uniform = x_values is None or (steps is not None and steps[0] > 0 and bool(np.all(steps == steps[0])))
         columns = [ss.Column("y", "double")]
         arrays: dict[str, Any] = {"y": y_values}
+        step: Any = None
+        start: Any = None
         if x_values is None:
-            x_spec: Any = ss.Range(0, 1)
+            columns.insert(0, ss.Column("x", "double"))
+            step, start = 1, 0
+        elif uniform and dates is not None:
+            step, start = f"{int(steps[0])} {'day' if kind == 'day' else 'ns'}", dates[0]
         elif uniform:
-            unit = "day" if kind == "day" else "ns"
-            x_spec = ss.Range(dates[0], f"{int(steps[0])} {unit}") if dates is not None else ss.Range(x_values[0], steps[0])
+            columns.insert(0, ss.Column("x", "double"))
+            step, start = steps[0], x_values[0]
         else:
             columns.insert(0, ss.Column("x", {"day": "date", "instant": "datetime"}.get(kind, "double")))
             arrays["x"] = dates if dates is not None else x_values
-            x_spec = "x"
         try:
             with ss.RecordingWriter(path, id=key) as out:
-                out.table(key, columns=columns, x=x_spec, x_name="x" if isinstance(x_spec, ss.Range) else None)
+                out.table(key, columns=columns, x="x", step=step, start=start)
                 out.write(key, arrays)
         except (ss.Error, ValueError) as error:
             return cannot(str(error))

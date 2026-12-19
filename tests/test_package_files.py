@@ -137,14 +137,14 @@ def test_an_unchecked_dataset_is_refused_when_the_package_opens(tmp_path: Path) 
     package_path = _folder(tmp_path)
     ssrec = package_path / "datasets" / "rec.ssrec"
     spec = ss.load(ssrec)
-    unchecked = ss.RecordingSpec(spec.id, [
-        ss.Table(table.name, list(table.columns),
-                 [ss.Part(arrays={name: array if isinstance(array, ss.Range) else ss.Hdf5(array.file, array.dataset)
-                                  for name, array in part.arrays.items()})
-                  for part in table.parts], x=table.x)
+    unchecked = ss.RecordingSpec(spec.id, tables=[
+        ss.Table(table.name, columns=list(table.columns),
+                 parts=[ss.Part({name: array if isinstance(array, ss.Range) else ss.Hdf5(array.file, array.dataset)
+                                 for name, array in part.arrays.items()})
+                        for part in table.parts], x=table.x)
         for table in spec.tables
     ])
-    unchecked.save(ssrec)
+    unchecked.save(ssrec, overwrite=True)
     with open_limelight(package_path) as package:
         # Unchecked, a file outside the folder is refused (4.1).
         with pytest.raises(LimelightError, match="leads out"):
@@ -195,7 +195,7 @@ def test_ll_bundle_makes_a_self_contained_zip(tmp_path: Path, capsys: pytest.Cap
     capsys.readouterr()
     assert cli.main(["verify", str(bundled)]) == 0
     assert f"OK {bundled}" in capsys.readouterr().out
-    assert _rec(bundled).identity() is not None
+    assert _rec(bundled).data_sha256() is not None
 
 
 def test_ll_bundle_can_write_a_folder(tmp_path: Path) -> None:
@@ -211,9 +211,9 @@ def test_ll_bundle_keeps_the_identity_and_the_signatures(tmp_path: Path) -> None
 
     key, _ = generate_ed25519_keypair()
     package_path = _project(_h5(tmp_path / "data" / "rec.h5"), signers=[("alice", key)]).write(tmp_path / "r.llf")
-    before = _rec(package_path).identity()
+    before = _rec(package_path).data_sha256()
     bundled = bundle(package_path)
-    assert _rec(bundled).identity() == before
+    assert _rec(bundled).data_sha256() == before
     with open_limelight(bundled) as package:
         manifest = package.manifest()
         [check] = verify_manifest_signatures(package, manifest, package.datasets())

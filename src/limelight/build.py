@@ -68,9 +68,7 @@ def scan(template: str | Path, target: str | Path, *, since: bool = False) -> Pa
     import seriessource as ss
 
     target = Path(target)
-    loaded = ss.load(template)
-    if not isinstance(loaded, ss.RecordingSpecTemplate):
-        raise SystemExit(f"{template} holds a {type(loaded).__name__}, not a template")
+    loaded = ss.load_template(template)
     spec = None
     if since and target.exists():
         try:
@@ -80,7 +78,7 @@ def scan(template: str | Path, target: str | Path, *, since: bool = False) -> Pa
     if spec is None:
         spec = loaded.scan()
     target.parent.mkdir(parents=True, exist_ok=True)
-    spec.save(target)
+    spec.save(target, overwrite=True)
     return target
 
 

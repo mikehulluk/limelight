@@ -130,9 +130,9 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
         semantic.check_figures(figures, datasets)
 
 
-def _csv_timeseries_package(tmp_path: Path, x) -> Path:
+def _csv_timeseries_package(tmp_path: Path, step, start) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
-    project.add_dataset(csv_dataset(id="csvsrc", arrays={"y": [2.0, 4.0, 3.0]}, x=x))
+    project.add_dataset(csv_dataset(id="csvsrc", arrays={"y": [2.0, 4.0, 3.0]}, step=step, start=start))
     project.add_figure(Figure.line(
         id="fig2", title="CSV Fig", data="csvsrc", x="unused", artists=[TimeSeriesArtist(data="csvsrc", array="y")],
         x_axis=AxisDataType.time_series(label="Day", calendar="CalendarDay"),
@@ -142,13 +142,13 @@ def _csv_timeseries_package(tmp_path: Path, x) -> Path:
 
 
 def test_a_timeseries_artist_may_draw_a_csv_dataset(tmp_path: Path) -> None:
-    manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, ss.Range("2026-08-01T00:00:00Z", "1 h")))
+    manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, "1 h", "2026-08-01T00:00:00Z"))
 
     semantic.check_figures(figures, datasets)
 
 
 def test_a_timeseries_artist_may_draw_a_range_of_months(tmp_path: Path) -> None:
-    manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, ss.Range("2024-01", "1 month")))
+    manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, "1 month", "2024-01"))
 
     semantic.check_figures(figures, datasets)
 

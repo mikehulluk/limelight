@@ -87,8 +87,9 @@ def monthly_revenue():
         id="monthly-revenue",
         title="Monthly revenue",
         arrays={"revenue": array(revenue, dtype="double", label="Revenue", unit="USD")},
-        x=ss.Range("2024-01", "1 month"),
-        x_column=ss.Column("month", "calendarPeriod", label="Month"),
+        x=ss.Column("month", "calendarPeriod", label="Month"),
+        step="1 month",
+        start="2024-01",
     )
 
 

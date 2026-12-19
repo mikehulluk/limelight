@@ -245,9 +245,10 @@ def test_line_scatter_and_stem_refuse_more_than_a_million_rows(method: str, monk
         getattr(ax, method)(np.arange(11.0), np.arange(11.0), **({"large": False} if method == "plot" else {}))
 
 
-def _ssrec(tmp_path: Path, x: ss.Range = ss.Range("5", "0.25")) -> ss.RecordingSpec:
+def _ssrec(tmp_path: Path, step: str = "0.25", start: str = "5") -> ss.RecordingSpec:
     with ss.RecordingWriter(tmp_path / "raw.h5", id="raw") as out:
-        out.table("raw", x=x, columns=[ss.Column("y", "double")])
+        x = [] if " " in step else [ss.Column("time", "double")]
+        out.table("raw", step=step, start=start, columns=[*x, ss.Column("y", "double")])
         out.write("raw", {"y": np.random.default_rng(0).normal(size=N)})
     return out.spec
 
@@ -263,13 +264,13 @@ def test_plot_series_in_an_unmodified_lightspeed_script_is_captured(tmp_path: Pa
     project.add_figure(figures[0].configure(id="fig", title="Fig"))
     source = _only_dataset(project)
     # The hook records the spec it was given, as it stands.
-    assert source.spec.identity() == spec.identity()
+    assert source.spec.data_sha256() == spec.data_sha256()
     figure, _ = _render(project, tmp_path, "fig")
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
 
 
 def test_plot_series_over_a_moment_index_is_on_a_time_axis(tmp_path: Path) -> None:
-    spec = _ssrec(tmp_path, ss.Range("2026-09-19T00:00:00Z", "1 ms"))
+    spec = _ssrec(tmp_path, "1 ms", "2026-09-19T00:00:00Z")
     fig, ax = mpl_subplots()
     lightspeed.mpl.plot_series(ax, spec)
     project = LimelightProject(title="T", authors=["Test"])
@@ -283,7 +284,7 @@ def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
     with h5py.File(path, "w") as handle:
         handle["/y"] = np.arange(float(N))
         handle["/status"] = np.where(np.arange(N) % 100 == 0, 2, 0).astype("i1")
-    codes = [ss.StatusCode(0, "valid", "ok"), ss.StatusCode(2, "absent", "dropout", marker="circle", color="#ff0000")]
+    codes = [ss.StatusCode(0, "valid", label="ok"), ss.StatusCode(2, "absent", label="dropout", marker="circle", color="#ff0000")]
     spec = hdf_dataset(
         id="s", hdf5_path=path, status_codes=codes,
         y_arrays=[hdf_array("y", "/y", status="/status")],
@@ -314,7 +315,8 @@ def test_a_regular_float_index_places_csv_rows(tmp_path: Path) -> None:
     from limelight import csv_dataset
     from limelight.datasets import read_table
 
-    dataset = csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}, x=ss.Range(1.5, 0.25))
+    dataset = csv_dataset(id="d", arrays={"y": [1.0, 2.0, 3.0]}, x=ss.Column("x", "double"), step=0.25,
+                          start=1.5)
     assert read_table(dataset.spec, ["y"], x=True).x.tolist() == [1.5, 1.75, 2.0]
     with pytest.raises(Exception, match="step"):
-        csv_dataset(id="e", arrays={"y": [1.0]}, x=ss.Range(0.0, 0.0))
+        csv_dataset(id="e", arrays={"y": [1.0]}, x=ss.Column("x", "double"), step=0.0, start=0.0)

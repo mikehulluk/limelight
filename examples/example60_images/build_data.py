@@ -49,13 +49,13 @@ def signal() -> None:
 
     target = Path(SIGNAL_FILE)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.unlink(missing_ok=True)  # the last build's: the writer writes a file anew
-    with ss.RecordingWriter(target, id="signal") as out:
+    with ss.RecordingWriter(target, id="signal", overwrite=True) as out:
         out.table(
             "signal",
             columns=[ss.Column("voltage", "double", label="Voltage", unit="V")],
-            x=ss.Range(START, f"{1_000_000_000 // SAMPLE_RATE} ns"),
-            x_name="time",
+            x="time",
+            step=f"{1_000_000_000 // SAMPLE_RATE} ns",
+            start=START,
         )
         out.write("signal", {"voltage": values})
     print(write_dataset(out.spec, SIGNAL_DATASET, overwrite=True))

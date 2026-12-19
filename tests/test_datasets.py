@@ -105,7 +105,7 @@ def _saved_files(path: Path) -> list[str]:
 def test_a_csv_dataset_is_a_checked_recording_no_project_holds_yet() -> None:
     source = _simulation()
     assert isinstance(source.spec, ss.RecordingSpec)
-    assert all(part.known_count() == 5 for part in source.spec.tables[0].parts)
+    assert all(part.row_count == 5 for part in source.spec.tables[0].parts)
     project = LimelightProject(title="t", authors=["a"])
     assert project.datasets == ()
     assert project.add_dataset(source) is source
@@ -208,7 +208,7 @@ def test_an_unchecked_ssrec_is_refused(tmp_path: Path) -> None:
         replace(part, arrays={name: replace(a, check=None) for name, a in part.arrays.items()}, row_count=None)
         for part in table.parts
     ])])
-    unchecked.save(path)
+    unchecked.save(path, overwrite=True)
     with pytest.raises(LimelightError, match="check"):
         read_dataset(path)
 
@@ -266,7 +266,7 @@ def test_a_shared_dataset_goes_into_a_project(tmp_path: Path, name: str) -> None
 
     manifest, datasets = _written_manifest(project, tmp_path / name)
     assert manifest.datasets == ("datasets/population-simulation.ssrec",)
-    assert datasets["population-simulation"].identity() == added.spec.identity()
+    assert datasets["population-simulation"].data_sha256() == added.spec.data_sha256()
 
 
 def test_another_dataset_under_the_same_id_is_refused(tmp_path: Path) -> None:

@@ -90,7 +90,7 @@ def test_a_range_x_is_shown_as_the_column_it_is(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Tables", authors=["Test"])
     project.add_dataset(csv_dataset(id="monthly", arrays={"v": [1.0, 2.0, 3.0]},
-                                    x=ss.Range("2024-11", "1 month"), x_column=ss.Column("month", "calendarPeriod")))
+                                    step="1 month", start="2024-11"))
     project.add_figure(Figure(id="table", title="Monthly", table_views=[TableViewSpec(data="monthly")]))
     project.write(tmp_path / "pkg.llf")
     _, _, preview = _preview(tmp_path / "pkg.llf")
