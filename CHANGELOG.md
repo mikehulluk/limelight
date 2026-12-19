@@ -127,6 +127,10 @@ versions may break things.
 
 ### Fixed
 
+- **`@figure(...)` and headings inside fenced code** were taken as a figure
+  and a section, splitting the fence in two. The story's figures, blocks,
+  sections and numbers now all come from its one Markdown parse; a
+  `@figure(...)` in a list, a quote or a code block is text.
 - **Story images and links whose text holds brackets**, as
   `![[Draft] Rig](rig.png)`, were not recognised, so the image was left
   pointing at a file outside the package.

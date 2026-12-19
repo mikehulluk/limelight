@@ -6,7 +6,6 @@ import hashlib
 import io
 import math
 import logging
-import re
 from dataclasses import dataclass, field
 from threading import RLock
 from time import perf_counter
@@ -41,6 +40,7 @@ from .story_markdown import (
     CAPTION_LABEL_CLASS,
     figure_caption_markup,
     numbered_story_items,
+    parse_story_blocks,
     story_image_references,
     unknown_story_figure_views,
 )
@@ -630,16 +630,8 @@ def _millimetres_or_none(value: Any) -> float | None:
     return None if isinstance(value, str) else float(value)
 
 
-@dataclass(frozen=True)
-class StorySection:
-    id: str
-    title: str
-    level: int
-    block_index: int
 
 
-FIGURE_DIRECTIVE_PATTERN = re.compile(r"^\s*@figure\(([^)]+)\)\s*$")
-HEADING_PATTERN = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
 class LimelightRuntime:
@@ -706,7 +698,7 @@ class LimelightRuntime:
         self.fonts: dict[str, ResolvedFont] = resolve_fonts(manifest, package)
         self._figure_text: FigureText | None = None
         self.story_markdown = package.read_text(self.story_path)
-        self.story_blocks, self.story_sections = parse_story_markdown(self.story_markdown)
+        self.story_blocks, self.story_sections = parse_story_blocks(self.story_markdown)
         self.story_figure_view_ids = [
             block["figureView"]
             for block in self.story_blocks
@@ -1259,51 +1251,6 @@ class LimelightRuntime:
             index=self.figure_view_number(figure_view),
             actions=tuple(figure_view["actions"]),
         )
-
-
-def parse_story_markdown(markdown: str) -> tuple[list[Any], list[StorySection]]:
-    blocks: list[Any] = []
-    sections: list[StorySection] = []
-    text_lines: list[str] = []
-
-    def flush_text() -> None:
-        nonlocal text_lines
-        text = "\n".join(text_lines).strip()
-        if text:
-            blocks.append({"markdown": text})
-        text_lines = []
-
-    for line in markdown.splitlines():
-        figure_match = FIGURE_DIRECTIVE_PATTERN.match(line)
-        if figure_match is not None:
-            flush_text()
-            blocks.append({"figureView": figure_match.group(1).strip()})
-            continue
-
-        heading_match = HEADING_PATTERN.match(line)
-        if heading_match is not None:
-            flush_text()
-            heading_text = heading_match.group(2).strip()
-            section_id = _story_section_id(heading_text, len(sections))
-            sections.append(
-                StorySection(
-                    id=section_id,
-                    title=heading_text,
-                    level=len(heading_match.group(1)),
-                    block_index=len(blocks),
-                )
-            )
-        text_lines.append(line)
-
-    flush_text()
-    return blocks, sections
-
-
-def _story_section_id(title: str, index: int) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    if not slug:
-        slug = "section"
-    return f"{slug}-{index}"
 
 
 def _is_story_figure_block(block: Any) -> bool:

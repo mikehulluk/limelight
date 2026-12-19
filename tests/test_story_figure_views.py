@@ -7,11 +7,51 @@ from pathlib import Path
 import pytest
 
 from limelight import array, cli, csv_dataset, Figure, LimelightProject
-from limelight.story_markdown import story_figure_view_ids, unknown_story_figure_views
+from limelight.story_markdown import (
+    numbered_story_items,
+    parse_story_blocks,
+    story_figure_view_ids,
+    unknown_story_figure_views,
+)
 
 
 def test_the_story_places_its_views_in_order() -> None:
     assert story_figure_view_ids("Prose.\n\n@figure(a)\n\n  @figure( b )\n@figure(a)\n") == ["a", "b", "a"]
+
+
+FENCED = """# Story
+
+Prose.
+
+```markdown
+@figure(x)
+# not a heading
+```
+
+@figure(a)
+
+## After
+"""
+
+
+def test_a_figure_or_heading_in_fenced_code_is_code() -> None:
+    assert story_figure_view_ids(FENCED) == ["a"]
+    assert [(item.kind, item.key) for item in numbered_story_items(FENCED)] == [("figureView", "a")]
+    blocks, sections = parse_story_blocks(FENCED)
+    assert [section.title for section in sections] == ["Story", "After"]
+    assert blocks[1] == {"figureView": "a"}
+    # The fence stays whole, in the text it is part of.
+    assert "```markdown\n@figure(x)\n# not a heading\n```" in blocks[0]["markdown"]
+    assert len(blocks) == 3
+
+
+def test_a_figure_in_a_list_or_a_quote_is_text() -> None:
+    assert story_figure_view_ids("- @figure(a)\n\n> @figure(b)\n\n    @figure(c)\n") == []
+
+
+def test_a_figure_right_after_prose_ends_the_paragraph() -> None:
+    blocks, _ = parse_story_blocks("Prose.\n@figure(a)\nMore.\n")
+    assert blocks == [{"markdown": "Prose."}, {"figureView": "a"}, {"markdown": "More."}]
 
 
 def test_a_story_naming_only_known_views_has_no_problem() -> None:

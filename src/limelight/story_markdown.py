@@ -37,9 +37,11 @@ from .story_syntax import CodeToken, StyleOf, code_block_html, code_html, fence_
 # replaces the text of such a link with the number of whatever it points at.
 REFERENCE_LABELS = ("Figure", "figure", "Fig.", "fig.", "Table", "table", "Image", "image")
 
-# A story figure block. Kept in step with app.FIGURE_DIRECTIVE_PATTERN, which
-# splits the same documents into blocks at read time.
-FIGURE_DIRECTIVE_PATTERN = re.compile(r"^\s*@figure\(([^)]+)\)\s*$")
+# A story figure block, `@figure(view-id)` on a line of its own at the top
+# level of the story (not in a list, a quote or a code block). It is a block
+# of the Markdown parse, so fenced code that shows one is code.
+FIGURE_DIRECTIVE_PATTERN = re.compile(r"@figure\(([^)]+)\)[ \t]*$")
+FIGURE_DIRECTIVE = "figure_directive"
 
 # `![alt](dest "title")`, capturing the destination so it can be rewritten in
 # place. Only the destination is touched, so alt text and titles survive
@@ -94,7 +96,69 @@ def story_markdown_parser(syntax_style: StyleOf | None = None) -> MarkdownIt:
     # inline code, and `list_caption` on a figure image. Only those are
     # honoured; anything else an author attaches is parsed and then ignored rather than reaching the page, which keeps
     # this from becoming a way to write arbitrary HTML attributes.
-    return parser.use(attrs_plugin, allowed=["width", "role", "list_caption"])
+    parser.use(attrs_plugin, allowed=["width", "role", "list_caption"])
+    parser.block.ruler.before("paragraph", FIGURE_DIRECTIVE, _figure_directive, {"alt": ["paragraph"]})
+    # Its place is the story's to fill; as text it is nothing.
+    parser.add_render_rule(FIGURE_DIRECTIVE, lambda *args: "")
+    return parser
+
+
+def _figure_directive(state: Any, start_line: int, end_line: int, silent: bool) -> bool:
+    if state.level != 0 or state.sCount[start_line] - state.blkIndent >= 4:
+        return False
+    start = state.bMarks[start_line] + state.tShift[start_line]
+    match = FIGURE_DIRECTIVE_PATTERN.match(state.src[start:state.eMarks[start_line]])
+    if match is None:
+        return False
+    if not silent:
+        token = state.push(FIGURE_DIRECTIVE, "", 0)
+        token.info = match.group(1).strip()
+        token.map = [start_line, start_line + 1]
+    state.line = start_line + 1
+    return True
+
+
+@dataclass(frozen=True)
+class StorySection:
+    """A heading of the story: where the contents go to."""
+
+    id: str
+    title: str
+    level: int
+    block_index: int
+
+
+def parse_story_blocks(markdown: str) -> tuple[list[Any], list[StorySection]]:
+    """The story as blocks - `{"markdown": text}` and `{"figureView": id}` -
+    split at each figure and before each heading, and its sections."""
+
+    lines = markdown.splitlines()
+    blocks: list[Any] = []
+    sections: list[StorySection] = []
+    start = 0
+
+    def flush(end: int) -> None:
+        text = "\n".join(lines[start:end]).strip()
+        if text:
+            blocks.append({"markdown": text})
+
+    tokens = story_markdown_parser().parse(markdown)
+    for index, token in enumerate(tokens):
+        if token.level != 0 or token.map is None:
+            continue
+        if token.type == FIGURE_DIRECTIVE:
+            flush(token.map[0])
+            blocks.append({"figureView": token.info})
+            start = token.map[1]
+        elif token.type == "heading_open":
+            flush(token.map[0])
+            start = token.map[0]
+            title = tokens[index + 1].content.strip()
+            slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "section"
+            sections.append(StorySection(id=f"{slug}-{len(sections)}", title=title, level=int(token.tag[1]),
+                                         block_index=len(blocks)))
+    flush(len(lines))
+    return blocks, sections
 
 
 def _render_math(content: str, options: dict[str, Any], syntax_style: StyleOf | None = None) -> str:
@@ -172,11 +236,7 @@ def story_image_references(markdown: str) -> list[StoryImageReference]:
 def story_figure_view_ids(markdown: str) -> list[str]:
     """The figure views a story places, `@figure(view-id)`, in story order."""
 
-    return [
-        match.group(1).strip()
-        for match in map(FIGURE_DIRECTIVE_PATTERN.match, markdown.splitlines())
-        if match is not None
-    ]
+    return [token.info for token in story_markdown_parser().parse(markdown) if token.type == FIGURE_DIRECTIVE]
 
 
 def unknown_story_figure_views(
@@ -232,31 +292,19 @@ def numbered_story_items(
     figure again, not a new figure.
     """
 
-    found: list[tuple[int, int, str, str]] = []
-
-    for line_number, line in enumerate(markdown.splitlines()):
-        match = FIGURE_DIRECTIVE_PATTERN.match(line)
-        if match is not None:
-            found.append((line_number, 0, "figureView", match.group(1).strip()))
-
-    parser = story_markdown_parser()
-    tokens = parser.parse(markdown)
-    sequence = 0
+    found: list[tuple[str, str]] = []
+    tokens = story_markdown_parser().parse(markdown)
     for index, token in enumerate(tokens):
-        if token.type != "inline" or not _is_figure_paragraph(tokens, index):
-            continue
-        # A paragraph token carries the line span its content came from, which
-        # is what orders images against the figure directives found above.
-        block_map = tokens[index - 1].map
-        line_number = block_map[0] if block_map is not None else 0
-        image = next(child for child in token.children or [] if child.type == "image")
-        sequence += 1
-        found.append((line_number, sequence, "image", str(image.attrGet("src") or "")))
+        if token.type == FIGURE_DIRECTIVE:
+            found.append(("figureView", token.info))
+        elif token.type == "inline" and _is_figure_paragraph(tokens, index):
+            image = next(child for child in token.children or [] if child.type == "image")
+            found.append(("image", str(image.attrGet("src") or "")))
 
     items: list[NumberedStoryItem] = []
     numbers: dict[tuple[str, str], int] = {}
     counts: dict[str, int] = {}
-    for _, _, kind, key in sorted(found, key=lambda entry: (entry[0], entry[1])):
+    for kind, key in found:
         sequence = "table" if kind == "figureView" and is_table is not None and is_table(key) else "figure"
         number = numbers.get((kind, key))
         if number is None:
