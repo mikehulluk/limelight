@@ -318,11 +318,12 @@ def hdf_dataset(
     path = Path(os.path.abspath(hdf5_path))
     given = {spec.name: spec for spec in arrays}
     try:
+        status = {spec.name: spec.status if spec.status_column is None else (spec.status, spec.status_column)
+                  for spec in arrays if spec.status is not None}
         made = ss.from_hdf5(
             path, {spec.name: spec.dataset if spec.column is None else (spec.dataset, spec.column) for spec in arrays},
-            table=id, x=x, step=step, start=start, id=id)
+            table=id, x=x, step=step, start=start, id=id, status=status or None, codes=status_codes)
         (table,) = made.tables
-        (part,) = table.parts
 
         def described(column: ss.Column) -> ss.Column:
             spec = given.get(column.name)
@@ -331,17 +332,8 @@ def hdf_dataset(
             return replace(column, dtype=spec.dtype or column.dtype, unit=spec.unit, categories=spec.categories,
                            label=spec.label, description=spec.description, nullable=spec.nullable)
 
-        # Status is added here, not by from_hdf5, which takes no column of a 2-D dataset for it.
-        status = {spec.name: ss.Hdf5(path, spec.status, column=spec.status_column)
-                  for spec in arrays if spec.status is not None}
-        if status_codes is not None and not status:
-            raise ss.SpecError("status_codes say what status codes mean: give them with a column's status=")
-        part = replace(part, status=status or None)
         spec = replace(made, title=title, provenance=provenance_of(provenance),
-                       status_codes=(tuple(status_codes) if status_codes is not None else ss.VALID_ABSENT)
-                       if status else None,
-                       tables=[replace(table, columns=[described(column) for column in table.columns],
-                                       parts=[part])]).checked()
+                       tables=[replace(table, columns=[described(column) for column in table.columns])]).checked()
         if remote is not None:
             spec = spec.relocated({path: remote})
         if signers:

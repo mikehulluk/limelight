@@ -115,7 +115,7 @@ def test_a_status_dataset_must_be_integer_and_as_long_as_its_array(tmp_path: Pat
     with pytest.raises(LimelightError, match="different numbers of rows"):
         _project(h5, status="/short_status")
     # A float status is refused when the dataset is made (ss.from_hdf5).
-    with pytest.raises(LimelightError, match="float64 values, which an integer column cannot be read from"):
+    with pytest.raises(LimelightError, match="float64 values; status codes are integers"):
         _project(h5, status="/float_status")
 
 
