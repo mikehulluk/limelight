@@ -32,6 +32,18 @@ show differently. Nothing changes the figure silently. Turn the warnings
 into errors (`warnings.simplefilter("error", MplCaptureWarning)`) to insist
 on an exact match.
 
+Images: `imshow` and `pcolormesh` record an `ImageArtist`, the array
+written with `RecordingWriter.image` into a recording of the figure's, as a
+large series is; `ax.image(dataset, "name")` draws a recording's image. An
+`imshow`'s extent and origin become the image's coordinates (origin
+"upper", matplotlib's default, puts row 0 at the top: the y axis is
+`inverted`); a `pcolormesh`'s 1-D (or separable 2-D) edges or centres are
+stored as its coordinates. `fig.colorbar(im)` gives the artist its colour
+bar and label. A colormap outside `pfig.COLORMAPS` is refused. RGB(A)
+arrays, non-separable meshes and the other 2-D calls (`contour`,
+`contourf`, `matshow`, `specgram`, `hist2d`, `hexbin`, `pcolor`, ...) draw
+in the preview only, with an `MplCaptureWarning`.
+
 Every other Axes method (`text`, `annotate`, `bar`, `tick_params`, ...)
 passes straight through to the real Axes: it draws in the preview and is
 not recorded at all.
@@ -87,6 +99,7 @@ from . import panel_render, refs
 from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
 from .writer import (
     AxisDataType,
+    ImageArtist,
     LineArtist,
     Panel,
     ScatterArtist,
@@ -106,6 +119,15 @@ LARGE_SERIES_POINTS = 200_000
 # through this name, never the (possibly patched) live module attribute, so
 # patching can never make it recurse into itself.
 _REAL_SUBPLOTS = _plt.subplots
+
+# 2-D drawing with no image artist to record: drawn in the preview only, with a warning.
+_PREVIEW_ONLY_2D = frozenset({
+    "contour", "contourf", "tricontour", "tricontourf", "tripcolor", "matshow", "specgram", "hist2d", "hexbin",
+    "pcolor", "pcolorfast", "spy", "quiver", "streamplot", "barbs",
+})
+
+# matplotlib's interpolation names, as an image artist's: nearest cells, or antialiased.
+_IMAGE_INTERPOLATIONS = {"nearest": "nearest", "none": "nearest", "antialiased": "auto", "auto": "auto"}
 
 _MPL_TO_DRAW_STYLE = {
     None: "straight",
@@ -209,6 +231,12 @@ def _capturable_color(value: Any) -> str | None:
     if not is_color_like(value):
         return None
     return to_hex(value, keep_alpha=to_rgba(value)[3] < 1.0)
+
+
+def _missing_color(mappable: Any) -> str | None:
+    """The colour an image's preview draws missing cells in, unless transparent (the default)."""
+    bad = mappable.get_cmap().get_bad()
+    return None if bad[3] == 0 else to_hex(bad, keep_alpha=bad[3] < 1.0)
 
 
 def _capturable_marker(marker: Any, uncaptured: "_Uncaptured") -> str | None:
@@ -787,12 +815,17 @@ class CapturingAxes:
         # Large series drawn on this panel: each artist, with where its
         # dataset's id comes from (`CapturingDataset.series_dataset_id`).
         self._series: list[tuple[TimeSeriesArtist, tuple[str, str]]] = []
+        # Images drawn on this panel: each artist, where its dataset's id
+        # comes from (as a large series'), and its preview artist, to see at
+        # add time whether the script gave it a colour bar.
+        self._images: list[tuple[ImageArtist, tuple[str, str], Any]] = []
         # The control parameters this panel's `visible_when=` matches name,
         # by id: adding the figure adds them, and its package carries them.
         self.control_parameters: dict[str, Any] = {}
 
     def _recorded_artists(self) -> list[list[Any]]:
-        return [self.lines, self.scatters, self.stems, [artist for artist, _ in self._series]]
+        return [self.lines, self.scatters, self.stems, [artist for artist, _ in self._series],
+                [artist for artist, _, _ in self._images]]
 
     @property
     def columns(self) -> dict[str, Any]:
@@ -1291,6 +1324,295 @@ class CapturingAxes:
         )
         uncaptured.report()
         return zoom.lines[0]
+
+    # -- images ---------------------------------------------------------------
+
+    @staticmethod
+    def _colormap_name(cmap: Any, call: str) -> str:
+        """The name of the colormap `cmap` (a name, a Colormap, or None for
+        matplotlib's default), refused unless every renderer draws it."""
+        if cmap is None:
+            cmap = _plt.rcParams["image.cmap"]
+        name = cmap if isinstance(cmap, str) else getattr(cmap, "name", None)
+        if name not in pfig.COLORMAPS:
+            raise ValueError(
+                f"{call}: colormap {name!r} is not one a figure package draws; use one of "
+                f"{', '.join(sorted(pfig.COLORMAPS))}"
+            )
+        return name
+
+    @staticmethod
+    def _norm_fields(norm: Any, vmin: Any, vmax: Any, uncaptured: _Uncaptured) -> dict[str, Any]:
+        from matplotlib.colors import LogNorm, Normalize
+
+        fields: dict[str, Any] = {"vmin": vmin, "vmax": vmax, "scale": None}
+        if norm is None or norm == "linear":
+            pass
+        elif norm == "log" or isinstance(norm, LogNorm):
+            fields["scale"] = "log"
+        elif type(norm) is not Normalize:
+            uncaptured.add(f"norm={type(norm).__name__} (an image's scale is linear or log)")
+            return fields
+        if isinstance(norm, Normalize):
+            fields["vmin"] = norm.vmin if fields["vmin"] is None else fields["vmin"]
+            fields["vmax"] = norm.vmax if fields["vmax"] is None else fields["vmax"]
+        return fields
+
+    def _record_image(
+        self,
+        call: str,
+        values: np.ndarray,
+        mappable: Any,
+        *,
+        row_axis: ss.ImageAxis,
+        column_axis: ss.ImageAxis,
+        name: str | None,
+        style: dict[str, Any],
+    ) -> None:
+        """Writes `values` as an image of a recording of the figure's (as a
+        large series is written) and records its artist."""
+        if values.size > pfig.MAX_IMAGE_CELLS:
+            raise ValueError(f"{call}: {values.shape[0]:,} x {values.shape[1]:,} cells is more than an image holds "
+                             f"({pfig.MAX_IMAGE_CELLS:,}): crop or downsample it before drawing it")
+        if style.get("scale") == "log" and style.get("vmin") is None:
+            # The format needs a log scale's lower end: the one matplotlib chose.
+            style["vmin"] = float(mappable.norm.vmin)
+        for key in ("vmin", "vmax"):
+            if style.get(key) is not None:
+                style[key] = float(style[key])
+        key = self.dataset.series_key(name or "image")
+        path = self.dataset.build_path(key)
+        with ss.RecordingWriter(path, id=key) as out:
+            out.image(key, values, row_axis=row_axis, column_axis=column_axis)
+        self.dataset.add_written(key, Dataset(out.spec))
+        artist = ImageArtist(data="", image=key, **style)
+        self._images.append((artist, ("written", key), mappable))
+
+    @staticmethod
+    def _image_values(array: Any) -> np.ndarray:
+        if isinstance(array, np.ma.MaskedArray):
+            array = array.astype(np.float64).filled(np.nan)
+        return np.asarray(array, dtype=np.float64)
+
+    @_visible_when
+    @_recorded("imshow")
+    def imshow(
+        self,
+        X: Any,
+        cmap: Any = None,
+        norm: Any = None,
+        *,
+        aspect: Any = None,
+        interpolation: Any = None,
+        alpha: Any = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        origin: str | None = None,
+        extent: Any = None,
+        name: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """`Axes.imshow`, recording an `ImageArtist` of a 2-D array: its
+        `extent` and `origin` become the image's coordinates (cell centres
+        evenly spaced across the extent), and origin "upper" - matplotlib's
+        default - turns the y axis upside down, as matplotlib does. RGB(A)
+        arrays are drawn in the preview only."""
+        array = X if isinstance(X, np.ma.MaskedArray) else np.asarray(X)
+        rgb = array.ndim == 3
+        if not rgb:
+            colormap = self._colormap_name(cmap, "imshow")
+        mappable = self.mpl_axes.imshow(
+            X, cmap=cmap, norm=norm, aspect=aspect, interpolation=interpolation, alpha=alpha, vmin=vmin, vmax=vmax,
+            origin=origin, extent=extent, **kwargs,
+        )
+        if array.ndim != 2:
+            _warn(f"imshow: a {array.ndim}-D array ({'RGB(A) colours' if rgb else 'not an image of values'}) "
+                  "is drawn in the preview only: an image artist colours a 2-D array of values")
+            return mappable
+        uncaptured = _Uncaptured("imshow")
+        for key in ("label",):
+            kwargs.pop(key, None)
+        uncaptured.keywords(kwargs)
+        rows, columns = array.shape
+        origin = origin if origin is not None else _plt.rcParams["image.origin"]
+        left, right, bottom, top = (
+            extent if extent is not None
+            else (-0.5, columns - 0.5, rows - 0.5, -0.5) if origin == "upper" else (-0.5, columns - 0.5, -0.5, rows - 0.5)
+        )
+        # Row 0 is at the extent's top for origin "upper", at its bottom for "lower".
+        first, last = (top, bottom) if origin == "upper" else (bottom, top)
+        column_step = (right - left) / columns
+        row_step = (last - first) / rows
+        column_axis = ss.ImageAxis(centres=ss.Range(float(left + column_step / 2), float(column_step)))
+        row_axis = ss.ImageAxis(centres=ss.Range(float(first + row_step / 2), float(row_step)))
+        style = self._norm_fields(norm, vmin, vmax, uncaptured)
+        if aspect is None:
+            aspect = _plt.rcParams["image.aspect"]
+        if aspect not in ("auto", "equal"):
+            uncaptured.add(f"aspect={aspect!r} (an image's aspect is 'auto' or 'equal')")
+            aspect = None
+        if interpolation is None:
+            interpolation = _plt.rcParams["image.interpolation"]
+        if interpolation not in _IMAGE_INTERPOLATIONS:
+            uncaptured.add(f"interpolation={interpolation!r} (an image's is 'nearest' or antialiased, 'auto')")
+        if alpha is not None and not _is_number(alpha):
+            uncaptured.add("alpha= per cell (an image's alpha is one number)")
+            alpha = None
+        style.update(
+            colormap=colormap, aspect=aspect, alpha=None if alpha is None else float(alpha),
+            interpolation=_IMAGE_INTERPOLATIONS.get(interpolation), missing_color=_missing_color(mappable),
+        )
+        self._record_image("imshow", self._image_values(array), mappable, row_axis=row_axis, column_axis=column_axis,
+                           name=name, style=style)
+        uncaptured.report()
+        return mappable
+
+    @_visible_when
+    @_recorded("pcolormesh")
+    def pcolormesh(
+        self,
+        *args: Any,
+        alpha: Any = None,
+        norm: Any = None,
+        cmap: Any = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        shading: str | None = None,
+        name: str | None = None,
+        **kwargs: Any,
+    ) -> Any:
+        """`Axes.pcolormesh`, recording an `ImageArtist`: `C`'s rows up y and
+        its columns across x, placed by `X` and `Y` - 1-D edges (one more
+        than the cells) or centres (one each), stored as the image's
+        coordinates, numbers or dates. A 2-D `X`/`Y` that is a grid of two
+        1-D ones is taken as them; any other mesh is drawn in the preview
+        only."""
+        colormap = self._colormap_name(cmap, "pcolormesh")
+        mappable = self.mpl_axes.pcolormesh(*args, alpha=alpha, norm=norm, cmap=cmap, vmin=vmin, vmax=vmax,
+                                            shading=shading, **kwargs)
+
+        def preview_only(reason: str) -> Any:
+            _warn(f"pcolormesh: {reason}, so it is drawn in the preview only")
+            return mappable
+
+        if len(args) == 1:
+            values, x, y = args[0], None, None
+        elif len(args) == 3:
+            x, y, values = args
+        else:
+            return preview_only(f"{len(args)} positional arguments are not C or X, Y, C")
+        values = values if isinstance(values, np.ma.MaskedArray) else np.asarray(values)
+        if values.ndim != 2:
+            return preview_only(f"C is {values.ndim}-D (an image artist colours a 2-D array of values)")
+        rows, columns = values.shape
+        shading = shading if shading is not None else _plt.rcParams["pcolor.shading"]
+        if shading == "gouraud":
+            return preview_only("gouraud shading blends between cells, which an image does not")
+
+        def one_d(coordinates: Any, along: int) -> np.ndarray | None:
+            kind = _date_kind(coordinates)
+            array = _date_column(coordinates, "instant") if kind is not None else np.asarray(coordinates)
+            if array.ndim == 2:
+                # A grid of 1-D coordinates: every row (x) or column (y) the same.
+                line = array[0, :] if along == 1 else array[:, 0]
+                same = array == (line[np.newaxis, :] if along == 1 else line[:, np.newaxis])
+                if not bool(np.all(same)):
+                    return None
+                array = line
+            return array
+
+        def image_axis(coordinates: Any, cells: int, along: int, what: str) -> ss.ImageAxis | str:
+            if coordinates is None:
+                # matplotlib puts cell i between i and i + 1.
+                return ss.ImageAxis(edges=np.arange(cells + 1, dtype=np.float64))
+            array = one_d(coordinates, along)
+            if array is None:
+                return f"{what} is a 2-D mesh, not a grid of one {what} for every cell's column and row"
+            if array.dtype.kind == "M":
+                array = array.astype("datetime64[ns]")
+                if along == 1:
+                    self._note_x_dates("instant")
+            else:
+                array = array.astype(np.float64)
+            if len(array) == cells + 1 and shading in ("flat", "auto"):
+                return ss.ImageAxis(edges=array)
+            if len(array) == cells and shading in ("nearest", "auto"):
+                return ss.ImageAxis(centres=array)
+            return f"{what} has {len(array)} values for {cells} cells with shading {shading!r}"
+
+        column_axis = image_axis(x, columns, 1, "X")
+        row_axis = image_axis(y, rows, 0, "Y")
+        for axis in (column_axis, row_axis):
+            if isinstance(axis, str):
+                return preview_only(axis)
+        uncaptured = _Uncaptured("pcolormesh")
+        for key in ("label",):
+            kwargs.pop(key, None)
+        uncaptured.keywords(kwargs)
+        style = self._norm_fields(norm, vmin, vmax, uncaptured)
+        if alpha is not None and not _is_number(alpha):
+            uncaptured.add("alpha= per cell (an image's alpha is one number)")
+            alpha = None
+        style.update(colormap=colormap, alpha=None if alpha is None else float(alpha),
+                     missing_color=_missing_color(mappable))
+        self._record_image("pcolormesh", self._image_values(values), mappable, row_axis=row_axis,
+                           column_axis=column_axis, name=name, style=style)
+        uncaptured.report()
+        return mappable
+
+    @_visible_when
+    def image(
+        self,
+        dataset: Any,
+        name: str,
+        *,
+        colormap: str | None = None,
+        vmin: float | None = None,
+        vmax: float | None = None,
+        scale: str | None = None,
+        colorbar: bool | None = None,
+        color_label: str | None = None,
+        interpolation: str | None = None,
+        aspect: str | None = None,
+        alpha: float | None = None,
+        missing_color: str | None = None,
+    ) -> Any:
+        """Image `name` of `dataset` (a recording with `images`; one read
+        with `read_dataset`, its `.ssrec` path, or one the script made),
+        drawn in the preview as the interactive figure draws it
+        (`panel_render.draw_image`) and recorded as an `ImageArtist`.
+        Returns the preview's matplotlib artist."""
+        dataset = as_dataset(dataset)
+        if name not in {image.name for image in dataset.spec.images}:
+            images = ", ".join(image.name for image in dataset.spec.images) or "none"
+            raise ValueError(f"dataset {dataset.id!r} has no image {name!r}; its images: {images}")
+        if colormap is not None:
+            self._colormap_name(colormap, "image")
+        style = dict(colormap=colormap, vmin=vmin, vmax=vmax, scale=scale, interpolation=interpolation,
+                     aspect=aspect, alpha=alpha, missing_color=missing_color)
+        drawn = panel_render.draw_image(self.mpl_axes, dataset.spec, name, **style)
+        if colorbar is not False:
+            bar = self.mpl_axes.figure.colorbar(drawn.mappable, ax=self.mpl_axes)
+            bar.set_label(drawn.label if color_label is None else color_label)
+        if self._added_as is not None:
+            _warn(f"image: figure {self._added_as!r} was already added to a project, so this draws in the preview only")
+            return drawn.mappable
+        for axis in (image.column_axis for image in dataset.spec.images if image.name == name):
+            if axis is not None and axis.dtype == "datetime":
+                self._note_x_dates("instant")
+        if dataset.path is not None:
+            known = self.dataset.shared.get(dataset.id)
+            if known is not None and known is not dataset and known.data_sha256 != dataset.data_sha256:
+                raise ValueError(f"this figure plots from two different datasets both called {dataset.id!r}")
+            self.dataset.shared.setdefault(dataset.id, dataset)
+            ref = ("shared", dataset.id)
+        else:
+            self.dataset.add_declared(dataset)
+            ref = ("declared", dataset.id)
+        artist = ImageArtist(data="", image=name, colorbar=colorbar, color_label=color_label, **style)
+        # Its colour bar is said here, not read from the preview.
+        self._images.append((artist, ref, None))
+        return drawn.mappable
 
     # -- stem -----------------------------------------------------------------
 
@@ -1830,7 +2152,16 @@ class CapturingAxes:
         if name == "mpl_axes":
             # Not set yet (a copy or unpickle in progress): don't recurse.
             raise AttributeError(name)
-        return getattr(self.mpl_axes, name)
+        attribute = getattr(self.mpl_axes, name)
+        if name in _PREVIEW_ONLY_2D:
+            @functools.wraps(attribute)
+            def preview_only(*args: Any, **kwargs: Any) -> Any:
+                _warn(f"{name}: the interactive figure has no {name}, so it is drawn in the preview only "
+                      "(imshow and pcolormesh of a 2-D array are recorded as images)")
+                return attribute(*args, **kwargs)
+
+            return preview_only
+        return attribute
 
     @staticmethod
     def _with_colorbar(scatter: ScatterArtist, collection: Any) -> ScatterArtist:
@@ -1845,6 +2176,18 @@ class CapturingAxes:
             return dataclasses.replace(scatter, colorbar=False)
         label = colorbar.ax.get_ylabel() if colorbar.orientation == "vertical" else colorbar.ax.get_xlabel()
         return dataclasses.replace(scatter, colorbar=True, color_label=label)
+
+    @staticmethod
+    def _image_with_colorbar(artist: ImageArtist, mappable: Any) -> ImageArtist:
+        """An imshow/pcolormesh image has a colour bar exactly when the script
+        gave it one (`fig.colorbar(im)`), labelled as the script labelled it."""
+        if mappable is None:
+            return artist
+        colorbar = getattr(mappable, "colorbar", None)
+        if colorbar is None:
+            return dataclasses.replace(artist, colorbar=False)
+        label = colorbar.ax.get_ylabel() if colorbar.orientation == "vertical" else colorbar.ax.get_xlabel()
+        return dataclasses.replace(artist, colorbar=True, color_label=label)
 
     def to_panel(self, *, data: str | None = None, height: float | None = None) -> Panel:
         """This panel as a `Panel`, bound to the package dataset its arrays
@@ -1878,24 +2221,35 @@ class CapturingAxes:
 
         x_categories = _axis_categories(self.mpl_axes.xaxis) or self.x_categories
         y_categories = _axis_categories(self.mpl_axes.yaxis) or self.y_categories
+        # An axis turned upside down (imshow's origin "upper", invert_yaxis()) stays so.
+        x_inverted = True if self.mpl_axes.xaxis_inverted() else None
+        y_inverted = True if self.mpl_axes.yaxis_inverted() else None
         if x_categories is not None:
-            x_axis = AxisDataType.discrete(label=self.x_label, share_group=self.share_x, categories=x_categories)
+            x_axis = AxisDataType.discrete(label=self.x_label, share_group=self.share_x, categories=x_categories,
+                                           inverted=x_inverted)
         elif self.x_time:
             x_axis = AxisDataType.time_series(
-                label=self.x_label, calendar=_CALENDARS.get(self.x_date_kind or "instant"), share_group=self.share_x
+                label=self.x_label, calendar=_CALENDARS.get(self.x_date_kind or "instant"), share_group=self.share_x,
+                inverted=x_inverted,
             )
         else:
-            x_axis = AxisDataType.continuous(label=self.x_label, scale=self.x_scale, share_group=self.share_x)
+            x_axis = AxisDataType.continuous(label=self.x_label, scale=self.x_scale, share_group=self.share_x,
+                                             inverted=x_inverted)
         if y_categories is not None:
-            y_axis = AxisDataType.discrete(label=self.y_label, share_group=self.share_y, categories=y_categories)
+            y_axis = AxisDataType.discrete(label=self.y_label, share_group=self.share_y, categories=y_categories,
+                                           inverted=y_inverted)
         else:
-            y_axis = AxisDataType.continuous(label=self.y_label, scale=self.y_scale, share_group=self.share_y)
+            y_axis = AxisDataType.continuous(label=self.y_label, scale=self.y_scale, share_group=self.share_y,
+                                             inverted=y_inverted)
 
         return Panel(
             lines=[bound(line) for line in self.lines],
             scatters=[bound(self._with_colorbar(scatter, collection)) for scatter, collection in zip(self.scatters, self._scatter_collections)],
             stems=[bound(stem) for stem in self.stems],
             time_series=[dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, data)) for artist, ref in self._series],
+            images=[dataclasses.replace(self._image_with_colorbar(artist, mappable),
+                                        data=self.dataset.series_dataset_id(ref, data))
+                    for artist, ref, mappable in self._images],
             actions=[resolved(action) for action in self.actions],
             data=data,
             title=self.title,
@@ -1964,6 +2318,9 @@ class CapturingFigure:
                 for linked in y_linked:
                     linked.share_y = group
             spec = panel.mpl_axes.get_subplotspec()
+            if spec is not None:
+                # The figure's own grid: a colour bar nests the panel in a grid of its own.
+                spec = spec.get_topmost_subplotspec()
             if panel.height is None and spec is not None:
                 ratios = spec.get_gridspec().get_height_ratios()
                 # Equal ratios (matplotlib's default) are the app's default too.
