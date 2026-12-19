@@ -342,8 +342,6 @@ def to_pfig(
     rest as referenced. AdapterError for what the format cannot hold;
     pfig.Error, from pfig, for a value it refuses."""
     converter = _Figure(figure, strict=strict)
-    if strict and figure.get("listCaption") is not None:
-        converter.refuse("its list caption (the table of figures' text) is not in the .pfig format; give it a caption")
     package_views = [converter.view(view) for view in views] or [pfig.View(id=figure["id"])]
     size = figure.get("size")
     if size is not None:

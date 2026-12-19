@@ -67,7 +67,6 @@ class StoryImageReference:
     src: str
     alt: str
     title: str | None
-    list_caption: str | None
     is_figure: bool
 
     @property
@@ -93,10 +92,10 @@ def story_markdown_parser(syntax_style: StyleOf | None = None) -> MarkdownIt:
         renderer=lambda content, options: _render_math(content, options, syntax_style),
     )
     # `![alt](rig.png){width=80mm}`, and `` `velocity`{role="variable"} `` on
-    # inline code, and `list_caption` on a figure image. Only those are
+    # inline code. Only those are
     # honoured; anything else an author attaches is parsed and then ignored rather than reaching the page, which keeps
     # this from becoming a way to write arbitrary HTML attributes.
-    parser.use(attrs_plugin, allowed=["width", "role", "list_caption"])
+    parser.use(attrs_plugin, allowed=["width", "role"])
     parser.block.ruler.before("paragraph", FIGURE_DIRECTIVE, _figure_directive, {"alt": ["paragraph"]})
     # Its place is the story's to fill; as text it is nothing.
     parser.add_render_rule(FIGURE_DIRECTIVE, lambda *args: "")
@@ -197,13 +196,11 @@ def _image_tokens(tokens: list[Token]) -> Iterator[tuple[Token, bool]]:
 
 def _image_reference(token: Token) -> StoryImageReference:
     title = token.attrGet("title")
-    list_caption = token.attrGet("list_caption")
     return StoryImageReference(
         src=str(token.attrGet("src") or ""),
         # `content` is the alt text with any inline markup already flattened.
         alt=token.content,
         title=str(title) if title else None,
-        list_caption=str(list_caption) if list_caption else None,
         is_figure=False,
     )
 
@@ -226,7 +223,6 @@ def story_image_references(markdown: str) -> list[StoryImageReference]:
                 src=reference.src,
                 alt=reference.alt,
                 title=reference.title,
-                list_caption=reference.list_caption,
                 is_figure=is_figure,
             )
         )

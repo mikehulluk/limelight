@@ -15,8 +15,6 @@ versions may break things.
   PDF, where the story's pages then have a footer with the title and page
   number. `cover_label` and `cover_date` add a line above the title and one
   below the authors. See `doc/design/pdf-cover-header-footer.md`.
-- **Short captions for the table of figures**: `list_caption` on a figure,
-  captured or built, and `{list_caption="..."}` on a story image.
 - **SVG story images.** The viewer shows a PNG Typst draws from the SVG, and
   the PDF places the SVG itself, which ships in the package. An SVG holding
   script, or referring to anything outside itself, is refused. Drawing one
@@ -53,9 +51,9 @@ versions may break things.
   parameter is checked by one rule, `semantic.check_control_parameter`, when
   it is made and when its package is opened; a broken one raises
   `LimelightError` (was `ValueError` from the writer).
-- **A manifest written by hand needs three new fields**:
-  `frontMatter` in `project`, `listCaption` in each figure and
-  `figureGapAfter` in the story's `spacing`, each of which may be `None`.
+- **A manifest written by hand needs two new fields**:
+  `frontMatter` in `project` and `figureGapAfter` in the story's `spacing`,
+  each of which may be `None`.
 - **A table's x is one of its columns.** `csv_dataset` and `hdf_dataset`
   take `x=` (a column's name, or a `seriessource.Range` with `x_column=`
   for its column) in place of `index=`; `Index` is gone. A table without x

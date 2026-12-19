@@ -35,9 +35,8 @@ it did before, in both.
 The title, subtitle and authors are the project's own. `coverDate` is text
 rather than a date, since a cover may say "June 2026" or "Draft, week 23".
 
-A figure's `listCaption`, or `{list_caption="..."}` on a story image, is what the
-table of figures says in place of a long caption. Without one it is the caption,
-and without that the figure's title.
+The table of figures lists a figure by its caption, or without one by its
+title; a story image by its caption.
 
 ## In the PDF
 

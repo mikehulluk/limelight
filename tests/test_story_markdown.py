@@ -330,9 +330,3 @@ def test_the_caption_markup_escapes_the_text_but_not_the_label() -> None:
     assert figure_caption_markup(2, "a < b") == '<span class=\"limelight-caption-label\">Figure 2.</span> a &lt; b'
     assert figure_caption_markup(None, "plain") == "plain"
     assert figure_caption_markup(None, "") == ""
-
-
-def test_a_figure_image_can_be_listed_under_another_caption() -> None:
-    (reference,) = story_image_references('![Rig](rig.png "A long caption"){list_caption="The rig"}\n')
-
-    assert (reference.caption, reference.list_caption) == ("A long caption", "The rig")

@@ -25,7 +25,7 @@ def _package(tmp_path: Path, front_matter: FrontMatter | None, **options) -> Pat
     project = LimelightProject(title="Title", authors=["A. Author"], front_matter=front_matter, **options)
     values = array([0.0, 1.0], dtype="double")
     project.add_dataset(csv_dataset(id="d", arrays={"x": values, "y": values}))
-    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"], caption="Long", list_caption="Short"))
+    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"], caption="Short"))
     project.add_figure(Figure.line(id="g", title="G", data="d", x="x", y=["y"]))
     project.add_figure_view(id="f-view", ref="f")
     project.add_figure_view(id="g-view", ref="g")
@@ -142,7 +142,7 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     )
     rows = array([float(row) for row in range(120)], dtype="double")
     project.add_dataset(csv_dataset(id="d", arrays={"x": rows, "y": rows}))
-    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"], caption="Long", list_caption="Short"))
+    project.add_figure(Figure.line(id="f", title="F", data="d", x="x", y=["y"], caption="Short"))
     project.add_figure(Figure(id="t", title="Long table", caption="Rows", table_views=[TableViewSpec(id="tv", data="d")]))
     project.add_figure_view(id="f-view", ref="f")
     project.add_figure_view(id="t-view", ref="t")
@@ -150,7 +150,7 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     prose = "Some prose to push the table down the page. " * 30
     project.set_story_markdown(
         f"# One\n\n{prose}\n\n@figure(t-view)\n\n## Two\n\n@figure(f-view)\n\n"
-        '![Rig photo](rig.png){list_caption="Rig"}\n',
+        '![Rig photo](rig.png "Rig")\n',
         base_dir=tmp_path,
     )
 
@@ -171,8 +171,8 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     table_starts = first_page("Long table")
     assert first_page("Table 1. Rows") > table_starts
     assert listed["Table 1. Rows"] == table_starts
-    assert listed["Figure 1. Short"] == first_page("Figure 1. Long")
-    assert listed["Figure 2. Rig"] == first_page("Figure 2. Rig photo")
+    assert listed["Figure 1. Short"] == first_page("Figure 1. Short")
+    assert listed["Figure 2. Rig"] == first_page("Figure 2. Rig")
 
 
 def test_an_empty_list_is_left_out_of_the_pdf_and_the_viewer(tmp_path: Path) -> None:

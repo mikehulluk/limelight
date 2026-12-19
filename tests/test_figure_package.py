@@ -419,14 +419,3 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
     project = _project(fig.write_pfig(tmp_path / "ordered.pfigf"))
     assert [dataset.columns for dataset in project.datasets] == [d.columns for d in direct.datasets]
     assert project.datasets[0].columns == ["time", "zeta", "alpha"]
-
-
-def test_a_list_caption_is_refused_in_a_figure_package(tmp_path: Path) -> None:
-    # The .pfig format has no table-of-figures caption (yet): refused, not dropped.
-    from limelight import mpl_subplots
-
-    fig, ax = mpl_subplots()
-    ax.plot([0.0, 1.0], [1.0, 3.0])
-    fig.configure(id="line", title="Line", caption="A long caption", list_caption="Short")
-    with pytest.raises(FigurePackageError, match="list caption"):
-        fig.write_pfig(tmp_path / "line.pfig")

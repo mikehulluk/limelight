@@ -370,9 +370,7 @@ def figure_spec_label(figure_spec: dict[str, Any]) -> str:
 def figure_list_caption(figure_spec: dict[str, Any]) -> str:
     """What the table of figures calls a figure."""
 
-    return (
-        optional_field(figure_spec, "listCaption") or optional_field(figure_spec, "caption") or figure_spec["title"]
-    )
+    return optional_field(figure_spec, "caption") or figure_spec["title"]
 
 
 def figure_view_caption_markup(figure_spec: dict[str, Any], number: int | None, *, label_style: str = "") -> str:
@@ -981,7 +979,7 @@ class LimelightRuntime:
                 label = figure_spec_label(figure_spec)
             else:
                 reference = image_references[item.key]
-                caption = reference.list_caption or reference.caption
+                caption = reference.caption
                 anchor = self.image_assets_by_path[item.key]["id"]
                 label = "Figure"
             entries[(item.kind, item.key)] = StoryFigureEntry(
