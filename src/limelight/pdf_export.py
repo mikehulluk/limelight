@@ -164,7 +164,7 @@ def render_figure_pdf(
     output_path: Path,
     *,
     figure_view_index: int | None = None,
-    figure_view_actions: Sequence[dict[str, Any]] = (),
+    figure_view_actions: Sequence[pfig.Action] = (),
     parameter_values: dict[str, Any] | None = None,
     width: int,
     height: int,

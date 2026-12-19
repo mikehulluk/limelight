@@ -21,12 +21,10 @@ or inspect one from the command line (the second).
 
   LL example.limelight          open a package in the app
   LL                            open the app and choose a package there
-  LL summary example.limelight  print a summary of a package
-  LL verify example.limelight   validate one or more packages
-  LL pdf example.limelight      render a package's story to PDF
-  LL meta example.limelight     print a package's metadata as JSON
-  LL login https://host/data    sign in to a site that holds a package's data
-  LL logout https://host/api    sign out of it again
+  LL verify example.limelight   run a command (the commands are below)
+
+commands:
+{chr(10).join(f"  {command:<15}{summary}" for command, summary in cli.COMMAND_HELP.items())}
 
 Run `LL <command> --help` or `LL --gui-help` for the details of either form.
 """

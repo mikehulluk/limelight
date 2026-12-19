@@ -14,7 +14,7 @@ from .app import LimelightRuntime
 from .logging_config import configure_logging
 from .manifest import Manifest
 from .metadata import metadata_entries
-from .reader import LimelightError, LimelightPackage, open_limelight
+from .reader import LimelightError, LimelightPackage, PackageNotFoundError, open_limelight
 from .settings import load_settings
 from .signing import verify_manifest_signatures
 from .story_syntax import verify_code_tokens
@@ -174,7 +174,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
     bundle_parser.add_argument("package", help="Path to a .llf folder")
     bundle_parser.add_argument(
         "--out",
-        help="Where to write: a .llf folder, or a .limelight/.ll zip (default: the folder's name as a .limelight zip)",
+        help="Where to write: a .llf folder, or a .limelight zip (default: the folder's name as a .limelight zip)",
     )
     bundle_parser.add_argument("--overwrite", action="store_true", help="Replace the output if it exists")
 
@@ -365,9 +365,14 @@ def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
                     failed = True
             print(f"OK {raw_path}")
         except (FileNotFoundError, LimelightError, ss.Error) as error:
-            print(f"INVALID {raw_path}: {error}")
+            print(f"INVALID {raw_path}: {_reason(error)}")
             failed = True
     return 1 if failed else 0
+
+
+def _reason(error: Exception) -> str:
+    """What is wrong with a package, for a line that names it already."""
+    return error.reason if isinstance(error, PackageNotFoundError) else str(error)
 
 
 def _signature_check_lines(checks: Sequence[Any]) -> list[str]:
@@ -471,7 +476,7 @@ def _run_pdf(
         try:
             package = open_limelight(raw_path)
         except (FileNotFoundError, LimelightError, ss.Error) as error:
-            print(f"FAILED {raw_path}: {error}")
+            print(f"FAILED {raw_path}: {_reason(error)}")
             failed = True
             continue
 
@@ -509,12 +514,15 @@ def _run_pdf(
     return 1 if failed else 0
 
 
-# The subcommands, in the order they are shown. `LL` uses these to tell a
-# request for the CLI from a package to open in the app.
-COMMANDS: tuple[str, ...] = tuple(
-    next(action for action in _parser(default_rolling_build=False)._actions
-         if isinstance(action, argparse._SubParsersAction)).choices
-)
+# The subcommands, in the order they are shown, with each one's help. `LL`
+# uses these to tell a request for the CLI from a package to open in the
+# app, and lists them in its usage.
+COMMAND_HELP: dict[str, str] = {
+    action.dest: action.help
+    for action in next(action for action in _parser(default_rolling_build=False)._actions
+                       if isinstance(action, argparse._SubParsersAction))._choices_actions
+}
+COMMANDS: tuple[str, ...] = tuple(COMMAND_HELP)
 
 
 if __name__ == "__main__":

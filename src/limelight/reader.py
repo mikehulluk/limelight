@@ -14,6 +14,15 @@ class LimelightError(RuntimeError):
     """Raised when a Limelight package cannot be opened or interpreted."""
 
 
+class PackageNotFoundError(LimelightError, FileNotFoundError):
+    """There is nothing at the path a package was opened from."""
+
+    reason = "no such file or folder"
+
+    def __init__(self, path: str | Path) -> None:
+        super().__init__(f"{path}: {self.reason}")
+
+
 # The file extensions a package carries. `.limelight` is an archive, always
 # fully bundled. `.llf` is the folder
 # form, which may name data files outside it (a build's working folder);
@@ -96,7 +105,7 @@ class LimelightPackage:
                 confine=True,
             )
 
-        raise FileNotFoundError(package_path)
+        raise PackageNotFoundError(package_path)
 
     def close(self) -> None:
         if self._temporary_directory is not None:

@@ -292,6 +292,11 @@ versions may break things.
   was left out, with a warning on every build. A map with nothing labelled
   no longer asks for an empty legend. A layer's document holds only the
   colours its author set; the defaults are the renderer's alone.
+- **The command line's slips.** `LL --help` lists every command, from the
+  commands' own help (it left out `json`, `bundle`, `desktop-entry` and
+  `mpl-compare`). A package that is not there is "no such file or folder"
+  (`INVALID missing.llf: no such file or folder`), not a bare path.
+  `LL bundle --help` no longer offers a `.ll` zip.
 
 ## [0.0.29] - 2026-12-06
 
