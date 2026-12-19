@@ -2990,7 +2990,7 @@ class LimelightProject:
                 caption=caption,
                 list_caption=list_caption,
                 size=size,
-                panels=[panel.to_panel(data=panel_data) for panel in panels],
+                panels=[panel.to_panel(data=panel_data, written=dataset_id) for panel in panels],
                 forms=list(forms),
             )
         )

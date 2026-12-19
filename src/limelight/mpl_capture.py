@@ -2189,18 +2189,21 @@ class CapturingAxes:
         label = colorbar.ax.get_ylabel() if colorbar.orientation == "vertical" else colorbar.ax.get_xlabel()
         return dataclasses.replace(artist, colorbar=True, color_label=label)
 
-    def to_panel(self, *, data: str | None = None, height: float | None = None) -> Panel:
+    def to_panel(self, *, data: str | None = None, height: float | None = None, written: str | None = None) -> Panel:
         """This panel as a `Panel`, bound to the package dataset its arrays
         went into - `data`, or the `dataset_id` its `CapturingDataset` was
         given. A column of another length than the dataset's first goes into
         that length's own dataset (see `CapturingDataset.partition`), and
-        each artist on it says so."""
+        each artist on it says so. The recordings capture wrote (large
+        series, images) are `<written>-<key>`, `written` being the figure's
+        dataset id (`data` when not given)."""
 
         data = data if data is not None else self.dataset.dataset_id
         if data is None:
             raise ValueError(
                 "to_panel needs the dataset id - pass data=, or add the figure to a project first (add_figure sets it)"
             )
+        written = written if written is not None else data
 
         def bound(artist: Any) -> Any:
             if artist.data is not None:
@@ -2246,9 +2249,9 @@ class CapturingAxes:
             lines=[bound(line) for line in self.lines],
             scatters=[bound(self._with_colorbar(scatter, collection)) for scatter, collection in zip(self.scatters, self._scatter_collections)],
             stems=[bound(stem) for stem in self.stems],
-            time_series=[dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, data)) for artist, ref in self._series],
+            time_series=[dataclasses.replace(artist, data=self.dataset.series_dataset_id(ref, written)) for artist, ref in self._series],
             images=[dataclasses.replace(self._image_with_colorbar(artist, mappable),
-                                        data=self.dataset.series_dataset_id(ref, data))
+                                        data=self.dataset.series_dataset_id(ref, written))
                     for artist, ref, mappable in self._images],
             actions=[resolved(action) for action in self.actions],
             data=data,

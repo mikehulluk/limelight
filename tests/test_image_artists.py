@@ -286,3 +286,23 @@ def test_an_image_prints_in_the_pdf(tmp_path: Path):
     folder = project.write(tmp_path / "report.llf")
     assert cli.main(["pdf", str(folder)]) == 0
     assert default_pdf_path(folder).read_bytes().startswith(b"%PDF")
+
+
+def test_an_image_beside_a_shared_datasets_series_is_found(tmp_path: Path):
+    # A figure whose only columns are a shared dataset's still names the
+    # recordings capture wrote by the figure's own dataset id.
+    path = tmp_path / "signal.ssrec"
+    with ss.RecordingWriter(tmp_path / "signal.h5", id="signal") as out:
+        out.table("signal", columns=[ss.Column("v", "double")], x=ss.Range(0.0, 1.0), x_name="t")
+        out.write("signal", {"v": np.arange(10.0)})
+    out.spec.save(path)
+    signal = read_dataset(path)
+    fig, (top, bottom) = mpl_subplots(2, 1, sharex=True)
+    top.pcolormesh(np.arange(11.0), np.arange(3.0), np.ones((2, 10)))
+    bottom.series(signal, "v")
+    project = LimelightProject(title="T", authors=["Test"])
+    project.add_dataset(signal)
+    spec = project.add_figure(fig.configure(id="both", title="Both"))
+    [image] = spec.panels[0].images
+    assert image.data in {dataset.id for dataset in project.datasets}
+    _render(project, tmp_path, "both")
