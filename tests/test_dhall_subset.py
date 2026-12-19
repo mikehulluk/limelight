@@ -26,7 +26,7 @@ from limelight.dhall_subset import (
     load,
     loads,
 )
-from limelight.reader import LimelightError, dhall_tool_path, open_limelight
+from limelight.reader import LimelightError, open_limelight
 from limelight.writer import LimelightProject
 from limelight.typography import SyntaxStyle, Typography
 
@@ -36,10 +36,8 @@ BUILT_EXAMPLES = sorted(REPO_ROOT.glob("_build/examples/*.limelight"))
 
 
 def _dhall_to_json_tool() -> str | None:
-    tool = dhall_tool_path("dhall-to-json")
-    if Path(tool).is_file() or shutil.which(tool):
-        return tool
-    return None
+    """The real dhall-to-json, when this machine has one: a dev-only reference."""
+    return shutil.which("dhall-to-json")
 
 
 def _reference_json(tool: str, manifest: Path) -> Any:
@@ -309,25 +307,11 @@ def test_unsupported_constructs_are_named(source: str, construct: str) -> None:
         loads(source)
 
 
-def test_reader_falls_back_to_the_tool_for_unsupported_dhall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    tool = _dhall_to_json_tool()
-    if tool is None:
-        pytest.skip("dhall-to-json is not available to fall back to")
+def test_a_manifest_beyond_the_subset_is_refused(tmp_path: Path) -> None:
     package_root = tmp_path / "pkg"
     package_root.mkdir()
     (package_root / "project.dhall").write_text('{ title = "a" ++ "b" }', encoding="utf-8")
 
-    monkeypatch.setenv("LIMELIGHT_DHALL_TO_JSON", tool)
-    with open_limelight(package_root) as package:
-        assert package.manifest_json() == {"title": "ab"}
-
-
-def test_reader_reports_the_evaluator_error_when_no_tool_exists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    package_root = tmp_path / "pkg"
-    package_root.mkdir()
-    (package_root / "project.dhall").write_text('{ title = "a" ++ "b" }', encoding="utf-8")
-
-    monkeypatch.setenv("LIMELIGHT_DHALL_TO_JSON", str(tmp_path / "missing-dhall-to-json"))
     with open_limelight(package_root) as package:
         with pytest.raises(LimelightError, match=r"the \+\+ operator"):
             package.manifest_json()

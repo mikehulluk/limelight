@@ -21,7 +21,7 @@ JSON conventions, which the reader depends on:
 ``tests/test_dhall_subset.py`` checks that contract against the real tool.
 
 Anything outside the subset raises :class:`UnsupportedDhall`, which names the
-construct so the caller can fall back to ``dhall-to-json`` or tell the user.
+construct so the reader can say what it refuses.
 Association lists (``List { mapKey : Text, mapValue : T }``) are the one
 ``dhall-to-json`` convention not reproduced; Limelight never uses them.
 """

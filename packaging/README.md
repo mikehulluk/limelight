@@ -39,9 +39,8 @@ iscc /DAppVersion=0.1.0 packaging\windows\limelight.iss
 
 **No `dhall-to-json` in the bundle.** A `.limelight` manifest is Dhall, but
 `limelight.dhall_subset` evaluates everything the writer emits in Python, so the
-35 MB binary the installers used to vendor is gone. The reader only shells out to
-`dhall-to-json` - from `PATH` or `LIMELIGHT_DHALL_TO_JSON` - for a hand-written
-manifest that uses Dhall beyond that subset.
+35 MB binary the installers used to vendor is gone, and the reader never runs
+one: a manifest beyond that subset is refused.
 
 **One-directory, never one-file.** `--onefile` unpacks the whole bundle — Qt,
 QtWebEngine, matplotlib, numpy, roughly 700 MB — into a temporary directory on

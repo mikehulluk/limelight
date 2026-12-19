@@ -30,8 +30,7 @@ it out.
 A package's `project.dhall` manifest is read by a built-in evaluator, so
 nothing beyond the Python dependencies is needed. A hand-written manifest
 that uses Dhall features beyond what the writer emits (functions, `if`,
-`merge`, interpolation) is handed to `dhall-to-json` instead, if one is on
-`PATH` or named by `LIMELIGHT_DHALL_TO_JSON`.
+`merge`, interpolation) is refused.
 
 Native installers for Windows, macOS and Linux are built by `packaging/`;
 see `packaging/README.md`.

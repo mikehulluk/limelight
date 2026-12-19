@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import json
-import os
 import shutil
-import subprocess
 import zipfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -14,15 +11,6 @@ from . import dhall_subset
 
 class LimelightError(RuntimeError):
     """Raised when a Limelight package cannot be opened or interpreted."""
-
-
-def dhall_tool_path(name: str) -> str:
-    """Resolve a Dhall command line tool: an environment override, else PATH."""
-
-    override = os.environ.get(f"LIMELIGHT_{name.replace('-', '_').upper()}")
-    if override:
-        return override
-    return name
 
 
 # The file extensions a package carries. A bare suffix is an archive, always
@@ -125,39 +113,21 @@ class LimelightPackage:
     def manifest_text(self) -> str:
         return self.read_text("project.dhall")
 
-    def manifest_json(self, *, dhall_to_json: str | None = None) -> dict[str, Any]:
+    def manifest_json(self) -> dict[str, Any]:
         """Evaluate project.dhall to the JSON-shaped dict the rest of the app reads.
 
-        The built-in evaluator handles every manifest the writer produces and
-        needs no external tool. A hand-written manifest that reaches beyond
-        that subset, or trips the evaluator, is passed to ``dhall-to-json`` if
-        one is on PATH or named by ``LIMELIGHT_DHALL_TO_JSON``; otherwise the
-        evaluator's error is reported as-is.
-        Passing ``dhall_to_json`` explicitly bypasses the evaluator.
+        The built-in evaluator reads every manifest the writer produces; a
+        hand-written one beyond that subset is refused.
         """
 
         manifest_path = self.package_path("project.dhall")
-        if dhall_to_json is not None:
-            return self._manifest_json_via_tool(dhall_to_json, manifest_path)
-
         try:
             manifest = dhall_subset.load(manifest_path)
         except dhall_subset.DhallError as error:
-            tool = dhall_tool_path("dhall-to-json")
-            if not _dhall_tool_available(tool):
-                raise LimelightError(str(error)) from error
-            try:
-                return self._manifest_json_via_tool(tool, manifest_path)
-            except LimelightError as tool_error:
-                raise LimelightError(f"{error}\n{tool_error}") from tool_error
-
+            raise LimelightError(str(error)) from error
         if not isinstance(manifest, dict):
             raise LimelightError(f"{manifest_path} does not evaluate to a record")
         return manifest
-
-    def _manifest_json_via_tool(self, tool: str, manifest_path: Path) -> dict[str, Any]:
-        output = _run_dhall_tool([tool, "--file", str(manifest_path)], cwd=self.root)
-        return json.loads(output)
 
     def datasets(self) -> dict[str, Any]:
         """Its datasets, seriessource `RecordingSpec`s by id, loaded (once)
@@ -232,32 +202,3 @@ def extract_zip(archive_path: Path, destination: Path) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(info) as source, target.open("wb") as handle:
                 shutil.copyfileobj(source, handle)
-
-
-def _dhall_tool_available(tool: str) -> bool:
-    return Path(tool).is_file() or shutil.which(tool) is not None
-
-
-def _run_dhall_tool(command: list[str], *, cwd: Path) -> str:
-    env = os.environ.copy()
-    with TemporaryDirectory(prefix="limelight-dhall-cache-") as cache_dir:
-        env["XDG_CACHE_HOME"] = cache_dir
-        try:
-            completed = subprocess.run(
-                command,
-                cwd=cwd,
-                env=env,
-                capture_output=True,
-                check=False,
-                text=True,
-            )
-        except FileNotFoundError as error:
-            raise LimelightError(
-                f"{command[0]} is not on PATH; install it or pass an explicit tool path"
-            ) from error
-
-    if completed.returncode != 0:
-        detail = completed.stderr.strip() or completed.stdout.strip()
-        raise LimelightError(f"{command[0]} failed: {detail}")
-
-    return completed.stdout

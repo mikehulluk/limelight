@@ -101,6 +101,9 @@ versions may break things.
 
 ### Removed
 
+- **The `dhall-to-json` fallback** (`LIMELIGHT_DHALL_TO_JSON`,
+  `manifest_json(dhall_to_json=...)`): a manifest beyond what the built-in
+  evaluator reads is refused.
 - **Image signatures, provenance, fingerprints and derivation records.**
   `add_image` takes no `signers` or `provenance`: `LL verify` never checked an
   image's signatures, and nothing read the rest. An image from an SVG names
