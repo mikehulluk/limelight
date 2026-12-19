@@ -3,9 +3,13 @@
 The rest is in its module: reading a package (`limelight.reader`), signing
 (`limelight.signing`), and the manifest's own types, which the builders here
 make (`limelight.writer`). Figure packages are the `.pfig` format, the
-`pfig` package's (`limelight.figure_package` writes and adds them); a
-figure's artists, axes, tables, maps, sizes and forms are pfig's own
-classes (`pfig.Line`, `pfig.ContinuousAxis`, `pfig.Table`, ...).
+`pfig` package's; a figure's artists, axes, tables, maps, sizes and forms
+are pfig's own classes (`pfig.Line`, `pfig.ContinuousAxis`, `pfig.Table`,
+...). Capturing a figure from matplotlib and drawing one are `pfig.mpl`'s:
+`mpl_subplots`, `mpl_capture` and the `Capturing*` classes here are its
+own, under the names a report script has always used; datasets, views,
+decorations and control parameters are its too (`pfig.mpl.data`,
+`pfig.mpl.build`).
 
 Each name is imported when first used, so importing a part of limelight
 that needs no matplotlib (the format, reading a package) does not load it.
@@ -39,13 +43,13 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "Dataset": (".datasets", "Dataset"),
     "read_dataset": (".datasets", "read_dataset"),
     "write_dataset": (".datasets", "write_dataset"),
-    # Figures captured from matplotlib
-    "mpl_capture": (".mpl_capture", None),
-    "mpl_subplots": (".mpl_capture", "mpl_subplots"),
-    "CapturingFigure": (".mpl_capture", "CapturingFigure"),
-    "CapturingAxes": (".mpl_capture", "CapturingAxes"),
-    "CapturingDataset": (".mpl_capture", "CapturingDataset"),
-    "MplCaptureWarning": (".mpl_capture", "MplCaptureWarning"),
+    # Figures captured from matplotlib: pfig.mpl's, under limelight's names
+    "mpl_capture": ("pfig.mpl", None),
+    "mpl_subplots": ("pfig.mpl", "subplots"),
+    "CapturingFigure": ("pfig.mpl", "CapturingFigure"),
+    "CapturingAxes": ("pfig.mpl", "CapturingAxes"),
+    "CapturingDataset": ("pfig.mpl", "CapturingDataset"),
+    "MplCaptureWarning": ("pfig.mpl", "CaptureWarning"),
     # Figures written with the builders: pfig's model, in limelight's panels and figures
     "Figure": (".writer", "Figure"),
     "FigureContext": (".writer", "FigureContext"),

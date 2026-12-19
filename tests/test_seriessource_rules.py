@@ -15,7 +15,6 @@ import seriessource as ss
 
 from limelight import Figure, read_dataset, write_dataset
 from limelight.app import LimelightRuntime
-from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.writer import csv_dataset, LimelightProject
 
@@ -63,7 +62,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure as MplFigure
 
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", columns={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
@@ -74,7 +73,7 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
         try:
-            with pytest.raises(LimelightError, match=r"^d: block 0 of .*d\.csv"):
+            with pytest.raises(ValueError, match=r"^d: block 0 of .*d\.csv"):
                 render_figure_view(runtime, MplFigure(), "f")
         finally:
             runtime.close()

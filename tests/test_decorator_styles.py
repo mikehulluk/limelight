@@ -25,7 +25,7 @@ from limelight.writer import hline, hspan, LimelightProject, Panel, vline
 
 
 def _render(tmp_path: Path, *, lines=(), scatters=(), decorations=()) -> tuple[Figure, pfig.Figure]:
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]}))

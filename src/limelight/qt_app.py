@@ -99,14 +99,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .figure_render import (
-    HOVER_PIXEL_THRESHOLD_SQ,
-    HoverPoint,
-    configure_figure_typography,
-    format_hover_x,
-    render_figure_view,
-    render_figure_view_png,
+from pfig.mpl.drawing import HOVER_PIXEL_THRESHOLD_SQ, HoverPoint, format_hover_x, render_figure_view
+from pfig.mpl.source import (
+    TablePreview,
+    figure_aspect,
+    figure_width_px,
+    table_view_cell_styles,
+    table_view_column_alignment,
+    table_view_column_width,
+    table_view_header_styles,
 )
+from pfig.mpl.source import to_float as _to_float
+
+from .figure_render import configure_figure_typography, render_figure_view_png
 from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM, MM_PER_INCH, PageGeometry
 from .story_markdown import StorySection
 from .app import (
@@ -115,17 +120,9 @@ from .app import (
     STORY_IMAGE_CSS,
     LimelightRuntime,
     StoryFigureEntry,
-    TablePreview,
     TimingProbe,
-    _to_float,
     figure_controls,
-    figure_aspect,
     figure_label,
-    figure_width_px,
-    table_view_cell_styles,
-    table_view_column_alignment,
-    table_view_column_width,
-    table_view_header_styles,
     story_rhythm_css,
     story_run_edge_css,
     story_typography_css,
@@ -2336,7 +2333,7 @@ class LimelightWindow(QMainWindow):
             if not progress.wasCanceled():
                 QMessageBox.warning(self, "Export to PDF", str(error))
             return
-        except (LimelightError, OSError, ss.Error) as error:
+        except (LimelightError, ValueError, OSError, ss.Error) as error:
             progress.close()
             logger.exception("Could not export the story to PDF")
             QMessageBox.critical(
@@ -2572,7 +2569,7 @@ class LimelightWindow(QMainWindow):
             return
         try:
             self.runtime.export_table_csv(dataset_id, None, path)
-        except (OSError, LimelightError, ss.Error) as error:
+        except (OSError, LimelightError, ValueError, ss.Error) as error:
             logger.exception("Save to CSV failed for %s", path)
             QMessageBox.critical(self, "Save to CSV", str(error))
             return
@@ -3452,7 +3449,7 @@ class TableViewWindow(QMainWindow):
                 return
         try:
             self.runtime.export_table_csv(self.dataset_id, self.column, path)
-        except (OSError, LimelightError, ss.Error) as error:
+        except (OSError, LimelightError, ValueError, ss.Error) as error:
             logger.exception("Save to CSV failed for %s", path)
             QMessageBox.critical(self, "Save to CSV", str(error))
             return

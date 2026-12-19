@@ -129,7 +129,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure as MplFigure
 
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     folder, _ = _package(tmp_path)
     ss.downloads.mode("never")

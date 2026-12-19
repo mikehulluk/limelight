@@ -35,10 +35,12 @@ limelight has one figure model, pfig's, end to end:
   `pfig.loads`; `checked()` (`semantic.check_figures`) runs `pfig.check` on each against
   the project's datasets, and checks across figures that a view id and a
   parameter id each name one thing.
-- **Drawing:** the runtime (`app.py`) keeps the `pfig.FigurePackage`s, and
-  every renderer reads them: `figure_render.py` (the one renderer the
-  viewer, the preview and the PDF share), `panel_render.py`,
-  `pdf_export.py` and `qt_app.py`.
+- **Drawing:** the runtime (`app.py`) keeps the `pfig.FigurePackage`s; it
+  is a `pfig.mpl.Source`, and every renderer reads them through it:
+  `pfig.mpl.drawing.render_figure_view` (the one renderer the viewer, the
+  preview and the PDF share, drawing artists with `pfig.mpl.artists`),
+  `pdf_export.py` and `qt_app.py`. `figure_render.py` sets them in the
+  document's type.
 - **Writing:** the writer's figure classes (`Panel`, the artists,
   `AxisDataType`, `FormSpec`, `TableViewSpec`, `MapSpec`, the
   `axes_action_*` and `map_action_*` helpers, `FigureViewBuilder`,
@@ -49,7 +51,7 @@ limelight has one figure model, pfig's, end to end:
   pfig's parameters), and writes each figure's document
   (`figure_document`) with `pfig.dumps`, which checks it against the
   format.
-- **Figure packages:** `write_figure_package` writes the same document,
+- **Figure packages:** `pfig.mpl.write.write_pfig` writes the same document,
   listing the figure's own datasets as held, with `pfig.write` and a
   preview drawn as `LL pdf` draws the figure; `add_figure_package` adds a
   package's figure, views and parameters to a project as they are, after

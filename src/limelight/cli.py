@@ -199,7 +199,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
         "mpl-compare",
         help="Draw a matplotlib script's figures plainly and through Limelight, and compare them",
         description=(
-            "Runs SCRIPT twice: as it is, saving each figure it makes, and under mpl_capture.capture(), "
+            "Runs SCRIPT twice: as it is, saving each figure it makes, and under pfig.mpl.capture(), "
             "drawing each captured figure as Limelight does. Writes both PNGs, a difference image and a "
             "side-by-side per figure, and report.md, to --out."
         ),
@@ -509,7 +509,7 @@ def _run_pdf(
                     print(f"OK {raw_path} -> {output_path}")
             finally:
                 runtime.close()
-        except (LimelightError, PdfExportError, OSError, ss.Error) as error:
+        except (LimelightError, ValueError, PdfExportError, OSError, ss.Error) as error:
             print(f"FAILED {raw_path}: {error}")
             failed = True
 

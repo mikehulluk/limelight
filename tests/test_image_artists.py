@@ -25,7 +25,7 @@ from matplotlib.image import AxesImage
 
 from limelight import Figure, LimelightProject, mpl_subplots, read_dataset
 from limelight.app import LimelightRuntime
-from limelight.mpl_capture import MplCaptureWarning
+from pfig.mpl import CaptureWarning as MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.semantic import check_figures
 from limelight.writer import Panel
@@ -60,7 +60,7 @@ def _recording(tmp_path: Path, values: np.ndarray, **axes) -> Path:
 
 
 def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> MplFigure:
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     folder = project.write(tmp_path / "report.llf")
     with open_limelight(folder) as package:

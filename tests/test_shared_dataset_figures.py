@@ -14,6 +14,7 @@ import h5py
 import matplotlib
 import numpy as np
 import pfig
+from pfig.mpl import capturing
 import pytest
 import seriessource as ss
 
@@ -200,7 +201,7 @@ def test_a_package_column_cannot_be_renamed(tmp_path: Path) -> None:
 
 
 def test_a_large_package_column_is_not_written_again_as_a_series(tmp_path: Path) -> None:
-    count = mpl_capture.LARGE_SERIES_POINTS
+    count = capturing.LARGE_SERIES_POINTS
     source = csv_dataset(id="big", columns={"v": column(np.arange(count, dtype=float).tolist(), dtype="double")})
     big = read_dataset(write_dataset(source, tmp_path / "big.ssrec"))
     fig, ax = mpl_subplots()

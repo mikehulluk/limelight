@@ -39,7 +39,7 @@ def _line_artist(folder: Path):
 
 
 def _drawn_line(folder: Path):
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
@@ -104,7 +104,7 @@ def test_the_linewidth_reaches_matplotlib_and_defaults_to_pfigs_one_and_a_half(t
 
 
 def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     project = LimelightProject(title="Log", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 10.0, 100.0]}))
@@ -132,7 +132,7 @@ def test_a_span_line_defaults_to_the_line_width() -> None:
     matplotlib.use("Agg")
     from matplotlib.figure import Figure as MplFigure
 
-    from limelight import panel_render
+    from pfig.mpl import artists as panel_render
 
     axes = MplFigure().add_subplot()
     assert panel_render.draw_vspan_decorator(axes, (1.0, 1.0)).get_linewidth() == 1.5

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import pfig
+from pfig.mpl import capturing
 
 import gc
 import json
@@ -47,7 +48,7 @@ def _small_figure(figure_id: str = "sine") -> mpl_capture.CapturingFigure:
 
 
 def _large_figure(figure_id: str = "big") -> mpl_capture.CapturingFigure:
-    x = np.arange(mpl_capture.LARGE_SERIES_POINTS, dtype=float)
+    x = np.arange(capturing.LARGE_SERIES_POINTS, dtype=float)
     fig, ax = mpl_subplots()
     ax.plot(x, np.sin(x / 1000.0))
     return fig.configure(id=figure_id, title="Big")
@@ -116,7 +117,7 @@ def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: s
     assert manifest.datasets == (f"datasets/{source.id}.ssrec",)
     with open_limelight(report) as opened:
         [spec] = opened.datasets().values()
-    assert len(source["y"]) == mpl_capture.LARGE_SERIES_POINTS
+    assert len(source["y"]) == capturing.LARGE_SERIES_POINTS
     assert spec.data_sha256() == source.spec.data_sha256()
 
 
@@ -181,7 +182,7 @@ def test_the_preview_follows_the_context(tmp_path: Path) -> None:
     from PIL import Image
 
     def size(context: FigureContext | None, name: str) -> tuple[int, int]:
-        package = _small_figure().write_pfig(tmp_path / name, context=context)
+        package = _small_figure().write_pfig(tmp_path / name, preview=None if context is None else context.preview())
         with Image.open(package / "preview.png") as image:
             return image.size
 
@@ -193,8 +194,8 @@ def test_the_preview_follows_the_context(tmp_path: Path) -> None:
 
 
 def test_the_watermark_can_be_turned_off(tmp_path: Path) -> None:
-    stamped = _small_figure().write_pfig(tmp_path / "a.pfigf") / "preview.png"
-    clean = _small_figure().write_pfig(tmp_path / "b.pfigf", context=FigureContext(draft_watermark=False)) / "preview.png"
+    stamped = _small_figure().write_pfig(tmp_path / "a.pfigf", preview=FigureContext().preview()) / "preview.png"
+    clean = _small_figure().write_pfig(tmp_path / "b.pfigf", preview=FigureContext(draft_watermark=False).preview()) / "preview.png"
     assert stamped.read_bytes() != clean.read_bytes()
 
 
@@ -216,7 +217,7 @@ def test_the_preview_is_not_carried_into_the_project(tmp_path: Path) -> None:
 
 
 def test_a_figure_package_has_a_figure_package_name(tmp_path: Path) -> None:
-    with pytest.raises(FigurePackageError, match="a figure package is named"):
+    with pytest.raises(pfig.PackageError, match="a figure package is named"):
         _small_figure().write_pfig(tmp_path / "sine.png")
 
 

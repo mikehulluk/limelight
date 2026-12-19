@@ -21,7 +21,7 @@ from limelight.typography import (
     FONTS_DIR,
     MATHS_FONTS,
     SyntaxStyle,
-    FigureText,
+    figure_text,
     TextStyle,
     Typography,
     builtin_fonts,
@@ -348,7 +348,7 @@ def test_figure_text_sets_labels_and_titles_the_pads_apart() -> None:
     from matplotlib.figure import Figure
 
     fonts = default_fonts()
-    text = FigureText.from_typography(replace(Typography(), axis_label_pad_pt=11.0, figure_title_pad_pt=13.0), fonts)
+    text = figure_text(replace(Typography(), axis_label_pad_pt=11.0, figure_title_pad_pt=13.0), fonts)
     axes = Figure().add_subplot(111)
     text.set_title(axes, "T")
     text.set_xlabel(axes, "x")
@@ -362,7 +362,7 @@ def test_figure_text_sets_labels_and_titles_the_pads_apart() -> None:
 def test_figure_text_carries_the_styles_to_matplotlib() -> None:
     typography = replace(Typography(), tick_label=TextStyle(fonts=("noto-sans",), size_pt=7.0, weight=BOLD))
     fonts = default_fonts()
-    text = FigureText.from_typography(typography, fonts)
+    text = figure_text(typography, fonts)
     assert text.tick_label.get_size() == 7.0
     assert text.tick_label.get_weight() == BOLD
     assert text.tick_families == ("Noto Sans",)
@@ -444,5 +444,5 @@ def test_write_pfig_previews_with_a_context_naming_another_builtin_font(tmp_path
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
-    written = fig.write_pfig(tmp_path / "line.pfig", context=FigureContext(typography=_dejavu_body()))
+    written = fig.write_pfig(tmp_path / "line.pfig", preview=FigureContext(typography=_dejavu_body()).preview())
     assert written.is_file()

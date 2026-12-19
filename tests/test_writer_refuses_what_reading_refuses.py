@@ -11,7 +11,6 @@ import pytest
 
 from limelight import cli, csv_dataset, Figure, LimelightProject, mpl_subplots, Panel
 from limelight.app import LimelightRuntime
-from limelight.figure_package import FigurePackageError
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 
@@ -30,10 +29,10 @@ def test_a_figure_drawing_a_column_its_dataset_has_not_is_refused_before_writing
     assert not (tmp_path / name).exists()
 
 
-def test_write_pfig_refuses_it_as_a_figure_package_error(tmp_path: Path) -> None:
+def test_write_pfig_refuses_it_as_pfig_does(tmp_path: Path) -> None:
     dataset = csv_dataset(id="d", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     figure = Figure.line(id="f", title="F", data=dataset, x="x", artists=["nope"])
-    with pytest.raises(FigurePackageError, match="no column 'nope'"):
+    with pytest.raises(pfig.DataError, match="no column 'nope'"):
         figure.write_pfig(tmp_path / "f.pfig")
     assert not (tmp_path / "f.pfig").exists()
 

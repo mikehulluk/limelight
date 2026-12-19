@@ -268,7 +268,7 @@ def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
     figure = Figure.line(id="f", title="f", data=hdf_dataset(id="rec", hdf5_path=data, columns=[hdf_column("v", "/v")]),
                          x="", artists=["v"])
     _h5(data, offset=1.0)
-    with pytest.raises(LimelightError):
+    with pytest.raises(ValueError):
         figure.write_pfig(tmp_path / "f.pfig")
     assert not (tmp_path / "f.pfig").exists()
 

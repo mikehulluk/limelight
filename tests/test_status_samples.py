@@ -148,7 +148,7 @@ def test_a_panel_names_each_kind_of_absence_once(runtime) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure
 
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     figure = Figure(figsize=(6, 3))
     render_figure_view(runtime, figure, "both")

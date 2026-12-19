@@ -209,7 +209,7 @@ def test_an_unchecked_ssrec_is_refused(tmp_path: Path) -> None:
         for part in table.parts
     ])])
     unchecked.save(path, overwrite=True)
-    with pytest.raises(LimelightError, match="check"):
+    with pytest.raises(ValueError, match="check"):
         read_dataset(path)
 
 

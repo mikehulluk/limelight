@@ -55,8 +55,9 @@ dependencies = [
     # in to download is its [signin] extra.
     "seriessource[hdf5,images,signin]>=0.0.1",
     # Figure packages: the .pfig format (version 3), its model, reading,
-    # writing and checking. It needs only seriessource.
-    "pfig>=0.0.1",
+    # writing and checking; [mpl] is capturing figures from matplotlib and
+    # drawing them (pfig.mpl), which limelight's figures go through.
+    "pfig[mpl]>=0.0.1",
 ]
 
 [project.optional-dependencies]

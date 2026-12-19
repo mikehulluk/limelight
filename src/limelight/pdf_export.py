@@ -21,19 +21,17 @@ from tempfile import TemporaryDirectory
 from typing import Any, Callable, Mapping, Sequence
 
 import pfig
-
-from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM, MM_PER_INCH
-from .app import (
-    CSS_PIXELS_PER_INCH,
-    LimelightRuntime,
+from pfig.mpl.source import (
     figure_aspect,
-    figure_label,
     figure_width_px,
     table_view_cell_styles,
     table_view_column_alignment,
     table_view_column_width,
     table_view_header_styles,
 )
+
+from .app import CSS_PIXELS_PER_INCH, LimelightRuntime, figure_label
+from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM, MM_PER_INCH
 from .story_typst import (
     NOTE_COLOUR,
     RULE_COLOUR,

@@ -7,6 +7,65 @@ versions may break things.
 
 ## [Unreleased]
 
+### Changed: capture and drawing are pfig.mpl's (old → new)
+
+Capturing a figure from matplotlib and drawing a figure package moved to
+`pfig.mpl`, the `mpl` extra of pfig (lightspeed repository), so a figure
+script needs no limelight to write a `.pfig`. There is one copy of each:
+limelight's are gone, and limelight imports pfig.mpl's.
+
+- **Capture names stay, as pfig.mpl's own.** `limelight.mpl_subplots`,
+  `mpl_capture`, `CapturingFigure`, `CapturingAxes`, `CapturingDataset` and
+  `MplCaptureWarning` are re-exported: `mpl_subplots is pfig.mpl.subplots`,
+  `mpl_capture is pfig.mpl`, `MplCaptureWarning is pfig.mpl.CaptureWarning`.
+  A report script needs no change; a figure script may import
+  `pfig.mpl` instead. The module `limelight.mpl_capture` is gone:
+  `from limelight.mpl_capture import X` → `from pfig.mpl import X`
+  (`LARGE_SERIES_POINTS`: `pfig.mpl.capturing`).
+- **Deleted modules** → their pfig.mpl home: `limelight.mpl_capture` →
+  `pfig.mpl.capturing`; `limelight.panel_render` → `pfig.mpl.artists`;
+  `limelight.date_axis` → `pfig.mpl.dates`; `limelight.pfig_values` →
+  `pfig.mpl._values`. `limelight.figure_render` keeps only what is
+  limelight's (`configure_figure_typography`, `static_figure_view`,
+  `render_figure_view_png`, which register a document's fonts);
+  `render_figure_view`, `HoverPoint`, `format_hover_x` →
+  `pfig.mpl.drawing`.
+- **The runtime is a pfig.mpl `Source`.** `LimelightRuntime` subclasses
+  `pfig.mpl.Source`, which holds the figures and datasets and reads them
+  (`table`, `plot_series`, `table_preview`, `dataset`). `PlotSeries`,
+  `CategoryAxis`, `CategoryError`, `TablePreview`, `table_view_*`,
+  `figure_aspect`, `figure_width_px`, `axis_label`, `axis_scale` →
+  `pfig.mpl.source` (no longer importable from `limelight.app`).
+- **Datasets, views, decorations and control parameters are pfig.mpl's**,
+  still exported by limelight under the same names: `Dataset`,
+  `read_dataset`, `write_dataset`, `column`, `read_table` →
+  `pfig.mpl.data`; `ControlParameter`, `TextOption`, `ViewBuilder`,
+  `vline`, `hline`, `vspan`, `hspan`, `shade`, `arrow` → `pfig.mpl.build`.
+  `csv_dataset(signers=)` and `hdf_dataset` stay limelight's.
+- **Figure text**: `typography.FigureText` (a class) →
+  `pfig.mpl.FigureText`, made from a document's typography by
+  `typography.figure_text(typography, fonts)` (was
+  `FigureText.from_typography(...)`).
+- **Previews**: `fig.write_pfig(path, context=FigureContext(...))` →
+  `fig.write_pfig(path, preview=FigureContext(...).preview())`, for a
+  captured figure and a built `Figure` alike. `FigureContext.preview()`
+  gives the `pfig.mpl.Preview` (column, dpi, the typography's type, DRAFT).
+  With no `preview=`, a built `Figure` is previewed in `FigureContext()`, as
+  before; a captured figure in matplotlib's own type, unstamped (pfig.mpl
+  knows no typography).
+- **Errors**: writing a figure package (`write_pfig`) raises what pfig
+  raises (`pfig.PackageError`, `pfig.DataError`, ...) and a ValueError for
+  a figure that does not hang together, no longer `FigurePackageError`
+  (which reading a package still raises); `limelight.figure_package.
+  write_figure_package` is gone (`pfig.mpl.write.write_pfig(parts, path)`).
+  What drawing or reading a dataset refuses (`read_dataset` of an unchecked
+  `.ssrec`, a table or series that cannot be read) is a ValueError, not a
+  LimelightError; the app, `LL pdf` and Save to CSV report both.
+- **`hdf_dataset` gives a 2-D dataset's status column to `ss.from_hdf5`**,
+  which now takes `status={column: (dataset, column)}`; a float status is
+  refused in from_hdf5's words ("... holds float64 values; status codes are
+  integers").
+
 ### Changed: one interface (old → new)
 
 - **Figures are pfig's model.** `Figure` and `Panel` take pfig's classes

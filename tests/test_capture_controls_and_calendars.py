@@ -250,7 +250,7 @@ def test_a_packages_dates_as_months_are_the_figures_own_copy(tmp_path: Path):
 
 
 def test_utc_limits_on_a_monthly_axis_are_months_since_1970():
-    from limelight.figure_render import _time_limit_coordinate
+    from pfig.mpl.drawing import _time_limit_coordinate
 
     axis = pfig.TimeAxis(calendar="month")
     assert _time_limit_coordinate("2021-01-01T00:00:00Z", axis) == 612.0

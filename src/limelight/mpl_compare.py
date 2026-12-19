@@ -137,7 +137,7 @@ def compare(
     seed: int = 0,
 ) -> list[FigureComparison]:
     """Runs `source` - a function, or the path of a script - plainly and
-    under `mpl_capture.capture()`, and compares each figure it makes as
+    under `pfig.mpl.capture()`, and compares each figure it makes as
     matplotlib draws it with the same figure as Limelight draws it from the
     captured package. Writes each figure's PNGs to `out_dir/figure-<n>/`, and
     `out_dir/report.md`. pyplot is switched to Agg while it runs (closing
@@ -147,7 +147,8 @@ def compare(
     import matplotlib.pyplot as plt
     import pfig
 
-    from . import mpl_capture
+    import pfig.mpl
+
     from .writer import LimelightProject
 
     out_dir = Path(out_dir).resolve()
@@ -170,10 +171,10 @@ def compare(
 
         # B -> C: the same script, captured into a package.
         with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", mpl_capture.MplCaptureWarning)
-            with mpl_capture.capture() as captured:
+            warnings.simplefilter("always", pfig.mpl.CaptureWarning)
+            with pfig.mpl.capture() as captured:
                 _run(source, seed)
-        messages = [str(warning.message) for warning in caught if issubclass(warning.category, mpl_capture.MplCaptureWarning)]
+        messages = [str(warning.message) for warning in caught if issubclass(warning.category, pfig.mpl.CaptureWarning)]
         if len(captured) != len(plain):
             raise ValueError(
                 f"the script made {len(plain)} figure(s) but capture() saw {len(captured)}: figures made "

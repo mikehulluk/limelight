@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping
 from .errors import LimelightError
 
 if TYPE_CHECKING:
+    from pfig.mpl import FigureText
+
     from matplotlib.font_manager import FontProperties
 
     from .manifest import Font
@@ -637,60 +639,26 @@ def _instance_variable_font(source: Path, weight: int) -> Path:
 # --- Figures --------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class FigureText:
-    """The typography as matplotlib takes it: a FontProperties per kind of figure text.
+def figure_text(typography: Typography, fonts: Mapping[str, ResolvedFont]) -> "FigureText":
+    """The typography as matplotlib takes it (`pfig.mpl.FigureText`): a
+    FontProperties per kind of figure text, handed to every drawing function
+    rather than set through rcParams, which are process-wide."""
 
-    Handed to every drawing function rather than set through rcParams, which
-    are process-wide: two documents open in tabs, or a figure drawn on a
-    worker while another is drawn on the main thread, would otherwise
-    borrow each other's type.
-    """
+    from pfig.mpl import FigureText
 
-    title: "FontProperties"
-    axis_label: "FontProperties"
-    tick_label: "FontProperties"
-    legend: "FontProperties"
-    annotation: "FontProperties"
-    badge: "FontProperties"
-    body: "FontProperties"
-    tick_families: tuple[str, ...]
-    tick_size_pt: float
-    axis_label_pad_pt: float
-    title_pad_pt: float
-
-    @classmethod
-    def from_typography(cls, typography: Typography, fonts: Mapping[str, ResolvedFont]) -> "FigureText":
-        return cls(
-            axis_label_pad_pt=typography.axis_label_pad_pt,
-            title_pad_pt=typography.figure_title_pad_pt,
-            title=typography.figure_title.font_properties(fonts),
-            axis_label=typography.axis_label.font_properties(fonts),
-            tick_label=typography.tick_label.font_properties(fonts),
-            legend=typography.legend.font_properties(fonts),
-            annotation=typography.annotation.font_properties(fonts),
-            badge=typography.badge.font_properties(fonts),
-            body=typography.body.font_properties(fonts),
-            tick_families=tuple(typography.tick_label.families(fonts)),
-            tick_size_pt=typography.tick_label.size_pt,
-        )
-
-    def style_ticks(self, axes: Any) -> None:
-        """Tick labels are made afresh at every draw, so they are set on the axis, not on each label."""
-
-        axes.tick_params(axis="both", which="both", labelsize=self.tick_size_pt, labelfontfamily=list(self.tick_families))
-
-    def add_legend(self, axes: Any, *args: Any, **kwargs: Any) -> Any:
-        return axes.legend(*args, prop=self.legend, title_fontproperties=self.legend, **kwargs)
-
-    def set_title(self, axes: Any, title: str) -> None:
-        axes.set_title(title, fontproperties=self.title, pad=self.title_pad_pt)
-
-    def set_xlabel(self, axes: Any, label: str) -> None:
-        axes.set_xlabel(label, fontproperties=self.axis_label, labelpad=self.axis_label_pad_pt)
-
-    def set_ylabel(self, axes: Any, label: str) -> None:
-        axes.set_ylabel(label, fontproperties=self.axis_label, labelpad=self.axis_label_pad_pt)
+    return FigureText(
+        axis_label_pad_pt=typography.axis_label_pad_pt,
+        title_pad_pt=typography.figure_title_pad_pt,
+        title=typography.figure_title.font_properties(fonts),
+        axis_label=typography.axis_label.font_properties(fonts),
+        tick_label=typography.tick_label.font_properties(fonts),
+        legend=typography.legend.font_properties(fonts),
+        annotation=typography.annotation.font_properties(fonts),
+        badge=typography.badge.font_properties(fonts),
+        body=typography.body.font_properties(fonts),
+        tick_families=tuple(typography.tick_label.families(fonts)),
+        tick_size_pt=typography.tick_label.size_pt,
+    )
 
 
 # --- What is really in use -----------------------------------------------

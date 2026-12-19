@@ -43,7 +43,7 @@ def _two_panel_package(tmp_path: Path) -> Path:
 
 
 def _render(package_dir: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest()
@@ -153,7 +153,7 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
 
 
 def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     folder = _three_panel_package(tmp_path)
 
@@ -175,7 +175,7 @@ def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
 
 
 def test_figure_aspect_grows_with_each_panel() -> None:
-    from limelight.app import figure_aspect
+    from pfig.mpl.source import figure_aspect
 
     def spec(n: int) -> pfig.Figure:
         axis = pfig.ContinuousAxis()
@@ -242,7 +242,7 @@ def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
 
 
 def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
-    from limelight.app import figure_aspect, figure_width_px
+    from pfig.mpl.source import figure_aspect, figure_width_px
 
 
     folder = _sized_package(tmp_path, size=pfig.Size(width=pfig.Percent(value=50), aspect=1.25))
@@ -446,7 +446,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     assert [action.panel for action in figure_view.actions] == ["fig-plot2", "named"]
 
     # And the limits land on those panels when the figure is drawn.
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
@@ -480,7 +480,7 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     """Only the bottom of stacked panels labels the shared x-axis, but a view
     limiting x on any of them - the top one, as fig.view().xlim() does by
     default - is the window of all of them."""
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
 
     package_dir = _two_panel_package(tmp_path)
@@ -504,7 +504,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import h5py
     import numpy as np
 
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
     from limelight.writer import Panel, hdf_column
 
     h5 = tmp_path / "series.h5"

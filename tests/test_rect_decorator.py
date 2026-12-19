@@ -82,7 +82,7 @@ def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
 
 
 def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
-    from limelight.figure_render import render_figure_view
+    from pfig.mpl.drawing import render_figure_view
 
     with open_limelight(_package_with_rect(tmp_path, x_lower=-50.0, x_upper=50.0, y_lower=-50.0, y_upper=50.0, label="box")) as package:
         runtime = LimelightRuntime(package, package.manifest())
