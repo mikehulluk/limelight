@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import Any, Iterable, Mapping, Sequence
 
-import lightspeed
+import seriessource as ss
 
 from .images import (
     DEFAULT_MAX_WIDTH,
@@ -620,6 +620,8 @@ class AxisDataType:
     scale: str = "Linear"
     id: str | None = None
     categories: tuple[str, ...] | None = None
+    # True draws the axis from high to low (an image's row 0 at the top).
+    inverted: bool | None = None
 
     @classmethod
     def continuous(
@@ -630,8 +632,10 @@ class AxisDataType:
         share_group: str | None = None,
         scale: str = "Linear",
         id: str | None = None,
+        inverted: bool | None = None,
     ) -> "AxisDataType":
-        return cls("continuous", label=label, unit=unit, share_group=share_group, scale=scale, id=id)
+        return cls("continuous", label=label, unit=unit, share_group=share_group, scale=scale, id=id,
+                   inverted=inverted)
 
     @classmethod
     def discrete(
@@ -642,6 +646,7 @@ class AxisDataType:
         share_group: str | None = None,
         id: str | None = None,
         categories: Sequence[str] | None = None,
+        inverted: bool | None = None,
     ) -> "AxisDataType":
         """A discrete axis. `categories` fixes the order of its rows (or
         columns), and every value drawn on it must be one of them; left out,
@@ -653,7 +658,8 @@ class AxisDataType:
             duplicates = sorted(category for category, count in Counter(categories).items() if count > 1)
             if duplicates:
                 raise ValueError(f"A discrete axis's categories repeat {duplicates!r}")
-        return cls("discrete", label=label, unit=unit, share_group=share_group, id=id, categories=categories)
+        return cls("discrete", label=label, unit=unit, share_group=share_group, id=id, categories=categories,
+                   inverted=inverted)
 
     @classmethod
     def time_series(
@@ -663,8 +669,9 @@ class AxisDataType:
         calendar: str | None = None,
         share_group: str | None = None,
         id: str | None = None,
+        inverted: bool | None = None,
     ) -> "AxisDataType":
-        return cls("timeSeries", label=label, calendar=calendar, share_group=share_group, id=id)
+        return cls("timeSeries", label=label, calendar=calendar, share_group=share_group, id=id, inverted=inverted)
 
     def render(self) -> str:
         if self.kind == "continuous":
@@ -691,6 +698,7 @@ def _axis_spec(default_id: str, axis_data_type: AxisDataType) -> str:
             ("id", _quote(axis_data_type.id or default_id)),
             ("label", _optional_display_text(axis_data_type.label)),
             ("shareGroup", _optional_axis_group_id(axis_data_type.share_group)),
+            ("inverted", _optional_bool(axis_data_type.inverted)),
             ("dataType", axis_data_type.render()),
         ]
     )
@@ -1005,6 +1013,8 @@ class Panel:
     scatters: Sequence["ScatterArtist"] = ()
     stems: Sequence["StemArtist"] = ()
     time_series: Sequence["TimeSeriesArtist"] = ()
+    # Drawn first, under the panel's other artists.
+    images: Sequence["ImageArtist"] = ()
     # Limits and decorators: what an AxesAction can be besides AddData.
     actions: Sequence["AxesAction"] = ()
     x_axis: "AxisDataType | None" = None
@@ -1022,7 +1032,7 @@ class Panel:
 
     @property
     def has_artists(self) -> bool:
-        return bool(self.lines or self.scatters or self.stems or self.time_series)
+        return bool(self.lines or self.scatters or self.stems or self.time_series or self.images)
 
 
 def _to_lines(items: Sequence["str | tuple[str, str] | LineArtist"]) -> list["LineArtist"]:
@@ -1053,6 +1063,45 @@ class TimeSeriesArtist:
     # The manifest's only Transform today; named here so the field is the
     # artist's rather than the renderer's assumption.
     transform: str = "identity"
+
+
+IMAGE_SCALES = {"linear", "log"}
+IMAGE_INTERPOLATIONS = {"nearest", "auto"}
+IMAGE_ASPECTS = {"auto", "equal"}
+
+
+@dataclass
+class ImageArtist:
+    """An image of a dataset (a recording's `images`, doc/seriessource.md
+    section 18), each cell coloured by its value: its columns across the
+    panel's x axis and its rows up its y axis, placed by the image's
+    coordinates. An image file's row 0 is its top: draw it upright with
+    `inverted=True` on the panel's y axis.
+
+    `colormap` is one of `pfig.COLORMAPS` (`viridis` when unset), or for a
+    category image `tab10` or `tab20`. `vmin`/`vmax` default to the image's
+    finite minimum and maximum; `scale="log"` needs `vmin`. A colour bar is
+    drawn unless `colorbar=False`, labelled `color_label` (the image's label
+    and unit when unset). Missing cells (NaN, and values <= 0 on a log
+    scale) are drawn in `missing_color`, transparent when unset."""
+
+    data: str
+    image: str
+    label: str | None = None
+    id: str | None = None
+    colormap: str | None = None
+    vmin: float | None = None
+    vmax: float | None = None
+    scale: str | None = None
+    colorbar: bool | None = None
+    color_label: str | None = None
+    # "nearest" (default) or "auto": antialiased when there are more cells than pixels.
+    interpolation: str | None = None
+    # "auto" (default) or "equal": one unit as long across as up.
+    aspect: str | None = None
+    alpha: float | None = None
+    missing_color: str | None = None
+    visible_when: "TextControlParameterMatch | None" = None
 
 
 @dataclass
@@ -1259,9 +1308,8 @@ class TextControlParameterMatch:
     control_parameter: str
     value: str
     # The parameter itself, when the match came from `ControlParameter.when`:
-    # not part of the manifest, nor of a package's spec (packages carry their
-    # control parameters separately).
-    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False, metadata={"package": False})
+    # not part of the manifest (a figure package lists its parameters).
+    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False)
 
     def render(self) -> str:
         return _record([("controlParameter", _quote(self.control_parameter)), ("value", _quote(self.value))])
@@ -1274,7 +1322,7 @@ class DropdownCtrlSpec:
     label: str | None = None
     # The parameter itself, when the control came from `ControlParameter.dropdown`:
     # the figure it is on brings it to the project. Not part of the manifest.
-    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False, metadata={"package": False})
+    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False)
 
     def render(self) -> str:
         payload = _record(
@@ -1294,7 +1342,7 @@ class SliderCtrlSpec:
     label: str | None = None
     # The parameter itself, when the control came from `ControlParameter.slider`:
     # the figure it is on brings it to the project. Not part of the manifest.
-    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False, metadata={"package": False})
+    parameter: "ControlParameter | None" = field(default=None, compare=False, repr=False)
 
     def render(self) -> str:
         payload = _record(
@@ -1378,6 +1426,31 @@ class FigureSpec:
         default_data = panel.data
         default_x = panel.x
         actions: list[str] = []
+
+        for image in panel.images:
+            payload = _record(
+                [
+                    ("id", _quote(image.id or f"{image.image}-image")),
+                    ("image", _quote(_column_ref(image.data, image.image))),
+                    ("label", _optional_display_text(image.label)),
+                    ("colormap", _optional_text(image.colormap)),
+                    ("vmin", _optional_double(image.vmin)),
+                    ("vmax", _optional_double(image.vmax)),
+                    ("scale", _optional_enum("ImageScale", IMAGE_SCALES, image.scale)),
+                    ("colorbar", _optional_bool(image.colorbar)),
+                    ("colorLabel", _optional_display_text(image.color_label)),
+                    ("interpolation", _optional_enum("ImageInterpolation", IMAGE_INTERPOLATIONS, image.interpolation)),
+                    ("aspect", _optional_enum("ImageAspect", IMAGE_ASPECTS, image.aspect)),
+                    ("alpha", _optional_double(image.alpha)),
+                    ("missingColor", _optional_text(image.missing_color)),
+                    ("visibleWhen", _optional_expr(
+                        "Limelight.TextControlParameterMatch",
+                        image.visible_when.render() if image.visible_when is not None else None,
+                    )),
+                ]
+            )
+            plot_artist = _constructor("Limelight.PlotArtist.image", payload)
+            actions.append(_constructor("Limelight.AxesAction.AxesActionAddData", f"({plot_artist})"))
 
         for line in _to_lines(panel.lines):
             artist_id = line.id or f"{line.array}-line"
@@ -1534,7 +1607,7 @@ class MapAction:
     expression: str
     # Files the action draws from, which the report copies in: each a path in
     # the package, and the file on disk it is copied from.
-    files: tuple[tuple[str, Path], ...] = field(default=(), compare=False, repr=False, metadata={"package": False})
+    files: tuple[tuple[str, Path], ...] = field(default=(), compare=False, repr=False)
 
     def render(self) -> str:
         return self.expression
@@ -1890,6 +1963,17 @@ def axes_action_add_y_axis_window_decorator(
     )
 
 
+def _moment_text(value: str) -> str:
+    """A bound on a time axis as the format writes a time: a day
+    ("2024-01-01") is its start in UTC ("2024-01-01T00:00:00Z"), where the
+    viewer always drew it; anything else is kept as given."""
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        return value
+    return f"{day.isoformat()}T00:00:00Z" if len(value) == 10 else value
+
+
 def _axis_limit(axis: str, lower: float | str, upper: float | str) -> str:
     """An AxisLimit for one axis: UTC-time when the bounds are ISO date strings,
     float otherwise."""
@@ -1897,6 +1981,7 @@ def _axis_limit(axis: str, lower: float | str, upper: float | str) -> str:
     if isinstance(lower, str) or isinstance(upper, str):
         if not (isinstance(lower, str) and isinstance(upper, str)):
             raise TypeError(f"{axis}-axis bounds must both be dates or both be numbers, got {lower!r} and {upper!r}")
+        lower, upper = _moment_text(lower), _moment_text(upper)
         return _constructor(
             f"Limelight.AxisLimit.AxisLimit{axis.upper()}UtcTime",
             _record([(f"{axis}Start", _quote(lower)), (f"{axis}End", _quote(upper))]),
@@ -1944,13 +2029,20 @@ def axes_action_add_annotation(
     label: str | None = None,
     color: str | None = None,
     label_offset: tuple[float, float] | None = None,
+    label_at: str | None = None,
 ) -> AxesAction:
+    """An arrow from `arrow.start` to `arrow.end`, or a labelled point when
+    they are equal. Its label is written at the arrow's start, or with
+    `label_at="middle"` halfway along it."""
+    if label_at not in (None, "start", "middle"):
+        raise ValueError(f"label_at is 'start' or 'middle', not {label_at!r}")
     offset_dx, offset_dy = label_offset if label_offset is not None else (None, None)
     decorator = _record(
         [
             ("arrow", arrow.render()),
             ("label", _optional_display_text(label)),
             ("color", _optional_text(color)),
+            ("labelAt", _optional_text(label_at)),
             ("labelOffsetDx", _optional_double(offset_dx)),
             ("labelOffsetDy", _optional_double(offset_dy)),
         ]
@@ -2156,14 +2248,17 @@ class FigureViewBuilder:
         label: str | None = None,
         color: str | None = None,
         label_offset: tuple[float, float] | None = None,
+        label_at: str | None = None,
         panel: int = 1,
     ) -> "FigureViewBuilder":
         """An arrow (or, with `end` left unset, a point marker with a label)
         at data coordinates `start`/`end`, as `axes_action_add_annotation`'s
-        `PlotArrow` takes them."""
+        `PlotArrow` takes them; its label at the start, or halfway along
+        with `label_at="middle"`."""
 
         arrow = PlotArrow(start=start, end=end if end is not None else start)
-        return self._add(axes_action_add_annotation(arrow, label=label, color=color, label_offset=label_offset), panel)
+        return self._add(axes_action_add_annotation(arrow, label=label, color=color, label_offset=label_offset,
+                                                    label_at=label_at), panel)
 
     def shade_regions(
         self,
@@ -2453,6 +2548,9 @@ class LimelightProject:
         # Datasets by id, in the order added.
         self._datasets: dict[str, Dataset] = {}
         self._figures: list[FigureSpec] = []
+        # Figure packages added (pfig.OpenedPackage): a zip's held recordings read
+        # their files from its scratch folder, which lives as long as it is open.
+        self._opened_figure_packages: list[Any] = []
         self._figure_views: list[FigureView] = []
         self._story_markdown: str | None = None
         self._story_base_dir: Path | None = None
@@ -2944,7 +3042,7 @@ class LimelightProject:
 
     def _x_is_absolute_time(self, dataset_id: str) -> bool:
         dataset = self._datasets.get(dataset_id)
-        return dataset is not None and lightspeed.axis_kind(dataset.spec.tables[0]) in ("utc", "dates")
+        return dataset is not None and ss.axis_kind(dataset.spec.tables[0]) in ("utc", "dates")
 
     def render_project_dhall(self) -> str:
         """project.dhall: datasets are named by their `.ssrec`s, `datasets/<id>.ssrec`."""

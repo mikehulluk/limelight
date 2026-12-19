@@ -23,11 +23,13 @@ let AxisDataType =
 -- Panels whose axes name the same `shareGroup` pan and zoom together on that
 -- axis. An x-axis with none is linked to every other such x-axis in its
 -- figure, so a stack of panels reads as one; a y-axis with none is linked to
--- nothing.
+-- nothing. `inverted = Some True` draws the axis from high to low (an
+-- image's row 0 at the top).
 let AxisSpec =
       { id : Types.AxisSpecId
       , label : Optional Core.DisplayText
       , shareGroup : Optional Types.AxisGroupId
+      , inverted : Optional Bool
       , dataType : AxisDataType
       }
 
@@ -47,6 +49,8 @@ let AxesDecorator =
           { arrow : PlotArrow
           , label : Optional Core.DisplayText
           , color : Optional Text
+          -- "start" (the default) or "middle": where an arrow's label is.
+          , labelAt : Optional Text
           , labelOffsetDx : Optional Double
           , labelOffsetDy : Optional Double
           }

@@ -2660,7 +2660,7 @@ def _apply_arrow_annotation(axes: Any, annotation: dict[str, Any], text: FigureT
     axes.annotate(
         text=label,
         xy=end,
-        xytext=_arrow_label_position(start, end, label),
+        xytext=_arrow_label_position(start, end, annotation.get("labelAt")),
         textcoords="data",
         arrowprops={"arrowstyle": "->", "color": color, "linewidth": 1.8},
         color=color,
@@ -6532,9 +6532,10 @@ _DEFAULT_DECORATOR_COLOR = "#1f5f73"
 def _arrow_label_position(
     start: tuple[float, float],
     end: tuple[float, float],
-    label: str,
+    label_at: str | None,
 ) -> tuple[float, float]:
-    if "lag" in label.lower():
+    """Where an arrow's label is: its start, or halfway along (`labelAt`)."""
+    if label_at == "middle":
         return ((start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0)
     return start
 

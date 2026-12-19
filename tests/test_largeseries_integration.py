@@ -69,11 +69,11 @@ def test_an_hdf_dataset_is_an_ssrec_naming_its_file_where_it_is(tmp_path: Path) 
 
 
 def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> None:
-    manifest, datasets = _opened(_hdf_package(tmp_path, color="#123456", fill_color="tab:orange", fill_alpha=0.4))
+    manifest, datasets = _opened(_hdf_package(tmp_path, color="#123456", fill_color="orange", fill_alpha=0.4))
 
     [artist] = manifest["figures"][0]["axesSpecs"][0]["actions"]
     assert artist["color"] == "#123456"
-    assert artist["fillColor"] == "tab:orange"
+    assert artist["fillColor"] == "orange"
     assert artist["fillAlpha"] == 0.4
     semantic.validate_manifest_semantics(manifest, datasets)
 
@@ -81,8 +81,8 @@ def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> No
 @pytest.mark.parametrize(
     ("artist_fields", "message"),
     [
-        ({"fill_color": "not-a-colour"}, "invalid fillColor"),
-        ({"fill_alpha": 1.5}, "fillAlpha 1.5 is outside 0..1"),
+        ({"fill_color": "not-a-colour"}, "fillColor: 'not-a-colour' must be a colour"),
+        ({"fill_alpha": 1.5}, "fillAlpha: 1.5 must be within 0..1"),
     ],
 )
 def test_timeseries_artist_bad_fill_is_rejected(tmp_path: Path, artist_fields: dict, message: str) -> None:
@@ -156,5 +156,5 @@ def test_a_timeseries_artist_with_a_transform_is_rejected(tmp_path: Path) -> Non
     [artist] = manifest["figures"][0]["axesSpecs"][0]["actions"]
     artist["transform"] = "log10"
 
-    with pytest.raises(LimelightError, match="only identity is supported"):
+    with pytest.raises(LimelightError, match="only identity is drawn"):
         semantic.validate_manifest_semantics(manifest, datasets)

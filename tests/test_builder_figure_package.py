@@ -15,7 +15,8 @@ matplotlib.use("Agg")
 pytest.importorskip("PySide6")
 
 from limelight import Figure
-from limelight.figure_package import _used_dataset_ids, read_figure_package
+from limelight.figure_package import read_figure_package
+from limelight.pfig_adapter import evaluate, to_pfig, used_datasets
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
@@ -86,14 +87,10 @@ def test_a_builder_figure_refers_to_the_dataset_it_read_and_carries_its_own_data
     waves = _waves(tmp_path)
     fig = _figure(waves)
     figure = fig.write_pfig(tmp_path / "waves.pfigf", views=[fig.view(id="waves-zoom").xlim(2.0, 4.0)])
-    manifest = json.loads((figure / "manifest.json").read_text())
-    # The panel's x is a column the figure uses, though no artist names it.
-    assert [(item["datasetId"], item["columns"]) for item in manifest["datasetReferences"]] == [
-        ("waves", ["time", "y"])
-    ]
-    assert [entry["id"] for entry in manifest["datasets"]] == ["marks"]
+    document = json.loads((figure / "spec.json").read_text())
+    assert [(item["kind"], item["id"]) for item in document["datasets"]] == [("referenced", "waves"), ("held", "marks")]
     assert (figure / "preview.png").read_bytes().startswith(b"\x89PNG")
-    package = read_figure_package(figure)
+    package = read_figure_package(figure).package
     assert [view.id for view in package.views] == ["waves-zoom"]
 
     output = _report(tmp_path, waves, figure).write(tmp_path / "report.llf")
@@ -146,8 +143,8 @@ def test_only_the_figures_own_views(tmp_path: Path) -> None:
 def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> None:
     elsewhere = csv_dataset(id="elsewhere", arrays={"v": array([1.0], dtype="double")})
     figure = _figure(_waves(tmp_path), elsewhere).write_pfig(tmp_path / "waves.pfigf")
-    manifest = json.loads((figure / "manifest.json").read_text())
-    assert [entry["id"] for entry in manifest["datasets"]] == ["marks"]
+    document = json.loads((figure / "spec.json").read_text())
+    assert [item["id"] for item in document["datasets"] if item["kind"] == "held"] == ["marks"]
 
 
 def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
@@ -158,7 +155,7 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
     ))
     # Its name ends another's, which the map does not use.
     project.add_dataset(csv_dataset(id="aces", arrays={"v": array([1.0], dtype="double")}))
-    spec = project.add_figure(Figure(
+    figure = Figure(
         id="places-map",
         title="Places",
         map_specs=[
@@ -167,8 +164,10 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
                 actions=[map_action_add_dataset_scatter(id="points", data="places", longitude="lon", latitude="lat")],
             )
         ],
-    ))
-    assert _used_dataset_ids(spec, [*project.datasets]) == {"places"}
+    )
+    spec = project.add_figure(figure)
+    model = to_pfig(evaluate(spec.render()), [], {}, {dataset.id: dataset.spec for dataset in project.datasets})
+    assert used_datasets(model.figure) == ["places"]
 
 
 def test_a_figure_added_to_a_report_brings_its_datasets(tmp_path: Path) -> None:

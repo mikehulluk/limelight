@@ -106,6 +106,7 @@ in    { limelightVersion = "1.0"
                 { id = "day-axis"
                 , label = Some "Day"
                 , shareGroup = Some "time"
+                , inverted = None Bool
                 , dataType = Limelight.AxisDataType.timeSeries
                     { calendar = Some "CalendarDay" }
                 }
@@ -113,6 +114,7 @@ in    { limelightVersion = "1.0"
                 { id = "mean-voltage-axis"
                 , label = Some "Mean voltage"
                 , shareGroup = None Limelight.AxisGroupId
+                , inverted = None Bool
                 , dataType = Limelight.AxisDataType.continuous
                     { unit = Some "V", scale = Limelight.AxisScale.Linear }
                 }
@@ -167,8 +169,8 @@ in    { limelightVersion = "1.0"
               , action =
                   Limelight.AxesAction.AxesActionSetLimits
                     ( Limelight.AxisLimit.AxisLimitXUtcTime
-                        { xStart = "2026-08-01"
-                        , xEnd = "2026-08-04"
+                        { xStart = "2026-08-01T00:00:00Z"
+                        , xEnd = "2026-08-04T00:00:00Z"
                         }
                     )
               }
@@ -178,8 +180,8 @@ in    { limelightVersion = "1.0"
                     ( Limelight.AxesDecorator.AxesDecoratorVSpan
                         { xLimit =
                             Limelight.AxisLimit.AxisLimitXUtcTime
-                              { xStart = "2026-08-01"
-                              , xEnd = "2026-08-04"
+                              { xStart = "2026-08-01T00:00:00Z"
+                              , xEnd = "2026-08-04T00:00:00Z"
                               }
                         , floatingLabel = Some "Collection period"
                         , color = None Text

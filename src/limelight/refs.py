@@ -22,6 +22,9 @@ def parse_column_ref(ref: str) -> tuple[str, str]:
 
 
 def artist_kind(artist: dict[str, Any]) -> str:
+    # `image` is always written, and only an image artist has it.
+    if "image" in artist:
+        return "image"
     if "transform" in artist:
         return "timeSeries"
     if "baseline" in artist:

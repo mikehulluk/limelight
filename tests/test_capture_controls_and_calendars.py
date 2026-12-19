@@ -106,7 +106,7 @@ def test_visible_when_takes_a_match():
 def test_the_figure_package_carries_the_parameter_and_the_report_gets_it(tmp_path: Path):
     fig, *_ = _switched_figure()
     package = fig.write_pfig(tmp_path / "switched.pfig")
-    assert read_figure_package(package).control_parameters == [SCENARIO]
+    assert [item.id for item in read_figure_package(package).package.parameters] == [SCENARIO.id]
 
     project = _project()
     project.add_figure_package(package)
@@ -129,7 +129,7 @@ def test_a_captured_figures_slider_brings_its_parameter(tmp_path: Path):
     ax.plot(T, T)
     fig.configure(id="slider", title="Slider", forms=[FormSpec(controls=[opacity.slider()])])
     package = fig.write_pfig(tmp_path / "slider.pfig")
-    assert read_figure_package(package).control_parameters == [opacity]
+    assert [item.id for item in read_figure_package(package).package.parameters] == [opacity.id]
 
     project = _project()
     project.add_figure_package(package)
@@ -162,7 +162,7 @@ def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_pat
         forms=[FORM],
     )
     package = fig.write_pfig(tmp_path / "built.pfig")
-    assert read_figure_package(package).control_parameters == [SCENARIO]
+    assert [item.id for item in read_figure_package(package).package.parameters] == [SCENARIO.id]
 
 
 def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path: Path):
@@ -204,12 +204,14 @@ def test_whole_days_make_a_calendar_day_axis_of_a_date_column():
         assert dataset[panel.lines[0].x][0] == np.datetime64("2024-01-01")
 
 
-def test_whole_months_make_a_monthly_axis_of_months_since_1970():
+def test_whole_months_make_a_monthly_axis_of_calendar_months():
     fig, ax = mpl_subplots()
     ax.plot(np.arange("2021-01", "2022-09", dtype="datetime64[M]"), np.arange(20.0))
     panel, project = _panel(fig)
     assert panel.x_axis.calendar == "monthOrdinal1970"
-    assert project.datasets[0].arrays[panel.lines[0].x].values[:2] == [612, 613]
+    dataset = project.datasets[0]
+    assert dataset.dtype(panel.lines[0].x) == "calendarPeriod"
+    assert list(dataset[panel.lines[0].x][:2]) == ["2021-01", "2021-02"]
 
 
 def test_instants_still_make_a_utc_axis():

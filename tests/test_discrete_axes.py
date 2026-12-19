@@ -148,7 +148,7 @@ def test_a_stem_artist_cannot_use_a_discrete_y_axis(tmp_path: Path) -> None:
     folder = tmp_path / "pkg"
     project.write(folder)
 
-    with pytest.raises(LimelightError, match="discrete y-axis"):
+    with pytest.raises(LimelightError, match="a stem artist cannot use a discrete y axis"):
         validate_manifest_semantics(_manifest(folder), open_limelight(folder).datasets())
 
 
@@ -159,7 +159,7 @@ def test_text_on_a_continuous_axis_is_refused_when_opened(tmp_path: Path) -> Non
     project.add_figure(BuiltFigure.line(id="f", title="F", data=data, x="t", y=["y"]))
     with open_limelight(project.write(tmp_path / "text.llf")) as package:
         manifest = package.manifest_json()
-        with pytest.raises(LimelightError, match="places y from column 'y', which is text"):
+        with pytest.raises(LimelightError, match="column 'y' of dataset 'd' is text, and a continuous axis places numbers"):
             validate_manifest_semantics(manifest, package.datasets())
 
 
@@ -214,11 +214,22 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
     assert [label.get_text() for label in bottom.get_xticklabels()] == ["a", "b", "c"]
 
 
+def test_stacked_panels_with_different_categories_and_no_share_group_are_refused(tmp_path: Path) -> None:
+    # x axes without a shareGroup are one group (pfig-format.md, 7), so they are alike.
+    folder = _stacked_package(
+        tmp_path, AxisDataType.discrete(categories=["a", "b"]), AxisDataType.discrete(categories=["b", "c"])
+    )
+    with open_limelight(folder) as package:
+        with pytest.raises(LimelightError, match="is not the same kind of axis"):
+            validate_manifest_semantics(package.manifest_json(), package.datasets())
+
+
 def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path) -> None:
     from limelight.qt_app import _render_figure_view_to_matplotlib_figure
 
     folder = _stacked_package(
-        tmp_path, AxisDataType.discrete(categories=["a", "b"]), AxisDataType.discrete(categories=["b", "c"])
+        tmp_path, AxisDataType.discrete(categories=["a", "b"], share_group="top"),
+        AxisDataType.discrete(categories=["b", "c"], share_group="bottom"),
     )
     with open_limelight(folder) as package:
         manifest = package.manifest_json()

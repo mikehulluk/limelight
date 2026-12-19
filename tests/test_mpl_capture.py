@@ -181,22 +181,22 @@ def test_plot_takes_format_strings_bare_y_and_several_lines(tmp_path: Path) -> N
     ax.plot(t**3)
     assert isinstance(returned, list) and len(returned) == 2
     dashed, triangles, bare = ax.lines
-    assert (dashed.color, dashed.linestyle, dashed.marker) == ("r", "--", None)
-    assert (triangles.color, triangles.linestyle, triangles.marker) == ("g", "none", "^")
+    assert (dashed.color, dashed.linestyle, dashed.marker) == ("#ff0000", "--", None)
+    assert (triangles.color, triangles.linestyle, triangles.marker) == ("#008000", "none", "^")
     assert bare.x == "index"
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
     figure, _ = _write_and_render(project, tmp_path, "fig")
     first = figure.axes[0].get_lines()[0]
-    assert (first.get_linestyle(), first.get_color()) == ("--", "r")
+    assert (first.get_linestyle(), first.get_color()) == ("--", "#ff0000")
 
 
 def test_keyword_aliases_are_captured() -> None:
     _, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 2.0], lw=3, ls=":", c="k", ds="steps-mid")
     [line] = ax.lines
-    assert (line.linewidth, line.linestyle, line.color, line.draw_style) == (3, ":", "k", "stepsMid")
+    assert (line.linewidth, line.linestyle, line.color, line.draw_style) == (3, ":", "#000000", "stepsMid")
 
 
 def test_limits_take_every_matplotlib_form() -> None:
@@ -240,7 +240,7 @@ def test_scatter_captures_alpha_size_and_per_point_colour(tmp_path: Path) -> Non
     fig, ax = mpl_subplots()
     ax.scatter(x, y, s=80, c=y, alpha=0.4, ec="k", lw=0.5, name="pts")
     [scatter] = ax.scatters
-    assert (scatter.size, scatter.alpha, scatter.edge_color, scatter.edge_width) == (80.0, 0.4, "k", 0.5)
+    assert (scatter.size, scatter.alpha, scatter.edge_color, scatter.edge_width) == (80.0, 0.4, "#000000", 0.5)
     # c is y itself, so it reuses y's column rather than copying it.
     assert scatter.color_by == scatter.array == "pts"
 
@@ -487,7 +487,7 @@ def test_pyplot_calls_inside_capture_are_recorded(tmp_path: Path) -> None:
     figure, _ = _write_and_render(project, tmp_path, "fig")
     upper, lower = figure.axes
     assert lower in upper.get_shared_x_axes().get_siblings(upper)
-    assert upper.get_lines()[0].get_color() == "r"
+    assert upper.get_lines()[0].get_color() == "#ff0000"
 
 
 def test_drawing_capture_cannot_see_warns_at_the_end_of_the_block() -> None:
@@ -573,7 +573,7 @@ def test_stems_are_captured_with_their_colour_and_baseline(tmp_path: Path) -> No
     ax.stem(np.array([1.0, 3.0, 2.0]), basefmt=" ")
     [first, second] = ax.stems
     # The format string resolves C2 to its colour, which is what is stored.
-    assert (first.color, first.baseline, first.label) == ("#2ca02cff", 0.5, "taps")
+    assert (first.color, first.baseline, first.label) == ("#2ca02c", 0.5, "taps")
     assert second.x == "index"
 
     project = LimelightProject(title="T", authors=["Test"])

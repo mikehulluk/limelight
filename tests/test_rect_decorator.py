@@ -54,7 +54,8 @@ def test_date_bounds_become_a_utc_time_limit() -> None:
     text = str(axes_action_add_rect_decorator(x_lower="2024-01-01", x_upper="2024-02-01", y_lower=0.0, y_upper=1.0))
 
     assert "AxisLimitXUtcTime" in text
-    assert 'xStart = "2024-01-01"' in text
+    # A day is its start in UTC, as the format writes a time.
+    assert 'xStart = "2024-01-01T00:00:00Z"' in text
 
 
 def test_mixed_date_and_number_bounds_on_one_axis_are_refused() -> None:
@@ -86,7 +87,7 @@ def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
     with open_limelight(_package_with_rect(tmp_path, color="not-a-colour")) as package:
         manifest = package.manifest_json()
 
-    with pytest.raises(LimelightError, match="invalid color"):
+    with pytest.raises(LimelightError, match="color: 'not-a-colour' must be a colour"):
         validate_manifest_semantics(manifest, package.datasets())
 
 

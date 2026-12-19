@@ -185,8 +185,8 @@ def compare(
             width, height = figure.mpl_figure.get_size_inches()
             figure.configure(
                 id=figure.id or f"figure-{number}",
-                # matplotlib draws no title but a suptitle; neither does the comparison.
-                title=figure.title or (suptitle.get_text() if suptitle is not None else ""),
+                # A figure has a title (pfig-format.md, 5): the suptitle, else its number.
+                title=figure.title or (suptitle.get_text() if suptitle is not None else "") or f"Figure {number}",
             )
             if figure.size is None:
                 figure.configure(size=FigureSize(aspect=float(height / width)))

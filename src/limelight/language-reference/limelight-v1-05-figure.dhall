@@ -43,6 +43,10 @@ in  { Frame = Types.Frame
     , StemArtist = PlotArtists.StemArtist
     , MissingMarker = PlotArtists.MissingMarker
     , DrawStyle = PlotArtists.DrawStyle
+    , ImageArtist = PlotArtists.ImageArtist
+    , ImageScale = PlotArtists.ImageScale
+    , ImageInterpolation = PlotArtists.ImageInterpolation
+    , ImageAspect = PlotArtists.ImageAspect
     , PlotArtist = PlotArtists.PlotArtist
     , AxesAction = AxesSpecs.AxesAction
 

@@ -33,7 +33,7 @@ def _validate(tmp_path: Path, manifest: dict) -> None:
 
 
 def test_a_calendar_axis_over_a_table_without_x_is_rejected(tmp_path: Path) -> None:
-    with pytest.raises(LimelightError, match="has no x column to take its x values from"):
+    with pytest.raises(LimelightError, match="has no x column: a time axis places moments and days"):
         _validate(tmp_path, _package(tmp_path))
 
 
@@ -41,9 +41,10 @@ def test_a_range_of_days_satisfies_it(tmp_path: Path) -> None:
     _validate(tmp_path, _package(tmp_path, x=ss.Range("2026-08-01", "1 day")))
 
 
-def test_a_column_the_line_names_satisfies_it(tmp_path: Path) -> None:
-    # With xOverride the table's x is not consulted, so a table without one is fine.
-    _validate(tmp_path, _package(tmp_path, line_x="t"))
+def test_a_column_of_numbers_the_line_names_is_refused(tmp_path: Path) -> None:
+    # With xOverride the table's x is not consulted; the column named is, and a time axis places no numbers.
+    with pytest.raises(LimelightError, match="column 't' of dataset 'src' is double, and a time axis places"):
+        _validate(tmp_path, _package(tmp_path, line_x="t"))
 
 
 def test_elapsed_time_is_not_a_calendar(tmp_path: Path) -> None:

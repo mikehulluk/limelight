@@ -77,14 +77,14 @@ import matplotlib.pyplot as _plt
 import numpy as np
 from matplotlib import cbook
 from matplotlib.axes._base import _process_plot_format
-from matplotlib.colors import is_color_like, to_hex
+from matplotlib.colors import is_color_like, to_hex, to_rgba
 
 import lightspeed
+import pfig
 import seriessource as ss
 
 from . import panel_render, refs
 from .datasets import MAX_ARTIST_ROWS, Dataset, as_dataset, column_of, scratch_path
-from .semantic import _VALID_LINESTYLES, _VALID_MARKERS
 from .writer import (
     AxisDataType,
     LineArtist,
@@ -134,6 +134,11 @@ _MPL_TO_LINESTYLE = {
 }
 
 _MPL_TO_AXIS_SCALE = {"linear": "Linear", "log": "Log"}
+
+# What a package can hold (pfig-format.md, 8.3): matplotlib's one-character
+# markers, and a line's styles ("none" draws its markers alone).
+_VALID_MARKERS = pfig.MARKERS
+_VALID_LINESTYLES = ("-", "--", "-.", ":", "none")
 
 _share_counter = itertools.count()
 
@@ -194,14 +199,16 @@ class _Uncaptured:
 
 
 def _capturable_color(value: Any) -> str | None:
-    """A colour as a package can hold it (a matplotlib colour string), or
-    None when `value` is not one colour."""
+    """A colour as a package can hold it (seriessource's colour rule:
+    `#rrggbb`, `#rrggbbaa` or a CSS name, kept as written; any other colour
+    matplotlib reads, such as "C0", as hex), or None when `value` is not one
+    colour."""
 
-    if isinstance(value, str):
-        return value if is_color_like(value) else None
-    if is_color_like(value):
-        return to_hex(value, keep_alpha=True)
-    return None
+    if isinstance(value, str) and ss.is_color(value):
+        return value
+    if not is_color_like(value):
+        return None
+    return to_hex(value, keep_alpha=to_rgba(value)[3] < 1.0)
 
 
 def _capturable_marker(marker: Any, uncaptured: "_Uncaptured") -> str | None:
@@ -329,12 +336,11 @@ def _date_column(values: Any, kind: str) -> np.ndarray:
     """Dates of `kind` as the column a dataset holds them in: days as
     `datetime64[D]` (a `date` column), instants as `datetime64[ns]` (a
     `datetime` column), both placed in days since 1970 as lightspeed places
-    them; months as months since January 1970, which a monthly calendar
-    axis draws evenly spaced."""
+    them; months as `datetime64[M]` (a `calendarPeriod` column, "2024-01"),
+    which a monthly calendar axis draws evenly spaced."""
 
     if kind == "month":
-        months = np.asarray(values).astype("datetime64[M]")
-        return [None if np.isnat(value) else int(value.astype(np.int64)) for value in months]  # type: ignore[return-value]
+        return np.asarray(values).astype("datetime64[M]")
     if kind == "day":
         array = np.asarray(values)
         if array.dtype.kind == "M":
@@ -378,8 +384,8 @@ class _XWindow:
 
 def _series_dates(spec: ss.RecordingSpec, column: str) -> str | None:
     """The kind of dates a column's table places its rows at (`_date_kind`'s
-    "instant" or "day"), from lightspeed's axis kind; None for numbers."""
-    return {"utc": "instant", "dates": "day"}.get(lightspeed.axis_kind(spec.table_of(column)))
+    "instant" or "day"), from its axis kind (`ss.axis_kind`); None for numbers."""
+    return {"utc": "instant", "dates": "day"}.get(ss.axis_kind(spec.table_of(column)))
 
 
 def _only_column(spec: ss.RecordingSpec) -> str:
@@ -1128,6 +1134,8 @@ class CapturingAxes:
         else:
             self.dataset.add_declared(dataset)
             ref = ("declared", dataset.id)
+        style.update(color=_capturable_color(color) if color is not None else None,
+                     fill_color=_capturable_color(fill_color) if fill_color is not None else None)
         self._record_series(ref, column, show_missing=show_missing, dates=_series_dates(dataset.spec, column), **style)
         return zoom
 

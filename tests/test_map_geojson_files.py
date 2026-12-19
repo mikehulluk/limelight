@@ -63,5 +63,7 @@ def test_a_figure_package_refuses_a_geojson_layer(tmp_path: Path) -> None:
         title="Map",
         map_specs=[MapSpec(id="m", actions=[map_action_add_geojson_layer(id="l", file=_geojson(tmp_path / "s.geojson"))])],
     )
-    with pytest.raises(ValueError, match="cannot carry yet"):
+    from limelight import FigurePackageError
+
+    with pytest.raises(FigurePackageError, match="cannot carry yet"):
         fig.write_pfig(tmp_path / "map.pfig")

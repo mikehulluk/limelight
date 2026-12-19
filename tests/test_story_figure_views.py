@@ -64,7 +64,7 @@ def test_a_figure_package_written_without_views_brings_one_with_the_figures_id(t
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
     package = fig.write_pfig(tmp_path / "line.pfig")
-    assert [(view.id, view.ref, view.actions) for view in read_figure_package(package).views] == [("line", "line", [])]
+    assert [(view.id, view.actions) for view in read_figure_package(package).package.views] == [("line", ())]
 
     project = LimelightProject(title="t", authors=["tests"])
     project.add_figure_package(package)
@@ -80,7 +80,7 @@ def test_a_figure_package_given_views_holds_only_those(tmp_path: Path) -> None:
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
     package = fig.write_pfig(tmp_path / "line.pfig", views=[fig.view(id="zoom").xlim(0.0, 0.5)])
-    assert [view.id for view in read_figure_package(package).views] == ["zoom"]
+    assert [view.id for view in read_figure_package(package).package.views] == ["zoom"]
 
 
 def test_add_figure_view_takes_a_built_view_and_refuses_a_taken_id(tmp_path: Path) -> None:

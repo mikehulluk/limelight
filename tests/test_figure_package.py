@@ -1,12 +1,10 @@
-"""Figure packages: `.pfig`, `.pfigf` and `.pfigf.local` (incremental-building.md, Phase 3)."""
+"""Figure packages: `.pfig` and `.pfigf`, pfig's format (version 3), written and added by limelight."""
 
 from __future__ import annotations
 
 import gc
 import json
-import os
 import shutil
-import sys
 import zipfile
 from pathlib import Path
 
@@ -23,12 +21,7 @@ import seriessource as ss
 
 from limelight import cli, mpl_capture
 from limelight.bundle import bundle
-from limelight.figure_package import (
-    FigurePackageError,
-    decode,
-    encode,
-    read_figure_package,
-)
+from limelight.figure_package import FigurePackageError, read_figure_package
 from limelight.reader import open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import (
@@ -172,15 +165,15 @@ def test_a_view_needs_an_id_and_must_be_of_the_figure(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("suffix", [".pfigf", ".pfig"])
 def test_the_same_figure_writes_the_same_bytes(tmp_path: Path, suffix: str) -> None:
-    first = _small_figure().write_pfig(tmp_path / f"a{suffix}")
-    second = _small_figure().write_pfig(tmp_path / f"b{suffix}")
+    first = _small_figure().write_pfig(tmp_path / "a" / f"sine{suffix}")
+    second = _small_figure().write_pfig(tmp_path / "b" / f"sine{suffix}")
     if suffix == ".pfig":
         assert first.read_bytes() == second.read_bytes()
     else:
         assert _files(first) == _files(second)
-        assert set(_files(first)) == {
-            "manifest.json", "spec.json", "preview.png", "datasets/sine-data.csv", "datasets/sine-data.ssrec",
-        }
+        assert set(_files(first)) == {"spec.json", "preview.png", "datasets/sine-data.ssrec"}
+        # A folder names its files where they are: capture's are saved beside it.
+        assert set(_files(tmp_path / "a" / "sine.pfigf-data")) == {"sine-data.csv", "sine-data.ssrec"}
 
 
 def test_the_preview_has_no_matplotlib_metadata(tmp_path: Path) -> None:
@@ -268,12 +261,12 @@ def _ssrec_of(package: Path, dataset_id: str) -> Path:
 def test_a_folder_package_names_a_scripts_file_where_it_is(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
     package = _local_figure(str(data)).write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf")
-    manifest = json.loads((package / "manifest.json").read_text())
-    assert [entry["id"] for entry in manifest["datasets"]] == ["rec-src"]
+    document = json.loads((package / "spec.json").read_text())
+    assert [(entry["kind"], entry["id"]) for entry in document["datasets"]] == [("held", "rec-src")]
     [file] = ss.load(_ssrec_of(package, "rec-src")).files()
     # Relative to the .ssrec (4.1), and loaded with confine="checked".
     assert Path(file).resolve() == data.resolve()
-    assert read_figure_package(package).datasets[0].id == "rec-src"
+    assert list(read_figure_package(package).held) == ["rec-src"]
 
 
 def test_a_pfig_zip_copies_the_data_in(tmp_path: Path) -> None:
@@ -326,19 +319,30 @@ def test_changed_data_fails_verify(tmp_path: Path) -> None:
     assert cli.main(["verify", str(report)]) != 0
 
 
-def test_a_version_1_package_is_refused_with_rebuild(tmp_path: Path) -> None:
+@pytest.mark.parametrize("version", [1, 2, 4])
+def test_another_version_is_refused_with_rebuild(tmp_path: Path, version: int) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "manifest.json", lambda data: data.update(formatVersion=1))
+    _rewrite(package, "spec.json", lambda data: data.update(pfig=version))
     with pytest.raises(FigurePackageError, match="rebuild"):
         read_figure_package(package)
 
 
-def test_the_manifest_gives_each_datasets_full_data_sha256(tmp_path: Path) -> None:
+def test_a_version_2_package_is_refused(tmp_path: Path) -> None:
+    # Version 2's manifest.json is no entry of a version 3 package, and its spec.json has no header.
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    manifest = json.loads((package / "manifest.json").read_text())
-    [entry] = manifest["datasets"]
-    assert len(entry["dataSha256"]) == 64 and "dataSha256" not in manifest
-    assert entry["dataSha256"] == read_figure_package(package).datasets[0].data_sha256
+    (package / "spec.json").write_text(json.dumps({"figure": {"type": "FigureSpec", "fields": {}}}))
+    (package / "manifest.json").write_text(json.dumps({"format": "limelight-figure-package", "formatVersion": 2}))
+    with pytest.raises(FigurePackageError):
+        read_figure_package(package)
+
+
+def test_the_document_gives_each_datasets_full_data_sha256(tmp_path: Path) -> None:
+    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    document = json.loads((package / "spec.json").read_text())
+    assert document["pfig"] == 3
+    [entry] = document["datasets"]
+    assert len(entry["dataSha256"]) == 64
+    assert entry["dataSha256"] == read_figure_package(package).held["sine-data"].identity()
 
 
 # --- a package from somewhere else ------------------------------------------
@@ -353,102 +357,56 @@ def _rewrite(package: Path, name: str, change) -> None:
 
 def test_a_changed_data_file_is_refused_when_read(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    csv_file = package / "datasets" / "sine-data.csv"
+    csv_file = tmp_path / "a.pfigf-data" / "sine-data.csv"
     csv_file.write_bytes(csv_file.read_bytes().replace(b"0", b"1", 1))
-    [dataset] = read_figure_package(package).datasets
+    [spec] = read_figure_package(package).held.values()
     with pytest.raises(ss.SourceChangedError):
-        dataset.spec.verify()
+        spec.verify()
 
 
 def test_a_changed_data_file_in_a_zip_is_refused_when_read(tmp_path: Path) -> None:
-    folder = _large_figure().write_pfig(tmp_path / "big.pfigf")
-    (h5,) = folder.glob("datasets/*.h5")
+    written = _large_figure().write_pfig(tmp_path / "big.pfig")
     pyplot.close("all")
     gc.collect()
+    folder = tmp_path / "extracted"
+    with zipfile.ZipFile(written) as handle:
+        handle.extractall(folder)
+    (h5,) = folder.glob("datasets/*/*.h5")
     with h5py.File(h5, "r+") as handle:
         [name] = [f"{group}/y" for group in handle if isinstance(handle[group], h5py.Group)]
         handle[name][0] = 42.0
-    archive = tmp_path / "big.pfig"
+    archive = tmp_path / "changed.pfig"
     with zipfile.ZipFile(archive, "w") as handle:
         for item in sorted(folder.rglob("*")):
             if item.is_file():
                 handle.write(item, item.relative_to(folder).as_posix())
-    [dataset] = read_figure_package(archive).datasets
+    opened = read_figure_package(archive)  # holds the extracted files while it is open
+    [spec] = opened.held.values()
     with pytest.raises(ss.SourceChangedError):
-        dataset.spec.verify()
+        spec.verify()
+    opened.close()
 
 
 @pytest.mark.parametrize("path", ["../outside.csv", "/etc/passwd", "data/../../x.csv", "C:/x.csv", "data\\x.csv"])
 def test_a_member_path_that_leaves_the_package_is_refused(tmp_path: Path, path: str) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "manifest.json", lambda data: data["datasets"][0].update(id=path))
+    _rewrite(package, "spec.json", lambda data: data["datasets"][0].update(id=path))
     with pytest.raises(FigurePackageError):
         read_figure_package(package)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need privileges on Windows")
-def test_a_symlink_out_of_the_folder_is_refused(tmp_path: Path) -> None:
+def test_a_field_the_format_has_not_is_refused_with_its_place(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    csv_file = package / "datasets" / "sine-data.csv"
-    outside = tmp_path / "outside.csv"
-    shutil.move(csv_file, outside)
-    csv_file.symlink_to(outside)
-    archive = tmp_path / "a.pfig"
-    with zipfile.ZipFile(archive, "w") as handle:
-        for item in sorted(package.rglob("*")):
-            if item.is_file() or item.is_symlink():
-                handle.write(item, item.relative_to(package).as_posix())
-    # A zip holds the file's bytes, not the link; a folder is read with
-    # confine="checked", which allows a checked file outside it.
-    assert read_figure_package(archive).datasets[0].id == "sine-data"
-    ssrec = package / "datasets" / "sine-data.ssrec"
-    ssrec.unlink()
-    ssrec.symlink_to(outside)
-    with pytest.raises(FigurePackageError):
+    _rewrite(package, "spec.json", lambda data: data["figure"].update(sneaky=1))
+    with pytest.raises(FigurePackageError, match="figure"):
         read_figure_package(package)
 
 
-def test_a_class_outside_the_writers_is_refused(tmp_path: Path) -> None:
+def test_an_entry_the_package_does_not_list_is_refused(tmp_path: Path) -> None:
     package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "spec.json", lambda data: data["views"].append({"type": "Path", "fields": {}}))
-    with pytest.raises(FigurePackageError, match="names a class it may not: 'Path'"):
+    (package / "notes.txt").write_text("hello")
+    with pytest.raises(FigurePackageError, match="notes.txt"):
         read_figure_package(package)
-
-
-def test_a_field_a_class_does_not_have_is_refused(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "spec.json", lambda data: data["figure"]["fields"].update(sneaky=1))
-    with pytest.raises(FigurePackageError, match="fields it does not have"):
-        read_figure_package(package)
-
-
-@pytest.mark.parametrize("fragment", ["./secret.dhall", "/etc/limelight.dhall", "~/x.dhall", "env:HOME"])
-def test_dhall_that_imports_is_refused(tmp_path: Path, fragment: str) -> None:
-    fig = _small_figure()
-    package = fig.write_pfig(tmp_path / "a.pfigf", views=[FigureView(id="v", ref="sine", actions=[])])
-    _rewrite(package, "spec.json", lambda data: data["views"][0]["fields"]["actions"].append(fragment))
-    with pytest.raises(FigurePackageError, match="import"):
-        read_figure_package(package)
-
-
-def test_a_newer_format_is_refused(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "manifest.json", lambda data: data.update(formatVersion=3))
-    with pytest.raises(FigurePackageError, match="format version 3"):
-        read_figure_package(package)
-
-
-def test_the_encoding_keeps_tuples_dicts_and_classes() -> None:
-    fig = _small_figure()
-    project = LimelightProject(title="t", authors=["Test"])
-    spec = project.add_figure(fig)
-    assert decode(json.loads(json.dumps(encode(spec)))) == spec
-    assert decode(encode({"a": (1, 2.5, None)})) == {"a": (1, 2.5, None)}
-
-
-def test_the_encoding_refuses_what_it_cannot_write() -> None:
-    with pytest.raises(FigurePackageError, match="cannot write a PosixPath|cannot write a WindowsPath"):
-        encode(Path(os.getcwd()))
 
 
 def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
@@ -464,13 +422,12 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
     assert project.datasets[0].columns == ["time", "zeta", "alpha"]
 
 
-def test_a_list_caption_travels_in_the_figure_package(tmp_path: Path) -> None:
-    from limelight import LimelightProject, mpl_subplots
+def test_a_list_caption_is_refused_in_a_figure_package(tmp_path: Path) -> None:
+    # The .pfig format has no table-of-figures caption (yet): refused, not dropped.
+    from limelight import mpl_subplots
 
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line", caption="A long caption", list_caption="Short")
-    project = LimelightProject(title="t", authors=["tests"])
-    project.add_figure_package(fig.write_pfig(tmp_path / "line.pfig"))
-
-    assert [(spec.caption, spec.list_caption) for spec in project.figures] == [("A long caption", "Short")]
+    with pytest.raises(FigurePackageError, match="list caption"):
+        fig.write_pfig(tmp_path / "line.pfig")

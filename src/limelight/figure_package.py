@@ -6,35 +6,27 @@ captures its figure and writes it with `CapturingFigure.write_pfig`; the
 report's build adds it with `LimelightProject.add_figure_package`, which
 needs neither matplotlib nor the script.
 
-Like a project, a figure package comes as a zip (`.pfig`, self-contained)
-or a folder (`.pfigf`, which may name data files outside it, as a build's
-working folder holds them). It holds:
+The format is pfig's (the `pfig` package, in the lightspeed repository;
+pfig/doc/pfig-format.md, version 3): one document, `spec.json`, the
+figure's seriessource recordings and a preview. pfig reads, writes and
+checks it; this module is limelight's side of it:
 
-- `manifest.json`: the format and its version (2), the figure's id, the id
-  of each of its datasets (`datasets/<id>.ssrec`) with its `dataSha256`
-  (seriessource's identity of its values), and the datasets it plots from
-  but does not hold (`datasetReferences`, which the report must add);
-- `spec.json`: the figure, the views that come with it, and the control
-  parameters it uses (which the report adds with it). Each object is
-  written with the name of its class, and only the writer's own data
-  classes are read back;
-- each dataset as a seriessource recording, `datasets/<id>.ssrec` with its
-  files beside it: every array with block checks, so its values are checked
-  as they are read (no file is hashed whole);
-- `preview.png`: the figure as matplotlib drew it, to look at without
-  opening Limelight - stamped DRAFT unless the `FigureContext` says not to.
-  It is never carried into a project.
+- writing: the figure, captured or built, is added to a project of its own
+  as a report would add it, its `FigureSpec` read back as the manifest's
+  JSON and turned into pfig's model (`pfig_adapter.to_pfig`), and written
+  by `pfig.write` with a preview drawn here;
+- reading: `pfig.open` (which checks the package and its held data), then
+  `pfig.check` against the project's datasets for those the figure refers
+  to, then the model turned back into the writer's `FigureSpec`
+  (`figure_from_pfig`) for the project to render.
 
-A package may come from somewhere else, so reading one checks it as a
-project is: a zip is extracted whole and its datasets may name only files
-inside it (`confine=True`); a folder's may name checked files anywhere
-(`confine="checked"`). No Dhall fragment in the spec may import anything,
-since the spec's actions are spliced into the project's manifest. A package
-of version 1 is refused: rebuild it.
+A zip (`.pfig`) holds copies of every file its datasets read. A folder
+(`.pfigf`) names its datasets' files where they are, so the files the
+writer API and capture wrote to limelight's scratch folder (removed when
+the process ends) are first saved beside it, in `<name>-data/`.
 
-Writing the same figure twice writes the same bytes: JSON with sorted keys,
-zip entries in order with a fixed time, and a preview without matplotlib's
-metadata.
+Writing the same figure twice writes the same bytes: pfig's JSON and zip
+are deterministic, and the preview has no matplotlib metadata.
 """
 
 from __future__ import annotations
@@ -44,38 +36,52 @@ import dataclasses
 import io
 import os
 import re
+import shutil
 import tempfile
 import warnings
-import zipfile
-from dataclasses import dataclass
-from pathlib import Path, PurePath
-from typing import Any, Iterator, Sequence
+from pathlib import Path
+from typing import Any, Iterator, Mapping, Sequence
 
-from . import package_io as _io
+import pfig
+import seriessource as ss
+
+from . import pfig_adapter
 from . import writer as _writer
-from .datasets import Dataset, load_spec, scratch_folder
-from .package_io import MANIFEST, SPEC, PackageError
-from .reader import LimelightError, extract_zip
+from .datasets import Dataset, _in_scratch, save_dataset
+from .package_io import PackageError
 from .writer import (
+    AxisDataType,
+    CellStyleRule,
+    ColumnFormat,
+    ColumnWidth,
     ControlParameter,
     DropdownCtrlSpec,
     FigureContext,
+    FigureSize,
     FigureSpec,
     FigureView,
+    FigureViewAction,
     FigureViewBuilder,
+    FormSpec,
+    ImageArtist,
+    ImageWidth,
+    LineArtist,
+    MapSpec,
+    Panel,
+    PlotArrow,
+    ScatterArtist,
     SliderCtrlSpec,
+    StemArtist,
+    TableViewSpec,
     TextControlParameterMatch,
-    dataset_path,
-    write_datasets,
+    TimeSeriesArtist,
 )
 
-FORMAT = "limelight-figure-package"
-FORMAT_VERSION = 2
-ZIP_SUFFIX = ".pfig"
-FOLDER_SUFFIX = ".pfigf"
+FORMAT_VERSION = pfig.FORMAT_VERSION
+ZIP_SUFFIX = pfig.ZIP_SUFFIX
+FOLDER_SUFFIX = pfig.FOLDER_SUFFIX
 SUFFIXES = (FOLDER_SUFFIX, ZIP_SUFFIX)
 PREVIEW = "preview.png"
-_RESERVED = {MANIFEST, SPEC, PREVIEW}
 # The share groups mpl_capture names for itself, numbered from a counter for
 # the whole process; a name the script gave is none of these.
 _AUTOMATIC_SHARE_GROUP = re.compile(r"(?:panel-\d+-\d+-\d+|share-[xy]-\d+(?:-(?:col|row)\d+)?)")
@@ -87,62 +93,22 @@ class FigurePackageError(PackageError):
 
 @contextlib.contextmanager
 def _figure_errors() -> Iterator[None]:
-    """What the shared package code refuses, refused as a FigurePackageError."""
+    """What pfig, or the format, refuses, refused as a FigurePackageError."""
     try:
         yield
     except FigurePackageError:
         raise
-    except PackageError as error:
+    except (pfig.Error, pfig_adapter.AdapterError, PackageError) as error:
         raise FigurePackageError(str(error)) from None
-
-
-@dataclass(frozen=True)
-class DatasetReference:
-    """A dataset the figure plots but does not hold, which the project must add."""
-
-    dataset_id: str
-    data_sha256: str
-    columns: tuple[str, ...]
-
-
-@dataclass
-class FigurePackage:
-    """A figure package as read: what `add_figure_package` registers."""
-
-    path: Path
-    figure: FigureSpec
-    views: list[FigureView]
-    datasets: list[Dataset]
-    references: list[DatasetReference] = dataclasses.field(default_factory=list)
-    control_parameters: list[ControlParameter] = dataclasses.field(default_factory=list)
-
-
-# --- the spec's encoding ----------------------------------------------------
-
-
-def encode(value: Any) -> Any:
-    """`value` as JSON data, each object tagged with its class's name (package_io.encode)."""
-    with _figure_errors():
-        return _io.encode(value)
-
-
-def decode(data: Any, classes: dict[str, type] | None = None) -> Any:
-    """The value `encode` wrote (package_io.decode)."""
-    with _figure_errors():
-        return _io.decode(data, classes)
-
-
-# --- writing ----------------------------------------------------------------
 
 
 def package_kind(path: str | os.PathLike[str]) -> str:
     """"zip" or "folder" from a figure package's name; FigurePackageError for any other name."""
-    name = PurePath(path).name
-    if name.endswith(FOLDER_SUFFIX):
-        return "folder"
-    if name.endswith(ZIP_SUFFIX):
-        return "zip"
-    raise FigurePackageError(f"{name}: a figure package is named *{ZIP_SUFFIX} or *{FOLDER_SUFFIX}")
+    with _figure_errors():
+        return pfig.package_kind(path)
+
+
+# --- writing ----------------------------------------------------------------
 
 
 def _as_view(view: FigureView | FigureViewBuilder, figure_id: str) -> FigureView:
@@ -190,11 +156,11 @@ def write_figure_package(
     the figure package `path`; return `path`. See `CapturingFigure.write_pfig`
     and `Figure.write_pfig`.
 
-    It holds the figure's own datasets, not those it refers to (a dataset
-    the script read from a file), and its manifest, spec and preview. A zip
-    holds every file its datasets read; a folder holds the files the writer
-    API and capture wrote, and names the script's own where they are. Either
-    is written beside `path` and then takes its place.
+    It holds the figure's own datasets and refers to those it draws from a
+    file (`read_dataset`), which the report adds. A zip holds every file its
+    datasets read; a folder names them where they are (the files the writer
+    API and capture wrote are saved first, in `<name>-data/` beside it).
+    pfig checks everything against the data before anything is written.
     """
 
     target = Path(path)
@@ -204,91 +170,55 @@ def write_figure_package(
     # Added as a report adds it, into a project of its own that is never
     # written: what it registers is what the package holds.
     if isinstance(figure, _writer.Figure):
-        if any(getattr(action, "files", ()) for map_spec in figure.spec.map_specs for action in map_spec.actions):
-            raise ValueError(
-                f"figure {figure.id!r} draws a GeoJSON layer, which a figure package cannot carry yet; "
-                "add the figure in the report"
-            )
         project = _writer.LimelightProject(title=figure.title, authors=["figure package"])
         figure_spec = project.add_figure(figure)
-        used = _used_dataset_ids(figure_spec, project.datasets)
-        datasets = [dataset for dataset in project.datasets if dataset.id in used]
-        shared = {dataset.id: dataset for dataset in datasets if dataset.path is not None}
+        shared = {dataset.id: dataset for dataset in project.datasets if dataset.path is not None}
 
         def preview() -> bytes:
             return _render_builder_preview(project, figure.id, figure_spec, context)
     else:
         project = _writer.LimelightProject(title="figure package", authors=["figure package"])
-        # Added so the figure can be, then left out.
+        # Added so the figure can be, then referred to.
         shared = dict(figure.dataset.shared)
         for dataset in shared.values():
             project.add_dataset(dataset)
         figure_spec = _stable_share_groups(project.add_figure(figure))
-        datasets = project.datasets
 
         def preview() -> bytes:
             return render_preview(figure.mpl_figure, figure_spec, context or FigureContext.default())
 
     package_views = _checked_views(views, figure_spec.id)
-    references = _references(figure_spec, shared)
-    used_parameters = used_control_parameter_ids(figure_spec)
-    own = [dataset for dataset in datasets if dataset.id not in shared]
-    spec = {
-        "figure": encode(figure_spec),
-        "views": encode(package_views),
-        "controlParameters": encode([item for item in project.control_parameters if item.id in used_parameters]),
-    }
-    manifest = {
-        "format": FORMAT,
-        "formatVersion": FORMAT_VERSION,
-        "figureId": figure_spec.id,
-        "datasets": sorted(({"id": dataset.id, "dataSha256": dataset.data_sha256} for dataset in own),
-                           key=lambda entry: entry["id"]),
-        "datasetReferences": references,
-        "preview": PREVIEW,
-    }
-    members: dict[str, Path | bytes] = {
-        MANIFEST: _io.json_bytes(manifest),
-        SPEC: _io.json_bytes(spec),
-        PREVIEW: preview(),
-    }
-    with _figure_errors(), _io.replacing(target, folder=kind == "folder", overwrite=overwrite) as staged:
-        if kind == "folder":
-            # Beside `target`, so the paths its datasets name outside it
-            # are relative to where its .ssrec files will be.
-            write_datasets(own, staged, bundle=False)
-            _io.write_members(staged, members)
-        else:
-            with tempfile.TemporaryDirectory(prefix="limelight-pfig-") as tmp:
-                write_datasets(own, Path(tmp), bundle=True)
-                members.update({item.relative_to(tmp).as_posix(): item
-                                for item in Path(tmp).rglob("*") if item.is_file()})
-                _io.write_zip(staged, members)
-    return target
+    datasets = {dataset.id: dataset for dataset in project.datasets}
+    with _figure_errors():
+        package = pfig_adapter.to_pfig(
+            pfig_adapter.evaluate(figure_spec.render()),
+            [pfig_adapter.evaluate(view.render()) for view in package_views],
+            {item.id: pfig_adapter.evaluate(item.render()) for item in project.control_parameters},
+            {dataset_id: dataset.spec for dataset_id, dataset in datasets.items()},
+            held=[dataset_id for dataset_id in datasets if dataset_id not in shared],
+        )
+    recordings = {item.id: datasets[item.id].spec for item in package.datasets}
+    if kind == "folder":
+        recordings = _durable(recordings, package, target)
+    png = preview()
+    with _figure_errors():
+        return pfig.write(target, package, recordings, preview_png=png, overwrite=overwrite)
 
 
-def _used_dataset_ids(figure_spec: FigureSpec, datasets: Sequence[Any]) -> set[str]:
-    """The ids of the datasets the figure draws from: its panels', tables' and maps'."""
-    used: set[str] = set()
-    for panel in figure_spec.panels:
-        used.add(panel.data)
-        for artist in [*panel.lines, *panel.scatters, *panel.stems]:
-            if isinstance(artist, (str, tuple)):
-                continue
-            if artist.data is not None:
-                used.add(artist.data)
-        used.update(series.data for series in panel.time_series)
-    used.update(table.data for table in figure_spec.table_views)
-    # A map's layers are Dhall expressions, naming a dataset's columns as `id['column']`.
-    expressions = [
-        action if isinstance(action, str) else action.expression
-        for map_spec in figure_spec.map_specs
-        for action in map_spec.actions
-    ]
-    for dataset in datasets:
-        if any(f'"{dataset.id}[' + "'" in expression for expression in expressions):
-            used.add(dataset.id)
-    return {item for item in used if item is not None}
+def _durable(recordings: dict[str, ss.RecordingSpec], package: pfig.FigurePackage,
+             target: Path) -> dict[str, ss.RecordingSpec]:
+    """A folder package names its held datasets' files where they are: those
+    in limelight's scratch folder are saved first in `<name>-data/` beside
+    it (replacing what an earlier write saved there), so they outlast this
+    process."""
+    folder = target.with_name(f"{target.name}-data")
+    shutil.rmtree(folder, ignore_errors=True)
+    durable = dict(recordings)
+    for item in package.datasets:
+        spec = recordings[item.id]
+        if isinstance(item, pfig.HeldDataset) and any(_in_scratch(file) for file in spec.files()):
+            durable[item.id] = save_dataset(spec, folder, item.id, bundle=True)
+    return durable
 
 
 def _render_builder_preview(project: Any, figure_id: str, figure_spec: FigureSpec, context: FigureContext | None) -> bytes:
@@ -414,55 +344,6 @@ def _checked_views(views: Sequence[FigureView | FigureViewBuilder], figure_id: s
     return package_views
 
 
-def used_control_parameter_ids(value: Any) -> set[str]:
-    """The ids of the control parameters `value` (a figure, or any part of one) names:
-    in a `visible_when=` match, or as the parameter a form's dropdown or slider sets."""
-    found: set[str] = set()
-
-    def walk(item: Any) -> None:
-        if isinstance(item, (TextControlParameterMatch, DropdownCtrlSpec, SliderCtrlSpec)):
-            found.add(item.control_parameter)
-        elif dataclasses.is_dataclass(item) and not isinstance(item, type):
-            for item_field in dataclasses.fields(item):
-                walk(getattr(item, item_field.name))
-        elif isinstance(item, (list, tuple)):
-            for element in item:
-                walk(element)
-        elif isinstance(item, dict):
-            for element in item.values():
-                walk(element)
-
-    walk(value)
-    return found
-
-
-def _references(figure_spec: FigureSpec, shared: dict[str, Dataset]) -> list[dict[str, Any]]:
-    """Each dataset the figure's artists plot from but the package does not hold, with the columns they use."""
-    used: dict[str, set[str]] = {}
-    for panel in figure_spec.panels:
-        for artist in [*panel.lines, *panel.scatters, *panel.stems]:
-            if isinstance(artist, (str, tuple)):
-                continue
-            data = artist.data or panel.data
-            # An artist with no x of its own is drawn against the panel's.
-            x = artist.x if artist.x is not None else getattr(panel, "x", None)
-            if data in shared:
-                columns = used.setdefault(data, set())
-                columns.add(artist.array)
-                if x is not None:
-                    columns.add(x)
-                for extra in (getattr(artist, "color_by", None), getattr(artist, "size_by", None)):
-                    if extra is not None:
-                        columns.add(extra)
-        for series in panel.time_series:
-            if series.data in shared:
-                used.setdefault(series.data, set()).add(series.array)
-    return [
-        {"datasetId": dataset_id, "dataSha256": shared[dataset_id].data_sha256, "columns": sorted(columns)}
-        for dataset_id, columns in sorted(used.items())
-    ]
-
-
 # --- the preview ------------------------------------------------------------
 
 
@@ -569,220 +450,296 @@ def render_preview(mpl_figure: Any, figure_spec: FigureSpec, context: FigureCont
 # --- reading ----------------------------------------------------------------
 
 
-def read_figure_package(path: str | os.PathLike[str]) -> FigurePackage:
-    """The figure, views and datasets of the figure package at `path`, every dataset checked.
-
-    A zip is extracted whole, into limelight's scratch folder (removed when
-    the process ends), and its datasets confined to it; a folder is read
-    where it is."""
-    package_path = Path(path)
-    if package_path.is_dir():
-        return _read(package_path, package_path, confine="checked")
-    if not zipfile.is_zipfile(package_path):
-        raise FigurePackageError(f"{package_path}: not a figure package (neither a folder nor a zip)")
-    root = Path(tempfile.mkdtemp(prefix="pfig-", dir=scratch_folder()))
-    try:
-        extract_zip(package_path, root)
-    except LimelightError as error:
-        raise FigurePackageError(str(error)) from None
-    return _read(package_path, root, confine=True)
-
-
-def _read(package_path: Path, root: Path, *, confine: bool | str) -> FigurePackage:
-    def load(name: str) -> Any:
-        import json
-
-        try:
-            return json.loads((root / name).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            raise FigurePackageError(f"{package_path}: there is no {name} in the package") from None
-        except (UnicodeDecodeError, ValueError) as error:
-            raise FigurePackageError(f"{package_path}: {name} is not JSON: {error}") from None
-
-    manifest = load(MANIFEST)
-    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
-        raise FigurePackageError(f"{package_path}: {MANIFEST} is not a figure package's")
-    if manifest.get("formatVersion") != FORMAT_VERSION:
-        raise FigurePackageError(
-            f"{package_path}: figure package format version {manifest.get('formatVersion')!r}, made by an older "
-            f"Limelight; this one reads version {FORMAT_VERSION}: rebuild it"
-        )
-    held = _held_entries(manifest, package_path)
-    references = _reference_entries(manifest, package_path)
-
-    spec = load(SPEC)
-    if not isinstance(spec, dict):
-        raise FigurePackageError(f"{package_path}: {SPEC} is not an object")
-    classes = _io.allowed_classes()
-    expect = _io.expect
+def read_figure_package(path: str | os.PathLike[str]) -> pfig.OpenedPackage:
+    """The figure package at `path`, read and checked by `pfig.open`: its
+    document, its held recordings (`held`, by id) and what is drawn from
+    them. A zip is read from a scratch folder, which `close()` removes; its
+    held recordings read their files from there until then."""
     with _figure_errors():
-        figure = expect(_io.decode(spec.get("figure"), classes), FigureSpec, "figure")
-        views = [expect(view, FigureView, "a view") for view in expect(_io.decode(spec.get("views", []), classes), list, "views")]
-        control_parameters = [
-            expect(item, ControlParameter, "a control parameter")
-            for item in expect(_io.decode(spec.get("controlParameters", []), classes), list, "controlParameters")
-        ]
-    for parameter in control_parameters:
-        if not isinstance(parameter.id, str) or not isinstance(getattr(parameter.data_type, "expression", None), str):
-            raise FigurePackageError(f"{package_path}: control parameter {parameter.id!r} is not one")
-    if manifest.get("figureId") != figure.id:
-        raise FigurePackageError(f"{package_path}: the manifest and the spec name different figures")
-    for view in views:
-        if view.ref != figure.id or not isinstance(view.id, str):
-            raise FigurePackageError(f"{package_path}: view {view.id!r} is not a named view of figure {figure.id!r}")
-
-    datasets = []
-    for entry in held:
-        relative = dataset_path(entry["id"])
-        try:
-            spec_of = load_spec(root / relative, confine=confine, what=f"{package_path}: dataset {relative}")
-        except LimelightError as error:
-            raise FigurePackageError(str(error)) from error
-        if spec_of.id != entry["id"]:
-            raise FigurePackageError(f"{package_path}: {relative} is dataset {spec_of.id!r}, not {entry['id']!r}")
-        dataset = Dataset(spec_of)
-        if dataset.data_sha256 != entry["dataSha256"]:
-            raise FigurePackageError(f"{package_path}: dataset {entry['id']!r} is not the data the manifest gives")
-        datasets.append(dataset)
-
-    for text, what in _dhall_fragments(figure, views, control_parameters):
-        with _figure_errors():
-            _io.check_no_imports(text, f"{package_path}: {what}")
-
-    return FigurePackage(
-        path=package_path,
-        figure=figure,
-        views=views,
-        datasets=datasets,
-        control_parameters=control_parameters,
-        references=[
-            DatasetReference(entry["datasetId"], entry["dataSha256"], tuple(entry["columns"])) for entry in references
-        ],
-    )
-
-
-def _held_entries(manifest: dict[str, Any], package_path: Path) -> list[dict[str, Any]]:
-    entries = manifest.get("datasets", [])
-    if not isinstance(entries, list):
-        raise FigurePackageError(f"{package_path}: manifest datasets is not a list")
-    seen = set()
-    for entry in entries:
-        if (
-            not isinstance(entry, dict)
-            or not isinstance(entry.get("id"), str)
-            or not _io.is_sha256(entry.get("dataSha256"))
-        ):
-            raise FigurePackageError(f"{package_path}: manifest datasets holds an entry that is not one")
-        with _figure_errors():
-            _io.check_member_name(dataset_path(entry["id"]), f"{package_path}: dataset {entry['id']!r}", set())
-        if entry["id"] in seen:
-            raise FigurePackageError(f"{package_path}: manifest lists dataset {entry['id']!r} twice")
-        seen.add(entry["id"])
-    return entries
-
-
-def _reference_entries(manifest: dict[str, Any], package_path: Path) -> list[dict[str, Any]]:
-    entries = manifest.get("datasetReferences", [])
-    if not isinstance(entries, list):
-        raise FigurePackageError(f"{package_path}: manifest datasetReferences is not a list")
-    seen = set()
-    for entry in entries:
-        if (
-            not isinstance(entry, dict)
-            or not isinstance(entry.get("datasetId"), str)
-            or not _io.is_sha256(entry.get("dataSha256"))
-            or not isinstance(entry.get("columns"), list)
-            or not all(isinstance(column, str) for column in entry["columns"])
-        ):
-            raise FigurePackageError(f"{package_path}: manifest datasetReferences holds an entry that is not one")
-        if entry["datasetId"] in seen:
-            raise FigurePackageError(f"{package_path}: manifest refers to dataset {entry['datasetId']!r} twice")
-        seen.add(entry["datasetId"])
-    return entries
-
-
-def _dhall_fragments(
-    figure: FigureSpec,
-    views: list[FigureView],
-    control_parameters: list[ControlParameter],
-) -> Iterator[tuple[str, str]]:
-    """Everything of the package that becomes Dhall in the project, as the project will render it."""
-    try:
-        yield figure.render(), f"figure {figure.id!r}"
-        for view in views:
-            yield view.render(), f"view {view.id!r}"
-        for parameter in control_parameters:
-            yield parameter.render(), f"control parameter {parameter.id!r}"
-    except PackageError:
-        raise
-    except Exception as error:  # noqa: BLE001 - a value the writer refuses to render is a bad package
-        raise FigurePackageError(f"{figure.id!r}: the figure package holds a value Limelight cannot write: {error}") from None
+        return pfig.open(path)
 
 
 def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec:
     """See `LimelightProject.add_figure_package`."""
-    package = read_figure_package(path)
-    if any(spec.id == package.figure.id for spec in project.figures):
-        raise ValueError(f"{path}: this project already has a figure {package.figure.id!r}")
+    opened = read_figure_package(path)
+    package = opened.package
+    figure_id = package.figure.id
+    if any(spec.id == figure_id for spec in project.figures):
+        raise ValueError(f"{path}: this project already has a figure {figure_id!r}")
     view_ids = {view.id for view in project.figure_views if view.id is not None}
     for view in package.views:
         if view.id in view_ids:
             raise ValueError(f"{path}: this project already has a figure view {view.id!r}")
-    for reference in package.references:
-        _check_reference(project, path, reference)
     for dataset in package.datasets:
-        if dataset.id in project._datasets:
+        if isinstance(dataset, pfig.ReferencedDataset):
+            if dataset.id not in project._datasets:
+                raise ValueError(f"{path}: the figure plots dataset {dataset.id!r}: add it first, with "
+                                 "project.add_dataset(...)")
+        elif dataset.id in project._datasets:
             raise ValueError(
                 f"{path}: this project already has a dataset {dataset.id!r}. Data two figures share is a "
                 "dataset each figure plots from (read_dataset) and the report adds; otherwise give "
                 "each figure a dataset_id of its own"
             )
-    for parameter in package.control_parameters:
+    recordings = {**opened.held, **{dataset_id: dataset.spec for dataset_id, dataset in project._datasets.items()
+                                    if dataset_id not in opened.held}}
+    try:
+        pfig.check(package, recordings)
+    except pfig.Error as error:
+        raise ValueError(f"{path}: {error}") from None
+    with _figure_errors():
+        figure_spec, views, parameters = figure_from_pfig(package, recordings)
+    for parameter in package.parameters:
         existing = next((item for item in project.control_parameters if item.id == parameter.id), None)
-        if existing is not None and existing != parameter:
+        if existing is not None and pfig_adapter.parameter(pfig_adapter.evaluate(existing.render())) != parameter:
             raise ValueError(
                 f"{path}: the figure uses control parameter {parameter.id!r} ({parameter.label!r}), but this "
                 f"project has a different one under that id ({existing.label!r}); declare it once, in a module "
                 "the figure script and the report both import"
             )
 
-    for parameter in package.control_parameters:
+    for parameter in parameters:
         project.add_control_parameter(parameter)
-
     for dataset in package.datasets:
-        project.add_dataset(dataset)
-    project._add_figure_spec(package.figure)
-    for view in package.views:
+        if isinstance(dataset, pfig.HeldDataset):
+            project.add_dataset(Dataset(opened.held[dataset.id]))
+    project._add_figure_spec(figure_spec)
+    for view in views:
         project.add_figure_view(view)
-    return package.figure
+    # A zip's held recordings read their files from its scratch folder, which
+    # lives as long as the package is open: as long as the project.
+    project._opened_figure_packages.append(opened)
+    return figure_spec
 
 
-def _check_reference(project: Any, path: str | os.PathLike[str], reference: DatasetReference) -> None:
-    """The project must have the dataset the figure was drawn from: same id, same data, every column."""
-    added = project._datasets.get(reference.dataset_id)
-    if added is None:
-        raise ValueError(
-            f"{path}: the figure plots dataset {reference.dataset_id!r}: add it first, "
-            "with project.add_dataset(...)"
-        )
-    if added.data_sha256 != reference.data_sha256:
-        raise ValueError(
-            f"{path}: the figure was drawn from other data than this project's dataset {reference.dataset_id!r} "
-            f"({added.path}); one of the two is stale"
-        )
-    missing = sorted(set(reference.columns) - set(added.columns))
-    if missing:
-        raise ValueError(f"{path}: dataset {reference.dataset_id!r} has no column {', '.join(map(repr, missing))}")
+# --- pfig's model as the writer's figure --------------------------------------
+#
+# The project renders its figures as Dhall, from the writer's classes: a
+# package's figure is turned into them here, the one way back from the
+# format (writing goes through pfig_adapter.to_pfig, the one way there).
+
+
+def _refuse(text: str) -> None:
+    raise FigurePackageError(text)
+
+
+def _bounds(range_: pfig.NumberRange | pfig.TimeRange) -> tuple[Any, Any]:
+    if isinstance(range_, pfig.NumberRange):
+        return range_.lower, range_.upper
+    return range_.start, range_.end
+
+
+def _axis(axis: Any) -> AxisDataType:
+    common = {"label": axis.label, "share_group": axis.share_group, "inverted": axis.inverted}
+    if isinstance(axis, pfig.DiscreteAxis):
+        return AxisDataType.discrete(**common, categories=axis.categories)
+    if isinstance(axis, pfig.TimeAxis):
+        return AxisDataType.time_series(**common, calendar=pfig_adapter.CALENDAR_NAMES.get(axis.calendar or "instant"))
+    return AxisDataType.continuous(**common, unit=axis.unit, scale="Log" if axis.scale == "log" else "Linear")
+
+
+def _match(condition: pfig.VisibleWhen | None) -> TextControlParameterMatch | None:
+    if condition is None:
+        return None
+    return TextControlParameterMatch(control_parameter=condition.parameter, value=str(condition.equals))
+
+
+def _decoration(decoration: Any) -> _writer.AxesAction:
+    if isinstance(decoration, (pfig.XSpan, pfig.YSpan)):
+        lower, upper = _bounds(decoration.range)
+        make = (_writer.axes_action_add_axis_window_decorator if isinstance(decoration, pfig.XSpan)
+                else _writer.axes_action_add_y_axis_window_decorator)
+        return make(lower=lower, upper=upper, label=decoration.label, color=decoration.color, alpha=decoration.alpha,
+                    linewidth=decoration.line_width)
+    if isinstance(decoration, pfig.Rect):
+        (x_lower, x_upper), (y_lower, y_upper) = _bounds(decoration.x_range), _bounds(decoration.y_range)
+        return _writer.axes_action_add_rect_decorator(x_lower=x_lower, x_upper=x_upper, y_lower=y_lower,
+                                                      y_upper=y_upper, label=decoration.label,
+                                                      color=decoration.color, alpha=decoration.alpha)
+    return _writer.axes_action_add_annotation(PlotArrow(start=tuple(decoration.start), end=tuple(decoration.end)),
+                                              label=decoration.label, color=decoration.color,
+                                              label_offset=decoration.label_offset, label_at=decoration.label_at)
+
+
+def _limits(name: str, range_: Any) -> _writer.AxesAction:
+    lower, upper = _bounds(range_)
+    make = _writer.axes_action_set_x_limits if name == "x" else _writer.axes_action_set_y_limits
+    return make(lower, upper)
+
+
+# The order the writer draws a panel's artists in, by kind.
+_ARTIST_ORDER = (pfig.Image, pfig.Line, pfig.Scatter, pfig.Stem, pfig.TimeSeries)
+
+
+def _panel(panel: pfig.Panel, recordings: Mapping[str, ss.RecordingSpec]) -> Panel:
+    order = [next(index for index, kind in enumerate(_ARTIST_ORDER) if isinstance(artist, kind))
+             for artist in panel.artists]
+    if order != sorted(order):
+        _refuse(f"panel {panel.id!r} draws its artists in an order a project cannot keep: images, then lines, "
+                "scatters, stems and timeSeries, each kind together")
+
+    def x_of(artist: Any) -> str:
+        # A scatter's and a stem's x is said in a project: the table's x column when the format leaves it out.
+        if artist.x is not None:
+            return artist.x
+        table = recordings[artist.data].table_of(artist.y)
+        if table.x is None:
+            _refuse(f"panel {panel.id!r}: a {artist.KIND} of table {table.name!r}, which has no x column, needs "
+                    "its x said")
+        return table.x
+
+    images, lines, scatters, stems, series = [], [], [], [], []
+    for artist in panel.artists:
+        common = {"label": artist.label, "visible_when": _match(artist.visible_when)}
+        if isinstance(artist, pfig.Image):
+            images.append(ImageArtist(
+                data=artist.data, image=artist.image, **common, colormap=artist.colormap, vmin=artist.vmin,
+                vmax=artist.vmax, scale=artist.scale, colorbar=artist.colorbar, color_label=artist.color_label,
+                interpolation=artist.interpolation, aspect=artist.aspect, alpha=artist.alpha,
+                missing_color=artist.missing_color))
+        elif isinstance(artist, pfig.Line):
+            fill = artist.fill
+            lines.append(LineArtist(
+                array=artist.y, data=artist.data, x=artist.x, **common, alpha=artist.alpha, color=artist.color,
+                linestyle=artist.line_style, linewidth=artist.line_width, draw_style=artist.draw_style,
+                marker=artist.marker, missing_marker=artist.missing_marker,
+                fill_color=None if fill is None else fill.color, fill_alpha=None if fill is None else fill.alpha,
+                fill_baseline=None if fill is None else fill.baseline))
+        elif isinstance(artist, pfig.Scatter):
+            scatters.append(ScatterArtist(
+                array=artist.y, data=artist.data, x=x_of(artist), **common, color_by=artist.color_by,
+                size_by=artist.size_by, color=artist.color, marker=artist.marker, alpha=artist.alpha,
+                size=artist.size, colorbar=artist.colorbar, color_label=artist.color_label,
+                edge_color=artist.edge_color, edge_width=artist.edge_width))
+        elif isinstance(artist, pfig.Stem):
+            stems.append(StemArtist(array=artist.y, data=artist.data, x=x_of(artist), **common,
+                                    baseline=artist.baseline, color=artist.color))
+        else:
+            series.append(TimeSeriesArtist(
+                data=artist.data, array=artist.y, **common, target_buckets=artist.target_buckets,
+                color=artist.color, fill_color=artist.fill_color, fill_alpha=artist.fill_alpha,
+                missing_marker=artist.missing_marker))
+    actions = [_limits(name, axis.limits) for name, axis in (("x", panel.x), ("y", panel.y))
+               if getattr(axis, "limits", None) is not None]
+    actions += [_decoration(decoration) for decoration in panel.decorations]
+    frame = panel.frame
+    # A panel of one dataset says it once, as a project's own panels do.
+    # (A timeSeries and an image always say theirs.)
+    used = {artist.data for artist in panel.artists}
+    data = used.pop() if len(used) == 1 else None
+    if data is not None:
+        lines, scatters, stems = ([dataclasses.replace(artist, data=None) for artist in kind]
+                                  for kind in (lines, scatters, stems))
+    return Panel(
+        id=panel.id, data=data, lines=lines, scatters=scatters, stems=stems, time_series=series, images=images,
+        actions=actions, x_axis=_axis(panel.x), y_axis=_axis(panel.y), title=panel.title, caption=panel.caption,
+        height=panel.height, legend=panel.legend,
+        frame=None if frame is None else (frame.left, frame.bottom, frame.width, frame.height))
+
+
+def _table(table: pfig.Table, figure_id: str, number: int, recordings: Mapping[str, ss.RecordingSpec]) -> TableViewSpec:
+    if table.table is not None and len(recordings[table.data].tables) > 1:
+        _refuse(f"table {number} of figure {figure_id!r} shows table {table.table!r} of dataset {table.data!r}, "
+                "which has several: a project's table shows a dataset of one table")
+
+    def width(value: Any) -> ColumnWidth | None:
+        if value is None:
+            return None
+        if isinstance(value, pfig.Auto):
+            return ColumnWidth.auto()
+        if isinstance(value, pfig.Millimetres):
+            return ColumnWidth.mm(value.value)
+        return ColumnWidth.share(value.value)
+
+    return TableViewSpec(
+        id=f"{figure_id}-table{'' if number == 1 else number}", data=table.data,
+        columns=None if table.columns is None else list(table.columns), title=table.title, caption=table.caption,
+        row_limit=table.row_limit,
+        column_formats=[ColumnFormat(column=item.column, alignment=None if item.alignment is None
+                                     else item.alignment.capitalize(), format=item.format, width=width(item.width))
+                        for item in table.column_formats],
+        header_style=[style.capitalize() for style in table.header_style],
+        cell_styles=[CellStyleRule(styles=[style.capitalize() for style in rule.styles], row=rule.row,
+                                   column=rule.column) for rule in table.cell_styles])
+
+
+def _map(map_: pfig.Map, figure_id: str, number: int) -> MapSpec:
+    actions = []
+    if map_.limits is not None:
+        limits = map_.limits
+        actions.append(_writer.map_action_set_limits(
+            longitude_lower=limits.longitude_lower, longitude_upper=limits.longitude_upper,
+            latitude_lower=limits.latitude_lower, latitude_upper=limits.latitude_upper))
+    for index, points in enumerate(map_.points, start=1):
+        actions.append(_writer.map_action_add_dataset_scatter(
+            id=f"{points.data}-points{'' if index == 1 else index}", data=points.data, longitude=points.longitude,
+            latitude=points.latitude, label=points.label, color_by=points.color_by, size_by=points.size_by))
+    return MapSpec(id=f"{figure_id}-map{'' if number == 1 else number}", actions=actions, title=map_.title,
+                   caption=map_.caption)
+
+
+def _parameter(parameter: Any) -> ControlParameter:
+    if isinstance(parameter, pfig.DiscreteParameter):
+        return ControlParameter.discrete(id=parameter.id, label=parameter.label, default=parameter.default,
+                                         options=[(option.value, option.label) for option in parameter.options])
+    make = ControlParameter.integer if isinstance(parameter, pfig.IntegerParameter) else ControlParameter.float
+    return make(id=parameter.id, label=parameter.label, default=parameter.default, min=parameter.min,
+                max=parameter.max)
+
+
+def figure_from_pfig(
+    package: pfig.FigurePackage, recordings: Mapping[str, ss.RecordingSpec]
+) -> tuple[FigureSpec, list[FigureView], list[ControlParameter]]:
+    """The writer's figure, views and control parameters of a package (its
+    `recordings` say a scatter's or stem's x when the format leaves it to the
+    table's x column)."""
+    figure = package.figure
+    size = None
+    if figure.size is not None:
+        width = figure.size.width
+        if width is not None:
+            width = (ImageWidth.millimetres(width.value) if isinstance(width, pfig.Millimetres)
+                     else ImageWidth.percent(width.value))
+        size = FigureSize(width=width, aspect=figure.size.aspect)
+    controls_seen: set[str] = set()
+    forms = []
+    for number, form in enumerate(figure.forms, start=1):
+        controls = []
+        for control in form.controls:
+            control_id = f"{control.parameter}-control"
+            counter = 2
+            while control_id in controls_seen:
+                control_id, counter = f"{control.parameter}-control{counter}", counter + 1
+            controls_seen.add(control_id)
+            kind = DropdownCtrlSpec if isinstance(control, pfig.Dropdown) else SliderCtrlSpec
+            controls.append(kind(id=control_id, control_parameter=control.parameter, label=control.label))
+        forms.append(FormSpec(controls=controls, title=form.title, caption=form.caption,
+                              id=f"{figure.id}-controls{'' if number == 1 else number}"))
+    figure_spec = FigureSpec(
+        id=figure.id, title=figure.title, caption=figure.caption, size=size,
+        panels=[_panel(panel, recordings) for panel in figure.panels],
+        map_specs=[_map(map_, figure.id, number) for number, map_ in enumerate(figure.maps, start=1)],
+        table_views=[_table(table, figure.id, number, recordings)
+                     for number, table in enumerate(figure.tables, start=1)],
+        forms=forms)
+    views = []
+    for view in package.views:
+        actions = []
+        for action in view.actions:
+            axes_action = (_limits(action.axis, action.range) if isinstance(action, pfig.SetLimits)
+                           else _decoration(action.decoration))
+            actions.append(FigureViewAction(ref=action.panel, action=axes_action))
+        views.append(FigureView(id=view.id, ref=figure.id, actions=actions))
+    return figure_spec, views, [_parameter(parameter) for parameter in package.parameters]
 
 
 __all__ = [
-    "DatasetReference",
     "FOLDER_SUFFIX",
     "FORMAT_VERSION",
-    "FigurePackage",
     "FigurePackageError",
     "ZIP_SUFFIX",
     "add_figure_package",
+    "figure_from_pfig",
     "package_kind",
     "read_figure_package",
     "render_preview",

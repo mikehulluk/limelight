@@ -38,13 +38,15 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import numpy as np
+import pfig
 import seriessource as ss
 
 from .reader import LimelightError
 
 # line, scatter and stem artists read their columns whole: above this many
-# rows a column is drawn as a timeSeries artist (lightspeed), or refused.
-MAX_ARTIST_ROWS = 1_000_000
+# rows a column is drawn as a timeSeries artist (lightspeed), or refused. The
+# format's rule (pfig).
+MAX_ARTIST_ROWS = pfig.MAX_ARTIST_ROWS
 
 DATA_TYPES = tuple(ss.DATA_TYPES)
 
@@ -136,7 +138,8 @@ def _infer_kind(values: Sequence[Any]) -> str:
         return "datetime"
     if all(isinstance(value, np.datetime64) for value in present):
         units = {np.datetime_data(value.dtype)[0] for value in present}
-        return "date" if units == {"D"} else "datetime"
+        # Whole months (datetime64[M]) are calendar periods, "2024-01".
+        return "date" if units == {"D"} else "calendarPeriod" if units == {"M"} else "datetime"
     return "text"
 
 
@@ -146,6 +149,8 @@ def _write_values(column: ss.Column, values: Sequence[Any]) -> Any:
         return np.array([math.nan if value is None else value for value in values], dtype=np.float64)
     if column.dtype == "boolean" and not column.is_nullable:
         return np.array(values, dtype=bool)
+    if column.dtype == "calendarPeriod" and any(isinstance(value, np.datetime64) for value in values):
+        return [None if _is_missing(value) else str(value.astype("datetime64[M]")) for value in values]
     if column.dtype in ("date", "datetime") and any(isinstance(value, np.datetime64) for value in values):
         return np.array(values, dtype="datetime64[D]" if column.dtype == "date" else "datetime64[ns]")
     return list(values)
@@ -606,9 +611,7 @@ class TableData:
 
     @property
     def kind(self) -> str:
-        import lightspeed
-
-        return lightspeed.axis_kind(self.table)
+        return ss.axis_kind(self.table)
 
     def coordinates(self, name: str) -> list[float | None]:
         """Column `name` placed on an axis: the table's x column as lightspeed
@@ -620,6 +623,8 @@ class TableData:
         if column.time_zone is not None or column.render_anchor not in (None, "periodStart"):
             raise LimelightError(f"column {name!r} places its periods by its time zone or render anchor, which only "
                                  "the table's x column does: make it the table's x")
+        if column.dtype == "calendarPeriod":
+            return month_ordinals(self.values[name], name)
         return column_coordinates(self.values[name])
 
 
@@ -727,16 +732,11 @@ def blank_invalid(spec: ss.RecordingSpec, values: np.ndarray, codes: np.ndarray 
     return out
 
 
-# The column types a continuous or time axis places, and a size reads: the
-# package is refused when opened if it places any other (semantic.py).
-COORDINATE_DTYPES = frozenset({"integer", "natural", "double", "boolean", "date", "datetime"})
-
-
 def column_coordinates(values: np.ndarray) -> list[float | None]:
     """A column's values as x or y coordinates, as lightspeed places them
     (`lightspeed.axis_x`): numbers as floats, dates and date-times as days
-    since 1970-01-01 UTC (a date at its start); no value as None. Only the
-    COORDINATE_DTYPES are placed."""
+    since 1970-01-01 UTC (a date at its start); no value as None. What an
+    axis may place is the format's rule, checked by pfig."""
     if values.dtype.kind in "iub":
         return [float(value) for value in values.tolist()]
     if values.dtype.kind == "f":
@@ -748,6 +748,26 @@ def column_coordinates(values: np.ndarray) -> list[float | None]:
         days = counts / per_day
         return [None if gone else float(value) for value, gone in zip(days.tolist(), missing.tolist())]
     raise LimelightError(f"values of type {values.dtype} are not placed on an axis: only numbers, dates and times are")
+
+
+_MONTH = re.compile(r"(\d{4})-(\d\d)")
+
+
+def month_ordinals(values: Sequence[Any], name: str) -> list[float | None]:
+    """A column of calendar months ("2024-01") placed as a monthly calendar
+    axis places them: months since January 1970. Other periods are placed
+    only as a table's x column."""
+    placed: list[float | None] = []
+    for value in values:
+        if value is None:
+            placed.append(None)
+            continue
+        found = _MONTH.fullmatch(str(value))
+        if found is None:
+            raise LimelightError(f"column {name!r} holds the period {value!r}: a column of periods other than the "
+                                 "table's x is placed only when it holds months (2024-01)")
+        placed.append(float((int(found.group(1)) - 1970) * 12 + int(found.group(2)) - 1))
+    return placed
 
 
 def python_values(values: np.ndarray) -> list[Any]:

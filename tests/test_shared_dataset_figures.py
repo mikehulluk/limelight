@@ -70,8 +70,9 @@ def _populations(simulation) -> mpl_capture.CapturingFigure:
     return fig.configure(id="populations", title="Populations")
 
 
-def _manifest(figure_package: Path) -> dict:
-    return json.loads((figure_package / "manifest.json").read_text())
+def _document(figure_package: Path) -> dict:
+    """A figure package's spec.json (a folder's)."""
+    return json.loads((figure_package / "spec.json").read_text())
 
 
 # --- binding --------------------------------------------------------------------
@@ -249,10 +250,10 @@ def test_a_figure_package_refers_to_its_dataset(tmp_path: Path, suffix: str) -> 
     simulation = read_dataset(_package(tmp_path))
     figure_package = _populations(simulation).write_pfig(tmp_path / f"populations{suffix}")
     if suffix == ".pfigf":
-        manifest = _manifest(figure_package)
-        assert manifest["datasets"] == []
-        assert manifest["datasetReferences"] == [
-            {"datasetId": "simulation", "dataSha256": simulation.data_sha256, "columns": ["predator", "prey", "time"]}
+        document = _document(figure_package)
+        assert document["pfig"] == 3
+        assert document["datasets"] == [
+            {"kind": "referenced", "id": "simulation", "dataSha256": simulation.data_sha256}
         ]
 
     project = _report(simulation.path)
@@ -308,11 +309,11 @@ def test_a_retitled_dataset_does_not_make_its_figures_stale(tmp_path: Path) -> N
 def test_a_tampered_reference_is_refused(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
     figure_package = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
-    manifest = _manifest(figure_package)
-    manifest["datasetReferences"][0]["dataSha256"] = "0" * 64
-    (figure_package / "manifest.json").write_text(json.dumps(manifest))
+    document = _document(figure_package)
+    document["datasets"][0]["dataSha256"] = "0" * 64
+    (figure_package / "spec.json").write_text(json.dumps(document))
     project = _report(_package(tmp_path))
-    with pytest.raises(ValueError, match="drawn from other data"):
+    with pytest.raises(ValueError, match="stale"):
         project.add_figure_package(figure_package)
 
 
@@ -335,9 +336,8 @@ def test_an_hdf_series_goes_through_a_figure_package_as_a_reference(tmp_path: Pa
     ax.series(recording, "v", label="Recording")
     fig.configure(id="rec", title="Recording")
     figure_package = fig.write_pfig(tmp_path / "build" / "rec.pfig")
-    manifest = json.loads(zipfile.ZipFile(figure_package).read("manifest.json"))
-    assert manifest["datasets"] == []
-    assert manifest["datasetReferences"][0]["columns"] == ["v"]
+    document = json.loads(zipfile.ZipFile(figure_package).read("spec.json"))
+    assert [(item["kind"], item["id"]) for item in document["datasets"]] == [("referenced", "recording")]
 
     project = _report(recording.path)
     project.add_figure_package(figure_package)

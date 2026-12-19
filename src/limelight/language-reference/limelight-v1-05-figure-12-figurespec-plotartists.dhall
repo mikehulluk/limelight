@@ -125,8 +125,42 @@ let StemArtist =
       , visibleWhen : Optional TextControlParameterMatch
       }
 
+-- An image artist draws an image of a dataset (doc/seriessource.md, section
+-- 18), each cell coloured by its value: its columns across the panel and its
+-- rows up it, placed by the image's coordinates. `image` is
+-- `dataset['image']`, and is what tells it from the other artists. Missing
+-- cells (NaN; a log scale's values <= 0) are drawn in `missingColor`,
+-- transparent when unset. Its rules are pfig's (pfig-format.md, 8.3).
+let ImageScale = < linear | log >
+
+let ImageInterpolation = < nearest | auto >
+
+let ImageAspect = < auto | equal >
+
+let ImageArtist =
+      { id : Core.Id
+      , image : Text
+      , label : Optional Core.DisplayText
+      , colormap : Optional Text
+      , vmin : Optional Double
+      , vmax : Optional Double
+      , scale : Optional ImageScale
+      , colorbar : Optional Bool
+      , colorLabel : Optional Core.DisplayText
+      , interpolation : Optional ImageInterpolation
+      , aspect : Optional ImageAspect
+      , alpha : Optional Double
+      , missingColor : Optional Text
+      , visibleWhen : Optional TextControlParameterMatch
+      }
+
 let PlotArtist =
-      < line : LineArtist | scatter : ScatterArtist | timeSeries : TimeSeriesArtist | stem : StemArtist >
+      < line : LineArtist
+      | scatter : ScatterArtist
+      | timeSeries : TimeSeriesArtist
+      | stem : StemArtist
+      | image : ImageArtist
+      >
 
 in  { TextControlParameterMatch = TextControlParameterMatch
     , LineArtist = LineArtist
@@ -135,5 +169,9 @@ in  { TextControlParameterMatch = TextControlParameterMatch
     , MissingMarker = MissingMarker
     , DrawStyle = DrawStyle
     , StemArtist = StemArtist
+    , ImageArtist = ImageArtist
+    , ImageScale = ImageScale
+    , ImageInterpolation = ImageInterpolation
+    , ImageAspect = ImageAspect
     , PlotArtist = PlotArtist
     }

@@ -116,7 +116,7 @@ def test_a_non_positive_width_in_a_manifest_is_rejected(tmp_path: Path) -> None:
     table_view_spec["columnFormats"][0]["width"] = {"widthMm": 0.0}
     manifest["figures"][0]["tableViewSpecs"][0] = table_view_spec
 
-    with pytest.raises(LimelightError, match="must be positive"):
+    with pytest.raises(LimelightError, match="must be greater than 0"):
         validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
 
 

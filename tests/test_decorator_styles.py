@@ -133,5 +133,5 @@ def test_a_negative_scatter_edge_width_is_rejected(tmp_path: Path) -> None:
 
 def test_a_horizontal_band_with_a_bad_alpha_is_rejected(tmp_path: Path) -> None:
     manifest = _manifest(tmp_path, lines=["y"], actions=[axes_action_add_y_axis_window_decorator(lower=0.0, upper=1.0, alpha=2.0)])
-    with pytest.raises(LimelightError, match="AxesDecoratorHSpan alpha"):
+    with pytest.raises(LimelightError, match=r"decorations\[0\]\.alpha: 2 must be within 0..1"):
         validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg").datasets())
