@@ -857,6 +857,15 @@ class LimelightRuntime:
         cells = [column_cells(data.values[name], table.columns[name]) for name in names]
         return [dict(zip(names, row)) for row in zip(*cells)]
 
+    def table_view_preview(self, table_view_spec: dict[str, Any]) -> TablePreview:
+        """What a table view shows: its columns, rows and formats."""
+        return self.table_preview(
+            table_view_spec["data"],
+            table_view_spec.get("columns"),
+            limit=table_view_row_limit(table_view_spec),
+            column_formats=table_view_column_formats(table_view_spec),
+        )
+
     def table_preview(
         self,
         dataset_id: str,

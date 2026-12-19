@@ -30,10 +30,8 @@ from .app import (
     figure_width_px,
     table_view_cell_styles,
     table_view_column_alignment,
-    table_view_column_formats,
     table_view_column_width,
     table_view_header_styles,
-    table_view_row_limit,
 )
 from .story_typst import (
     NOTE_COLOUR,
@@ -646,12 +644,7 @@ def _cell_typst(value: str) -> str:
 
 def _table_view_typst(runtime: LimelightRuntime, figure_spec: dict[str, Any]) -> str:
     table_view_spec = figure_spec["tableViewSpecs"][0]
-    preview = runtime.table_preview(
-        table_view_spec["data"],
-        table_view_spec.get("columns"),
-        limit=table_view_row_limit(table_view_spec),
-        column_formats=table_view_column_formats(table_view_spec),
-    )
+    preview = runtime.table_view_preview(table_view_spec)
 
     alignments = ", ".join(
         _alignment_typst(table_view_column_alignment(table_view_spec, preview, column_index))

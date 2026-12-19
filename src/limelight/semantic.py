@@ -227,24 +227,6 @@ class _SemanticValidator:
                 pfig.check(package, self.datasets)
             except (pfig.Error, pfig_adapter.AdapterError) as error:
                 raise LimelightError(f"FigureSpec {figure['id']!r}: {error}") from None
-            for map_spec in figure["mapSpecs"]:
-                for action in map_spec["actions"]:
-                    if "path" in action:
-                        self._validate_map_geojson_layer(map_spec, action)
-
-    def _validate_map_geojson_layer(self, map_spec: dict[str, Any], layer: dict[str, Any]) -> None:
-        self._require_safe_package_path(
-            layer["path"],
-            f"MapSpec {map_spec['id']!r} GeoJSON layer {layer['id']!r} path",
-        )
-        alpha = optional_field(layer, "alpha")
-        if alpha is not None and not 0.0 <= alpha <= 1.0:
-            raise LimelightError(f"MapSpec {map_spec['id']!r} GeoJSON layer {layer['id']!r} alpha {alpha!r} is outside 0..1")
-        for name in ("fill", "stroke"):
-            color = optional_field(layer, name)
-            if color is not None and not ss.is_color(color):
-                raise LimelightError(f"MapSpec {map_spec['id']!r} GeoJSON layer {layer['id']!r} has an invalid {name} "
-                                     f"{color!r}: #rrggbb, #rrggbbaa or a CSS colour name")
 
     def _require_safe_package_path(self, path: str, context: str) -> None:
         """Every path in a manifest names a file inside the package."""

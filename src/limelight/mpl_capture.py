@@ -56,7 +56,7 @@ in, one result:
 
     ax.series(dataset, "voltage")    # a dataset the script made or read
     ax.plot(t, v)                    # LARGE_SERIES_POINTS or more: written with RecordingWriter for you
-    lightspeed.plot_series(ax, spec, "v")   # an unmodified lightspeed script (the hook)
+    lightspeed.mpl.plot_series(ax, spec, "v")   # an unmodified lightspeed script (the hook)
 
 A line, scatter or stem holds at most `MAX_ARTIST_ROWS` (1,000,000) points;
 more raises - plot it as a large series.
@@ -91,7 +91,7 @@ from matplotlib import cbook
 from matplotlib.axes._base import _process_plot_format
 from matplotlib.colors import is_color_like, to_hex, to_rgba
 
-import lightspeed
+import lightspeed.mpl
 import pfig
 import seriessource as ss
 
@@ -1147,7 +1147,7 @@ class CapturingAxes:
         `TimeSeriesArtist`. Adding the figure adds a dataset the script made
         to the project; one read from a file (`read_dataset`) the project
         must have added. Missing rows are marked unless `show_missing=False`.
-        Returns the preview's `lightspeed.SeriesPlot`."""
+        Returns the preview's `lightspeed.mpl.SeriesPlot`."""
 
         dataset = as_dataset(dataset)
         if column not in dataset.columns:
@@ -1185,12 +1185,12 @@ class CapturingAxes:
         show_missing: bool = True,
         **preview_only: Any,
     ) -> Any:
-        """`lightspeed.plot_series(ax, spec, column, ...)` on this panel:
+        """`lightspeed.mpl.plot_series(ax, spec, column, ...)` on this panel:
         drawn in the preview as plot_series draws it, and recorded as a large
         series of the recording it was given, which becomes one of the
         figure's datasets (checked, if it was not)."""
 
-        zoom = lightspeed.plot_series(
+        zoom = lightspeed.mpl.plot_series(
             self.mpl_axes, spec, column, label=label, color=color, fill_color=fill_color, fill_alpha=fill_alpha,
             target_buckets=target_buckets, show_missing=show_missing, **preview_only,
         )
@@ -1212,7 +1212,7 @@ class CapturingAxes:
         if _series_dates(spec, column) is not None:
             self.mpl_axes.xaxis_date()
         try:
-            return lightspeed.plot_series(self.mpl_axes, spec, column, show_missing=show_missing, **style)
+            return lightspeed.mpl.plot_series(self.mpl_axes, spec, column, show_missing=show_missing, **style)
         except ss.NotDownloaded as error:
             _warn(
                 f"series: dataset {spec.id!r} reads a url file not downloaded, so the preview leaves it out; the "

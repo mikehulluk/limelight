@@ -621,3 +621,23 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
             for line in axes.lines:
                 xs = np.asarray(line.get_xdata(), dtype=float)
                 assert xs.size and xs.min() >= 1000.0 - 1 and xs.max() <= 2000.0 + 1
+
+
+# --- a figure is one thing ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("content", ["panels and a table", "two tables", "nothing"])
+def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
+    from limelight.writer import Panel, TableViewSpec
+
+    table = TableViewSpec(id="t", data="src")
+    figure = {
+        "panels and a table": BuiltFigure(id="f", title="F", panels=[Panel(lines=["a"], data="src", x="t")],
+                                          table_views=[table]),
+        "two tables": BuiltFigure(id="f", title="F", table_views=[table, TableViewSpec(id="u", data="src")]),
+        "nothing": BuiltFigure(id="f", title="F"),
+    }[content]
+    project = LimelightProject(title="T", authors=["Test"])
+    project.add_dataset(csv_dataset(id="src", arrays={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
+    with pytest.raises(ValueError, match="a figure is one thing"):
+        project.add_figure(figure)

@@ -42,7 +42,6 @@ def main() -> None:
                 caption="Geographic point layer for the wiki places dataset.",
                 actions=[
                     map_action_add_geojson_layer(
-                        id="nearby-countries",
                         file=COUNTRIES,
                         label="Countries",
                         fill="#eeeeee",

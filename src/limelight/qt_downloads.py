@@ -46,8 +46,6 @@ from PySide6.QtWidgets import (
 
 import seriessource as ss
 from seriessource import signin
-from seriessource.errors import format_size
-from seriessource.fetching import MAX_TRIES
 from seriessource.signin import Device, SignInPlan, Token, TokenStore
 
 from .download_policy import ALLOWED, BLOCKED, Wanted, consent_decisions, plan
@@ -152,7 +150,7 @@ class ConsentDialog(QDialog):
             total = sum(url.size_bytes for _, url in wanted)
             noun = "file" if len(wanted) == 1 else "files"
             summary = QHBoxLayout()
-            summary.addWidget(QLabel(f"{len(wanted)} {noun} · {format_size(total)}"))
+            summary.addWidget(QLabel(f"{len(wanted)} {noun} · {ss.format_size(total)}"))
             summary.addStretch(1)
             toggle = QPushButton("▸ Show files and URLs")
             toggle.setAutoDefault(False)
@@ -164,7 +162,7 @@ class ConsentDialog(QDialog):
             tree.setHeaderLabels(["Dataset", "Size", "URL"])
             tree.setRootIsDecorated(False)
             for title, remote in wanted:
-                item = QTreeWidgetItem([title, format_size(remote.size_bytes), remote.url])
+                item = QTreeWidgetItem([title, ss.format_size(remote.size_bytes), remote.url])
                 item.setToolTip(2, remote.url)
                 tree.addTopLevelItem(item)
             for column in range(3):
@@ -423,7 +421,7 @@ class RemoteDataBar(QFrame):
 
     def show_waiting(self, host: str, seconds: float, attempt: int) -> None:
         self.label.setText(
-            f"{host_label_html(host)} is busy: trying again in {seconds:.0f} s (try {attempt + 1} of {MAX_TRIES})"
+            f"{host_label_html(host)} is busy: trying again in {seconds:.0f} s (try {attempt + 1} of {ss.MAX_TRIES})"
         )
         self.cancel_button.show()
 

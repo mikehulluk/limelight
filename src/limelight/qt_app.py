@@ -126,10 +126,8 @@ from .app import (
     figure_width_px,
     table_view_cell_styles,
     table_view_column_alignment,
-    table_view_column_formats,
     table_view_column_width,
     table_view_header_styles,
-    table_view_row_limit,
     story_rhythm_css,
     story_run_edge_css,
     story_typography_css,
@@ -2561,12 +2559,7 @@ class LimelightWindow(QMainWindow):
             return
         figure_spec = self.runtime.figure_specs[spec_id]
         table_view_spec = figure_spec["tableViewSpecs"][0]
-        preview = self.runtime.table_preview(
-            table_view_spec["data"],
-            table_view_spec.get("columns"),
-            limit=table_view_row_limit(table_view_spec),
-            column_formats=table_view_column_formats(table_view_spec),
-        )
+        preview = self.runtime.table_view_preview(table_view_spec)
         self.table_title.setText(heading)
         caption = figure_spec.get("caption") or ""
         if preview.truncated:
@@ -3893,12 +3886,7 @@ class StoryFigureViewPanel(QWidget):
             self.plot_panel.hide()
         self.image_label.hide()
         table_view_spec = figure_spec["tableViewSpecs"][0]
-        preview = self.runtime.table_preview(
-            table_view_spec["data"],
-            table_view_spec.get("columns"),
-            limit=table_view_row_limit(table_view_spec),
-            column_formats=table_view_column_formats(table_view_spec),
-        )
+        preview = self.runtime.table_view_preview(table_view_spec)
         _populate_table_widget(self.table, preview, table_view_spec, runtime=self.runtime, zoom=self._zoom)
         # In the scrolling story a table shows all its rows, up to a screenful;
         # a longer one scrolls inside itself from there.
@@ -4778,12 +4766,7 @@ class InteractiveFigureViewPanel(QWidget):
             self.toolbar.hide()
             self.canvas.hide()
             table_view_spec = figure_spec["tableViewSpecs"][0]
-            preview = self.runtime.table_preview(
-                table_view_spec["data"],
-                table_view_spec.get("columns"),
-                limit=table_view_row_limit(table_view_spec),
-                column_formats=table_view_column_formats(table_view_spec),
-            )
+            preview = self.runtime.table_view_preview(table_view_spec)
             _populate_table_widget(self.table, preview, table_view_spec, runtime=self.runtime)
             self.table.show()
             return

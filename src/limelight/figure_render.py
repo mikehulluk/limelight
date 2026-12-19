@@ -1350,7 +1350,7 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
     """A timeSeries artist: its column drawn by lightspeed (`plot_series`),
     which builds the pyramids it has none of in lightspeed's cache folder.
     Returns the `SeriesPlot`, which follows the zoom until closed."""
-    import lightspeed
+    import lightspeed.mpl
 
     dataset_id, column = refs.parse_column_ref(artist["series"])
     spec = runtime.datasets[dataset_id]
@@ -1360,7 +1360,7 @@ def _install_timeseries_artist(runtime: LimelightRuntime, axes: Any, artist: dic
     if artist.get("missingMarker") == "none":
         options["show_missing"] = False
     try:
-        return lightspeed.plot_series(
+        return lightspeed.mpl.plot_series(
             axes,
             spec,
             column,

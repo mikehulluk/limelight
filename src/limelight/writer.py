@@ -1524,9 +1524,9 @@ class FigureSpec:
 @dataclass(frozen=True)
 class MapAction:
     expression: str
-    # Files the action draws from, which the report copies in: each a path in
-    # the package, and the file on disk it is copied from.
-    files: tuple[tuple[str, Path], ...] = field(default=(), compare=False, repr=False)
+    # Files the action draws from, which the report holds: each a path in
+    # the package, and its bytes.
+    files: tuple[tuple[str, bytes], ...] = field(default=(), compare=False, repr=False)
 
     def render(self) -> str:
         return self.expression
@@ -1575,7 +1575,6 @@ def map_action_add_dataset_scatter(
 
 def map_action_add_geojson_layer(
     *,
-    id: str,
     file: str | Path,
     label: str | None = None,
     fill: str | None = "#eeeeee",
@@ -1583,12 +1582,21 @@ def map_action_add_geojson_layer(
     alpha: float | None = 0.75,
 ) -> MapAction:
     """A layer of GeoJSON shapes drawn under the map's points. `file` is the
-    GeoJSON on disk; writing the report copies it in, as `data/<its name>`."""
+    `.geojson` file on disk, read now; the report holds it as `maps/<its name>`,
+    as a figure package does."""
     source = Path(file)
-    path = f"data/{source.name}"
+    if source.suffix != ".geojson":
+        raise ValueError(f"a GeoJSON layer's file is a .geojson file, not {source.name!r}")
+    return geojson_layer_action(f"maps/{source.name}", source.read_bytes(), label=label, fill=fill, stroke=stroke,
+                                alpha=alpha)
+
+
+def geojson_layer_action(
+    path: str, content: bytes, *, label: str | None, fill: str | None, stroke: str | None, alpha: float | None
+) -> MapAction:
+    """A GeoJSON layer of the file `content`, held at `path` in the package."""
     layer = _record(
         [
-            ("id", _quote(id)),
             ("path", _quote(path)),
             ("label", _optional_display_text(label)),
             ("fill", _optional_text(fill)),
@@ -1596,7 +1604,23 @@ def map_action_add_geojson_layer(
             ("alpha", _optional_double(alpha)),
         ]
     )
-    return MapAction(_constructor("Limelight.MapAction.MapActionAddGeoJsonLayer", layer), files=((path, source),))
+    return MapAction(_constructor("Limelight.MapAction.MapActionAddGeoJsonLayer", layer), files=((path, content),))
+
+
+def map_files(figures: Iterable["FigureSpec"]) -> dict[str, bytes]:
+    """The GeoJSON files the figures' map layers draw, by their path in the package."""
+    files: dict[str, bytes] = {}
+    for figure in figures:
+        for map_spec in figure.map_specs:
+            for action in map_spec.actions:
+                for package_path, content in action.files:
+                    if files.get(package_path, content) != content:
+                        raise ValueError(
+                            f"figure {figure.id!r}: two different files would be written at {package_path!r}; "
+                            "give one of them another name"
+                        )
+                    files[package_path] = content
+    return files
 
 
 @dataclass(frozen=True)
@@ -2786,6 +2810,11 @@ class LimelightProject:
     def _add_figure_spec(self, figure_spec: FigureSpec) -> FigureSpec:
         if any(existing.id == figure_spec.id for existing in self._figures):
             raise ValueError(f"this project already has a figure {figure_spec.id!r}")
+        given = [name for name, items in (("panels", figure_spec.panels), ("table views", figure_spec.table_views),
+                                          ("maps", figure_spec.map_specs)) if items]
+        if given != ["panels"] and (len(given) != 1 or len(figure_spec.table_views) > 1 or len(figure_spec.map_specs) > 1):
+            raise ValueError(f"figure {figure_spec.id!r}: a figure is one thing - panels (one or more), one table "
+                             f"or one map - and this has {' and '.join(given) or 'none of them'}")
         for parameter in carried_control_parameters(figure_spec):
             self.add_control_parameter(parameter)
         self._figures.append(figure_spec)
@@ -3201,10 +3230,10 @@ class LimelightProject:
 
         package_root.mkdir(parents=True, exist_ok=True)
         write_datasets(self._datasets.values(), package_root, bundle=bundle)
-        for package_path, source in map_files.items():
+        for package_path, content in map_files.items():
             target = package_root / package_path
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+            target.write_bytes(content)
 
         self._copy_schema(package_root)
         for asset in resolved.assets:
@@ -3243,24 +3272,9 @@ class LimelightProject:
             )
         return archive_path
 
-    def _map_files(self) -> dict[str, Path]:
+    def _map_files(self) -> dict[str, bytes]:
         """The files the maps' layers draw from, by their path in the package."""
-        files: dict[str, Path] = {}
-        taken: set[str] = set()
-        for figure in self._figures:
-            for map_spec in figure.map_specs:
-                for action in map_spec.actions:
-                    for package_path, source in getattr(action, "files", ()):
-                        known = files.get(package_path)
-                        if package_path in taken or (known is not None and known.resolve() != source.resolve()):
-                            raise ValueError(
-                                f"figure {figure.id!r}: two files would be written at {package_path!r}; "
-                                "give one of them another name"
-                            )
-                        if not source.is_file():
-                            raise FileNotFoundError(f"figure {figure.id!r}: no GeoJSON file at {source}")
-                        files[package_path] = source
-        return files
+        return map_files(self._figures)
 
     def _check_story_figure_views(self) -> None:
         """Refuse a story that places a figure view the project does not have."""

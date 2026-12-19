@@ -558,7 +558,7 @@ def save_dataset(spec: ss.RecordingSpec, folder: str | os.PathLike[str], stem: s
     shutil.rmtree(staging, ignore_errors=True)
     try:
         try:
-            bundled = ss.bundle(spec, staging, stem)
+            bundled = ss.bundle(spec, staging, staging / f"{stem}.ssrec")
         except ss.Error as error:
             raise LimelightError(f"dataset {spec.id!r}: {error}") from error
         copies = bundled.files()

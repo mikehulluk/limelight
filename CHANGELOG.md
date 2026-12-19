@@ -28,6 +28,15 @@ versions may break things.
 
 ### Changed
 
+- **A figure is one thing: panels, one table or one map** (pfig's rule);
+  the writer refuses a figure that mixes them or has two tables or maps.
+- **A map's GeoJSON layers go into figure packages.** A layer's file must be
+  a `.geojson` file, read when the layer is made and held at
+  `maps/<name>.geojson` (was `data/<name>`) in a report as in a figure
+  package; `map_action_add_geojson_layer` takes no `id`.
+- **lightspeed's drawing is `lightspeed.mpl.plot_series`** (and
+  `SeriesPlot`), and `ss.axis_kind` replaces `lightspeed.axis_kind`, following
+  lightspeed.
 - **An integer or float control parameter says its `default`, `min` and
   `max`** (required keywords of `ControlParameter.integer`/`.float`, and
   required fields in the manifest), as a figure package's already did. A

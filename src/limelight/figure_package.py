@@ -192,7 +192,8 @@ def write_figure_package(
         recordings = _durable(recordings, package, target)
     png = preview()
     with _figure_errors():
-        return pfig.write(target, package, recordings, preview_png=png, overwrite=overwrite)
+        return pfig.write(target, package, recordings, preview_png=png, map_files=_writer.map_files([figure_spec]),
+                          overwrite=overwrite)
 
 
 def _durable(recordings: dict[str, ss.RecordingSpec], package: pfig.FigurePackage,
@@ -265,18 +266,11 @@ def _table_preview_figure(runtime: Any, spec: dict[str, Any], width: int) -> Any
 
     from .app import (
         CSS_PIXELS_PER_INCH,
-        table_view_column_formats,
         table_view_header_styles,
-        table_view_row_limit,
     )
 
     table_spec = spec["tableViewSpecs"][0]
-    preview = runtime.table_preview(
-        table_spec["data"],
-        table_spec.get("columns"),
-        limit=table_view_row_limit(table_spec),
-        column_formats=table_view_column_formats(table_spec),
-    )
+    preview = runtime.table_view_preview(table_spec)
     headers = preview.headers or preview.columns
     row_height_px = 22
     height = row_height_px * (len(preview.rows) + 1 + (1 if preview.truncated else 0)) + 8
@@ -471,7 +465,7 @@ def add_figure_package(project: Any, path: str | os.PathLike[str]) -> FigureSpec
     except pfig.Error as error:
         raise ValueError(f"{path}: {error}") from None
     with _figure_errors():
-        figure_spec, views, parameters = figure_from_pfig(package, recordings)
+        figure_spec, views, parameters = figure_from_pfig(package, recordings, opened.map_files)
     for parameter in package.parameters:
         existing = next((item for item in project.control_parameters if item.id == parameter.id), None)
         if existing is not None and pfig_adapter.parameter(pfig_adapter.evaluate(existing.render())) != parameter:
@@ -620,9 +614,9 @@ def _panel(panel: pfig.Panel, recordings: Mapping[str, ss.RecordingSpec]) -> Pan
         frame=None if frame is None else (frame.left, frame.bottom, frame.width, frame.height))
 
 
-def _table(table: pfig.Table, figure_id: str, number: int, recordings: Mapping[str, ss.RecordingSpec]) -> TableViewSpec:
+def _table(table: pfig.Table, figure_id: str, recordings: Mapping[str, ss.RecordingSpec]) -> TableViewSpec:
     if table.table is not None and len(recordings[table.data].tables) > 1:
-        _refuse(f"table {number} of figure {figure_id!r} shows table {table.table!r} of dataset {table.data!r}, "
+        _refuse(f"the table of figure {figure_id!r} shows table {table.table!r} of dataset {table.data!r}, "
                 "which has several: a project's table shows a dataset of one table")
 
     def width(value: Any) -> ColumnWidth | None:
@@ -635,7 +629,7 @@ def _table(table: pfig.Table, figure_id: str, number: int, recordings: Mapping[s
         return ColumnWidth.share(value.value)
 
     return TableViewSpec(
-        id=f"{figure_id}-table{'' if number == 1 else number}", data=table.data,
+        id=f"{figure_id}-table", data=table.data,
         columns=None if table.columns is None else list(table.columns), title=table.title, caption=table.caption,
         row_limit=table.row_limit,
         column_formats=[ColumnFormat(column=item.column, alignment=None if item.alignment is None
@@ -646,19 +640,21 @@ def _table(table: pfig.Table, figure_id: str, number: int, recordings: Mapping[s
                                    column=rule.column) for rule in table.cell_styles])
 
 
-def _map(map_: pfig.Map, figure_id: str, number: int) -> MapSpec:
+def _map(map_: pfig.Map, figure_id: str, map_files: Mapping[str, bytes]) -> MapSpec:
     actions = []
     if map_.limits is not None:
         limits = map_.limits
         actions.append(_writer.map_action_set_limits(
             longitude_lower=limits.longitude_lower, longitude_upper=limits.longitude_upper,
             latitude_lower=limits.latitude_lower, latitude_upper=limits.latitude_upper))
+    for layer in map_.layers:
+        actions.append(_writer.geojson_layer_action(layer.file, map_files[layer.file], label=layer.label,
+                                                    fill=layer.fill, stroke=layer.stroke, alpha=layer.alpha))
     for index, points in enumerate(map_.points, start=1):
         actions.append(_writer.map_action_add_dataset_scatter(
             id=f"{points.data}-points{'' if index == 1 else index}", data=points.data, longitude=points.longitude,
             latitude=points.latitude, label=points.label, color_by=points.color_by, size_by=points.size_by))
-    return MapSpec(id=f"{figure_id}-map{'' if number == 1 else number}", actions=actions, title=map_.title,
-                   caption=map_.caption)
+    return MapSpec(id=f"{figure_id}-map", actions=actions, title=map_.title, caption=map_.caption)
 
 
 def _parameter(parameter: Any) -> ControlParameter:
@@ -671,11 +667,11 @@ def _parameter(parameter: Any) -> ControlParameter:
 
 
 def figure_from_pfig(
-    package: pfig.FigurePackage, recordings: Mapping[str, ss.RecordingSpec]
+    package: pfig.FigurePackage, recordings: Mapping[str, ss.RecordingSpec], map_files: Mapping[str, bytes]
 ) -> tuple[FigureSpec, list[FigureView], list[ControlParameter]]:
     """The writer's figure, views and control parameters of a package (its
     `recordings` say a scatter's or stem's x when the format leaves it to the
-    table's x column)."""
+    table's x column; `map_files` are the GeoJSON files its map draws)."""
     figure = package.figure
     size = None
     if figure.size is not None:
@@ -701,9 +697,8 @@ def figure_from_pfig(
     figure_spec = FigureSpec(
         id=figure.id, title=figure.title, caption=figure.caption, size=size,
         panels=[_panel(panel, recordings) for panel in figure.panels],
-        map_specs=[_map(map_, figure.id, number) for number, map_ in enumerate(figure.maps, start=1)],
-        table_views=[_table(table, figure.id, number, recordings)
-                     for number, table in enumerate(figure.tables, start=1)],
+        map_specs=[] if figure.map is None else [_map(figure.map, figure.id, map_files)],
+        table_views=[] if figure.table is None else [_table(figure.table, figure.id, recordings)],
         forms=forms)
     views = []
     for view in package.views:

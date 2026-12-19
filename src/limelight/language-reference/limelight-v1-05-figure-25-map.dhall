@@ -25,9 +25,9 @@ let MapDatasetScatter =
       , sizeBy : Optional Text
       }
 
+-- `path` is the layer's GeoJSON file in the package: `maps/<name>.geojson`.
 let MapGeoJsonLayer =
-      { id : Core.Id
-      , path : Text
+      { path : Text
       , label : Optional Core.DisplayText
       , fill : Optional Text
       , stroke : Optional Text

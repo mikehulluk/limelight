@@ -13,7 +13,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import h5py
-import lightspeed
+import lightspeed.mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -75,7 +75,7 @@ def test_a_dataset_is_plotted_as_a_series_and_added_with_the_figure(tmp_path: Pa
     fig, (top, bottom) = mpl_subplots(2, 1, sharex=True)
     plot = top.series(source, "v", label="V", color="C1")
     bottom.plot([0.0, 50.0, 100.0], [1.0, 0.0, 1.0])
-    assert isinstance(plot, lightspeed.SeriesPlot)
+    assert isinstance(plot, lightspeed.mpl.SeriesPlot)
     assert _envelope_points(top.mpl_axes) < N
 
     project = LimelightProject(title="T", authors=["Test"])
@@ -139,7 +139,7 @@ def test_a_big_plot_over_dates_is_a_series_on_a_time_axis(tmp_path: Path) -> Non
     project.add_figure(fig.configure(id="fig", title="Fig"))
     [table] = _only_dataset(project).spec.tables
     assert table.parts[0].arrays["x"].step == "60000000000 ns"
-    assert lightspeed.axis_kind(table) == "utc"
+    assert ss.axis_kind(table) == "utc"
     figure, manifest = _render(project, tmp_path, "fig")
     assert "calendar" in manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"]
     assert figure.axes[0].get_xlim() == pytest.approx(ax.mpl_axes.get_xlim())
@@ -170,7 +170,7 @@ def test_a_big_plot_over_whole_days_is_a_series_on_a_calendar_day_axis(tmp_path:
     project.add_figure(fig.configure(id="fig", title="Fig"))
     [table] = _only_dataset(project).spec.tables
     assert table.columns["x"].dtype == "date" and table.parts[0].arrays["x"] == ss.Range("1990-01-01", "1 day")
-    assert lightspeed.axis_kind(table) == "dates"
+    assert ss.axis_kind(table) == "dates"
     figure, manifest = _render(project, tmp_path, "fig")
     assert manifest["figures"][0]["axesSpecs"][0]["xAxis"]["dataType"] == {"calendar": "CalendarDay"}
     first = float((days[0] - np.datetime64("1970-01-01")).astype(int))
@@ -255,8 +255,8 @@ def test_plot_series_in_an_unmodified_lightspeed_script_is_captured(tmp_path: Pa
     spec = _ssrec(tmp_path)
     with mpl_capture.capture() as figures:
         _, ax = plt.subplots()
-        plot = lightspeed.plot_series(ax, spec, label="noise")
-    assert isinstance(plot, lightspeed.SeriesPlot)
+        plot = lightspeed.mpl.plot_series(ax, spec, label="noise")
+    assert isinstance(plot, lightspeed.mpl.SeriesPlot)
 
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(figures[0].configure(id="fig", title="Fig"))
@@ -270,7 +270,7 @@ def test_plot_series_in_an_unmodified_lightspeed_script_is_captured(tmp_path: Pa
 def test_plot_series_over_a_moment_index_is_on_a_time_axis(tmp_path: Path) -> None:
     spec = _ssrec(tmp_path, ss.Range("2026-09-19T00:00:00Z", "1 ms"))
     fig, ax = mpl_subplots()
-    lightspeed.plot_series(ax, spec)
+    lightspeed.mpl.plot_series(ax, spec)
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
     _, manifest = _render(project, tmp_path, "fig")
@@ -288,7 +288,7 @@ def test_plot_series_keeps_status_codes(tmp_path: Path) -> None:
         y_arrays=[hdf_array("y", "/y", status="/status")],
     ).spec
     fig, ax = mpl_subplots()
-    lightspeed.plot_series(ax, spec, "y")
+    lightspeed.mpl.plot_series(ax, spec, "y")
     project = LimelightProject(title="T", authors=["Test"])
     project.add_figure(fig.configure(id="fig", title="Fig"))
     source = _only_dataset(project)

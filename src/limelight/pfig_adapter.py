@@ -260,8 +260,8 @@ class _Figure:
                                         row=rule["selector"].get("row"), column=rule["selector"].get("column"))
                          for rule in spec["cellStyles"]])
 
-    def map(self, spec: Mapping[str, Any]) -> pfig.Map | None:
-        points, limits = [], None
+    def map(self, spec: Mapping[str, Any]) -> pfig.Map:
+        layers, points, limits = [], [], None
         for action in spec["actions"]:
             if "longitudeLower" in action:
                 limits = pfig.MapLimits(longitude_lower=action["longitudeLower"],
@@ -279,16 +279,12 @@ class _Figure:
                                              label=action.get("label"), color_by=columns.get("colorBy"),
                                              size_by=columns.get("sizeBy")))
             elif "path" in action:
-                if self.strict:
-                    self.refuse(f"map {spec['id']!r} draws a GeoJSON layer, which a figure package cannot carry "
-                                "yet; add the figure in the report")
+                layers.append(pfig.GeoJsonLayer(file=action["path"], label=action.get("label"), fill=action.get("fill"),
+                                                stroke=action.get("stroke"), alpha=action.get("alpha")))
             else:
                 self.refuse(f"map {spec['id']!r} has an action the format has not: {dict(action)!r}")
-        if not points:
-            if self.strict:
-                self.refuse(f"map {spec['id']!r} draws no points")
-            return None
-        return pfig.Map(points=points, title=spec.get("title"), caption=spec.get("caption"), limits=limits)
+        return pfig.Map(layers=layers, points=points, title=spec.get("title"), caption=spec.get("caption"),
+                        limits=limits)
 
 
 def parameter(spec: Mapping[str, Any]) -> pfig.DiscreteParameter | pfig.IntegerParameter | pfig.FloatParameter:
@@ -322,8 +318,10 @@ def _used_parameters(figure: pfig.Figure) -> list[str]:
 def used_datasets(figure: pfig.Figure) -> list[str]:
     """The ids of the datasets a figure draws, in the order it first names them."""
     used = [item.data for panel in figure.panels for item in panel.artists]
-    used += [table.data for table in figure.tables]
-    used += [points.data for map_ in figure.maps for points in map_.points]
+    if figure.table is not None:
+        used.append(figure.table.data)
+    if figure.map is not None:
+        used += [points.data for points in figure.map.points]
     return list(dict.fromkeys(used))
 
 
@@ -353,7 +351,9 @@ def to_pfig(
         if width is not None:
             width = (pfig.Millimetres if width["unit"] == "millimetres" else pfig.Percent)(value=width["value"])
         size = pfig.Size(width=width, aspect=size.get("aspect"))
-    maps = [found for spec in figure["mapSpecs"] if (found := converter.map(spec)) is not None]
+    for name, items in (("table", figure["tableViewSpecs"]), ("map", figure["mapSpecs"])):
+        if len(items) > 1:
+            converter.refuse(f"it has {len(items)} {name}s; a figure is one thing: panels, a table or a map")
     forms = []
     for spec in figure["formSpecs"]:
         controls = []
@@ -369,8 +369,8 @@ def to_pfig(
     model = pfig.Figure(
         id=figure["id"], title=figure["title"], caption=figure.get("caption"), size=size,
         panels=[converter.panel(spec) for spec in figure["axesSpecs"]],
-        tables=[converter.table(spec) for spec in figure["tableViewSpecs"]],
-        maps=maps, forms=forms)
+        table=next((converter.table(spec) for spec in figure["tableViewSpecs"]), None),
+        map=next((converter.map(spec) for spec in figure["mapSpecs"]), None), forms=forms)
     used = []
     for parameter_id in _used_parameters(model):
         if parameter_id not in parameters:

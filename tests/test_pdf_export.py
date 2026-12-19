@@ -98,16 +98,10 @@ class FakeRuntime:
     def image_display_width(self, src: str) -> str | None:
         return None
 
-    def table_preview(
-        self,
-        dataset_id: str,
-        columns: Any = None,
-        *,
-        limit: int = 2000,
-        column_formats: dict[str, str] | None = None,
-    ) -> TablePreview:
+    def table_view_preview(self, table_view_spec: dict[str, Any]) -> TablePreview:
         assert self._table_preview is not None
         return self._table_preview
+
 
 
 def plot_figure_spec(figure_id: str, *, caption: str | None = None, aspect: float | None = None) -> dict[str, Any]:

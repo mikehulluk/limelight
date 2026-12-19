@@ -48,7 +48,7 @@ def test_a_column_of_numbers_the_line_names_is_refused(tmp_path: Path) -> None:
 
 
 def test_elapsed_time_is_not_a_calendar(tmp_path: Path) -> None:
-    # lightspeed.axis_kind says "elapsed s" for numbers in seconds: no moment to put on a calendar.
+    # ss.axis_kind says "elapsed s" for numbers in seconds: no moment to put on a calendar.
     manifest = _package(tmp_path, x=ss.Range(0, 1), x_column=ss.Column("time", "double", unit="s"))
     with pytest.raises(LimelightError, match="elapsed"):
         _validate(tmp_path, manifest)
