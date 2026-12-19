@@ -789,8 +789,9 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "packaging" },
+    { name = "pfig" },
     { name = "pillow" },
-    { name = "seriessource", extra = ["hdf5", "signin"] },
+    { name = "seriessource", extra = ["hdf5", "images", "signin"] },
 ]
 
 [package.optional-dependencies]
@@ -822,9 +823,10 @@ requires-dist = [
     { name = "mdit-py-plugins", specifier = ">=0.6" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "packaging", specifier = ">=23.0" },
+    { name = "pfig", editable = "../lightspeed/pfig" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "pyside6", marker = "extra == 'gui'", specifier = ">=6.6" },
-    { name = "seriessource", extras = ["hdf5", "signin"], editable = "../lightspeed/seriessource" },
+    { name = "seriessource", extras = ["hdf5", "images", "signin"], editable = "../lightspeed/seriessource" },
     { name = "tex2typst", marker = "extra == 'gui'", specifier = ">=0.1.7" },
     { name = "typst", marker = "extra == 'gui'", specifier = ">=0.14" },
 ]
@@ -1311,6 +1313,25 @@ wheels = [
 ]
 
 [[package]]
+name = "pfig"
+version = "0.0.1"
+source = { editable = "../lightspeed/pfig" }
+dependencies = [
+    { name = "seriessource" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "seriessource", editable = "../lightspeed/seriessource" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "h5py", specifier = ">=3.10" },
+    { name = "hypothesis", specifier = ">=6.100" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "pytest", specifier = ">=8.0" },
+]
+
+[[package]]
 name = "pillow"
 version = "12.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1614,6 +1635,9 @@ dependencies = [
 hdf5 = [
     { name = "h5py" },
 ]
+images = [
+    { name = "pillow" },
+]
 signin = [
     { name = "keyring" },
     { name = "publicsuffixlist" },
@@ -1625,15 +1649,17 @@ requires-dist = [
     { name = "h5py", marker = "extra == 'hdf5'", specifier = ">=3.10" },
     { name = "keyring", marker = "extra == 'signin'", specifier = ">=24" },
     { name = "numpy", specifier = ">=1.26" },
+    { name = "pillow", marker = "extra == 'images'", specifier = ">=10" },
     { name = "publicsuffixlist", marker = "extra == 'signin'", specifier = ">=0.10" },
 ]
-provides-extras = ["hdf5", "signin"]
+provides-extras = ["hdf5", "signin", "images"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "h5py", specifier = ">=3.10" },
     { name = "hypothesis", specifier = ">=6.100" },
     { name = "keyring", specifier = ">=24" },
+    { name = "pillow", specifier = ">=10" },
     { name = "publicsuffixlist", specifier = ">=0.10" },
     { name = "pytest", specifier = ">=8.0" },
 ]

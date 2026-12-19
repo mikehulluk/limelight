@@ -53,7 +53,10 @@ dependencies = [
     # Datasets: each a seriessource RecordingSpec (an .ssrec beside its
     # files), read, written, checked and downloaded by seriessource; signing
     # in to download is its [signin] extra.
-    "seriessource[hdf5,signin]>=0.0.1",
+    "seriessource[hdf5,images,signin]>=0.0.1",
+    # Figure packages: the .pfig format (version 3), its model, reading,
+    # writing and checking. It needs only seriessource.
+    "pfig>=0.0.1",
 ]
 
 [project.optional-dependencies]
@@ -69,11 +72,12 @@ dev = [
 ]
 packaging = ["pyinstaller>=6.10"]
 
-# Not on PyPI yet: lightspeed-series 0.1 and seriessource come from the
+# Not on PyPI yet: lightspeed-series 0.1, seriessource and pfig come from the
 # lightspeed checkout beside this one.
 [tool.uv.sources]
 lightspeed-series = { path = "../lightspeed/python", editable = true }
 seriessource = { path = "../lightspeed/seriessource", editable = true }
+pfig = { path = "../lightspeed/pfig", editable = true }
 
 [project.urls]
 Homepage = "https://github.com/mikehulluk/limelight"

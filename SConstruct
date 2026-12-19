@@ -12,7 +12,7 @@
 #
 # SCons compares contents, not times: a step whose output comes out the same
 # bytes as before does not rebuild what uses it. Every step also depends on
-# the Python packages the steps run - limelight, seriessource and lightspeed
+# the Python packages the steps run - limelight, seriessource, pfig and lightspeed
 # - and on uv.lock, so changing any of them rebuilds the examples.
 #
 # Two kinds of step need more than that:
@@ -60,7 +60,8 @@ def package_files(name):
 
 
 # What every step runs, besides its own scripts.
-LIBRARY = [*package_files("limelight"), *package_files("seriessource"), *package_files("lightspeed"), File("#uv.lock")]
+LIBRARY = [*package_files("limelight"), *package_files("seriessource"), *package_files("pfig"), *package_files("lightspeed"),
+           File("#uv.lock")]
 
 
 def Step(env, script, targets, sources=(), args=""):
