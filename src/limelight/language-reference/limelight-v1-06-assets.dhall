@@ -9,9 +9,10 @@ let Core = ./limelight-v1-00-core.dhall
 let Datasets = ./limelight-v1-03-datasets.dhall
 
 -- The reader-safe image encoding, not the encoding the author supplied. A
--- source SVG is converted to PNG for the reader and a vector PDF derivative
--- for PDF export. Both package paths appear in fileFingerprints; raw SVG is
--- never loaded by the GUI reader.
+-- source SVG is converted to PNG for the reader, and ships as well, checked
+-- for script and outside references, for the PDF export to place. Both
+-- package paths appear in fileFingerprints; the GUI reader never loads the
+-- SVG.
 let ImageFormat = < png | jpeg >
 
 -- How a packaged image was produced from the file the author edited.

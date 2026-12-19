@@ -63,10 +63,12 @@ numbers, and there is no footer.
 ## SVG images
 
 A story image may be an SVG. It is refused if it holds script or refers to
-anything outside itself. Qt then draws it twice: to a PNG, which the viewer
-shows, and to a vector PDF, which the PDF export places. Both are in the package
-and fingerprinted in the manifest; the SVG is not. Both are cached by the
-source's digest, the width, the Qt version and the converter's version.
+anything outside itself. Typst then draws it to a PNG, a pixel to a CSS pixel,
+which the viewer shows; the PNG is cached by the source's digest, the width, the
+Typst version and the converter's version. The SVG itself ships beside the PNG,
+and the PDF export, checking it again, has Typst place it. Both are in the
+package and fingerprinted in the manifest. Typst both draws and places it, so
+the two agree on its size.
 
 ## Not done
 

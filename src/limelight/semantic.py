@@ -793,20 +793,15 @@ class _SemanticValidator:
             image_paths = [(asset["path"], "image")]
             derivation = optional_field(asset, "derivedFrom")
             source_is_svg = derivation is not None and derivation["sourceName"].lower().endswith(".svg")
-            pdf_paths = []
-            for fingerprint in asset["fileFingerprints"]:
-                fingerprint_path = fingerprint["path"]
-                if fingerprint_path == asset["path"]:
-                    continue
-                self._require_safe_package_path(fingerprint_path, f"ImageAsset {asset_id!r} file fingerprint path")
-                if not fingerprint_path.lower().endswith(".pdf") or not source_is_svg:
-                    raise LimelightError(
-                        f"ImageAsset {asset_id!r} has an unsupported derived file {fingerprint_path!r}"
-                    )
-                pdf_paths.append(fingerprint_path)
-                image_paths.append((fingerprint_path, "PDF derivative"))
-            if source_is_svg and len(pdf_paths) != 1:
-                raise LimelightError(f"ImageAsset {asset_id!r} derived from SVG needs exactly one PDF derivative")
+            # An image from an SVG ships the SVG too, for the PDF export to place.
+            other_paths = [fingerprint["path"] for fingerprint in asset["fileFingerprints"] if fingerprint["path"] != asset["path"]]
+            if source_is_svg and (len(other_paths) != 1 or not other_paths[0].lower().endswith(".svg")):
+                raise LimelightError(f"ImageAsset {asset_id!r} derived from SVG needs exactly one SVG to print")
+            if not source_is_svg and other_paths:
+                raise LimelightError(f"ImageAsset {asset_id!r} has an unsupported extra file {other_paths[0]!r}")
+            for other_path in other_paths:
+                self._require_safe_package_path(other_path, f"ImageAsset {asset_id!r} file fingerprint path")
+                image_paths.append((other_path, "SVG to print"))
             for asset_path, asset_path_kind in image_paths:
                 claimed_path = paths.get(asset_path)
                 if claimed_path is not None:

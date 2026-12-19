@@ -49,6 +49,7 @@ from .story_typst import (
     typst_string,
     typst_text,
 )
+from .images import ImageConversionError, check_svg_is_safe
 from .semantic import optional_field
 from .typography import MATHS_FONTS
 
@@ -471,23 +472,21 @@ class _StoryImageFiles:
             return None
 
         asset = self._runtime.image_assets_by_path[src]
-        pdf_paths = [
-            fingerprint["path"]
-            for fingerprint in asset["fileFingerprints"]
-            if fingerprint["path"] != asset["path"] and fingerprint["path"].lower().endswith(".pdf")
-        ]
-        if len(pdf_paths) > 1:
-            raise PdfExportError(f"ImageAsset {asset['id']!r} has more than one PDF derivative")
+        # Validation allows an image one other file: the SVG it was drawn from.
+        svg_paths = [fingerprint["path"] for fingerprint in asset["fileFingerprints"] if fingerprint["path"] != asset["path"]]
 
         from PIL import Image
 
         with Image.open(io.BytesIO(data)) as image:
             width_px = image.width
-        if pdf_paths:
-            data = self._runtime.package.read_bytes(pdf_paths[0])
-            if not data.startswith(b"%PDF-"):
-                raise PdfExportError(f"ImageAsset {asset['id']!r} PDF derivative is not a PDF")
-            extension = ".pdf"
+        if svg_paths:
+            data = self._runtime.package.read_bytes(svg_paths[0])
+            # Checked again: the package may not have come from Limelight's writer.
+            try:
+                check_svg_is_safe(data)
+            except ImageConversionError as error:
+                raise PdfExportError(f"ImageAsset {asset['id']!r} SVG: {error}") from error
+            extension = ".svg"
         else:
             extension = ".png" if asset["format"] == "png" else ".jpg"
         relative = f"{IMAGES_DIR}/image-{len(self._placed)}{extension}"

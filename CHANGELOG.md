@@ -17,9 +17,10 @@ versions may break things.
   below the authors. See `doc/design/pdf-cover-header-footer.md`.
 - **Short captions for the table of figures**: `list_caption` on a figure,
   captured or built, and `{list_caption="..."}` on a story image.
-- **SVG story images.** The viewer shows a PNG drawn from the SVG and the PDF
-  places it as vectors. An SVG holding script, or referring to anything
-  outside itself, is refused. Drawing one needs the `gui` extra.
+- **SVG story images.** The viewer shows a PNG Typst draws from the SVG, and
+  the PDF places the SVG itself, which ships in the package. An SVG holding
+  script, or referring to anything outside itself, is refused. Drawing one
+  needs the `gui` extra.
 - **The space below a figure, set on its own**:
   `StorySpacing(figure_gap_after_mm=...)`; unset, it is `figure_gap_mm`.
 - **`figure_view_builder(...).scatter(...)`** adds markers to one view of a

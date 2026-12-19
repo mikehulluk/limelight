@@ -1372,7 +1372,7 @@ class ResolvedStory:
 
 @dataclass
 class ImageAsset:
-    """One image bundled into a package, with any cached vector PDF derivative.
+    """One image bundled into a package, with, from an SVG, the SVG to print.
 
     ``source_path`` is the file the author edited; ``path`` is where the
     converted copy lands in the package. The two are unrelated by design: an
@@ -1389,25 +1389,23 @@ class ImageAsset:
     signatures: list[DocumentSignature] = field(default_factory=list)
 
     @property
-    def pdf_path(self) -> str | None:
-        if self.converted.pdf_data is None:
+    def svg_path(self) -> str | None:
+        if self.converted.svg_data is None:
             return None
-        return Path(self.path).with_suffix(".pdf").as_posix()
+        return Path(self.path).with_suffix(".svg").as_posix()
 
     def file_fingerprints(self) -> list[tuple[str, str]]:
         fingerprints = [(self.path, self.converted.sha256_prefix8())]
-        if self.pdf_path is not None:
-            fingerprints.append((self.pdf_path, hashlib.sha256(self.converted.pdf_data).hexdigest()[:8]))
+        if self.converted.svg_data is not None:
+            fingerprints.append((self.svg_path, hashlib.sha256(self.converted.svg_data).hexdigest()[:8]))
         return fingerprints
 
     def write_asset_file(self, package_root: Path) -> None:
         target = package_root / self.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(self.converted.data)
-        if self.pdf_path is not None:
-            pdf_target = package_root / self.pdf_path
-            pdf_target.parent.mkdir(parents=True, exist_ok=True)
-            pdf_target.write_bytes(self.converted.pdf_data)
+        if self.converted.svg_data is not None:
+            (package_root / self.svg_path).write_bytes(self.converted.svg_data)
 
     def render(self) -> str:
         derivation = _record(
@@ -3531,9 +3529,8 @@ class LimelightProject:
     ) -> str:
         """Declare settings for one image and return the reference to write.
 
-        SVG sources become a PNG for the reader and carry a vector PDF
-        derivative for PDF export. Both conversions use Limelight's shared
-        content-addressed cache.
+        An SVG source becomes a PNG for the reader, drawn through Limelight's
+        shared content-addressed cache, and ships itself for PDF export.
 
         The returned value is the source path as the story should reference it,
         so a generated story can interpolate it directly and go through exactly
