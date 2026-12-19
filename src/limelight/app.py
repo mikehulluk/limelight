@@ -767,39 +767,14 @@ class LimelightRuntime:
             raise KeyError(f"Unknown dataset {dataset_id!r}")
         return spec
 
-    def _default_control_parameter_value(self, control_parameter: dict[str, Any]) -> str | float | None:
+    def _default_control_parameter_value(self, control_parameter: dict[str, Any]) -> str | int | float:
         data_type = control_parameter["dataType"]
         kind = control_parameter_data_type_kind(control_parameter)
-        data_type_payload = control_parameter["dataType"]
         if kind == "discrete":
-            discrete = data_type_payload
-            default = discrete.get("default")
-            if default is not None:
-                return default
-            options = discrete["options"]
-            if not options:
-                raise LimelightError(f"Discrete control parameter {control_parameter['id']!r} has no options")
-            return options[0]["value"]
-
-        if kind == "integer":
-            default, minimum, _ = control_parameter_default_min_max(data_type_payload, kind)
-            if default is not None:
-                return int(default)
-            return minimum
-
-        if kind == "float":
-            default, minimum, _ = control_parameter_default_min_max(data_type_payload, kind)
-            if default is not None:
-                return _to_float(default)
-            return _to_float(minimum)
-
-        if kind == "time":
-            default, minimum, _ = control_parameter_default_min_max(data_type_payload, kind)
-            if default is not None:
-                return default
-            return minimum
-
-        raise TypeError(f"Unknown ControlParameterDataType payload for {control_parameter['id']!r}: {data_type!r}")
+            default = data_type.get("default")
+            return default if default is not None else data_type["options"][0]["value"]
+        default, _, _ = control_parameter_default_min_max(data_type, kind)
+        return int(default) if kind == "integer" else float(default)
 
     def close(self) -> None:
         self.package.close()
@@ -812,52 +787,34 @@ class LimelightRuntime:
         if control_parameter is None:
             raise KeyError(f"Unknown control parameter {control_parameter_id!r}")
 
-        normalized_value: str | float
+        normalized_value: str | int | float
         data_type = control_parameter["dataType"]
         kind = control_parameter_data_type_kind(control_parameter)
-        data_type_payload = control_parameter["dataType"]
         if kind == "discrete":
-            text_value = str(value)
-            allowed = {str(option["value"]) for option in data_type_payload["options"]}
-            if text_value not in allowed:
-                raise ValueError(f"{text_value!r} is not a valid value for control parameter {control_parameter_id!r}")
-            normalized_value = text_value
-        elif kind == "integer":
-            if isinstance(value, bool):
-                raise ValueError(f"{value!r} is not a valid integer for control parameter {control_parameter_id!r}")
-            integer_value = int(value)
-            self._validate_control_parameter_bounds(control_parameter_id, integer_value, data_type_payload, kind)
-            normalized_value = integer_value
-        elif kind == "float":
-            float_value = _to_float(value)
-            if float_value is None:
-                raise ValueError(f"{value!r} is not a valid float for control parameter {control_parameter_id!r}")
-            self._validate_control_parameter_bounds(control_parameter_id, float_value, data_type_payload, kind)
-            normalized_value = float_value
-        elif kind == "time":
-            text_value = str(value)
-            self._validate_control_parameter_bounds(control_parameter_id, text_value, data_type_payload, kind)
-            normalized_value = text_value
+            normalized_value = str(value)
+            allowed = {str(option["value"]) for option in data_type["options"]}
+            if normalized_value not in allowed:
+                raise ValueError(f"{normalized_value!r} is not a valid value for control parameter {control_parameter_id!r}")
         else:
-            raise TypeError(f"Unknown ControlParameterDataType payload for {control_parameter_id!r}: {data_type!r}")
+            if kind == "integer":
+                if isinstance(value, bool):
+                    raise ValueError(f"{value!r} is not a valid integer for control parameter {control_parameter_id!r}")
+                normalized_value = int(value)
+            else:
+                float_value = _to_float(value)
+                if float_value is None:
+                    raise ValueError(f"{value!r} is not a valid float for control parameter {control_parameter_id!r}")
+                normalized_value = float_value
+            _, minimum, maximum = control_parameter_default_min_max(data_type, kind)
+            if not minimum <= normalized_value <= maximum:
+                raise ValueError(
+                    f"{normalized_value!r} is outside {minimum!r}..{maximum!r} for control parameter {control_parameter_id!r}"
+                )
 
         if self.control_parameter_values.get(control_parameter_id) == normalized_value:
             return False
         self.control_parameter_values[control_parameter_id] = normalized_value
         return True
-
-    def _validate_control_parameter_bounds(
-        self,
-        control_parameter_id: str,
-        value: int | float | str,
-        control_parameter_data: dict[str, Any],
-        kind: str,
-    ) -> None:
-        _, minimum, maximum = control_parameter_default_min_max(control_parameter_data, kind)
-        if minimum is not None and value < minimum:
-            raise ValueError(f"{value!r} is below min {minimum!r} for control parameter {control_parameter_id!r}")
-        if maximum is not None and value > maximum:
-            raise ValueError(f"{value!r} is above max {maximum!r} for control parameter {control_parameter_id!r}")
 
     @property
     def project_title(self) -> str:

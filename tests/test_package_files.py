@@ -306,7 +306,6 @@ def _figure_package(tmp_path: Path) -> Path:
 
 
 def test_ll_pdf_proofs_a_folder_naming_outside_files(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    pytest.importorskip("PySide6")
     pytest.importorskip("typst")
     package_path = _figure_package(tmp_path)
     assert cli.main(["pdf", str(package_path)]) == 0
@@ -315,7 +314,6 @@ def test_ll_pdf_proofs_a_folder_naming_outside_files(tmp_path: Path, capsys: pyt
 
 
 def test_ll_pdf_fails_when_a_file_has_changed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    pytest.importorskip("PySide6")
     pytest.importorskip("typst")
     package_path = _figure_package(tmp_path)
     _h5(tmp_path / "data" / "rec.h5", offset=1.0)

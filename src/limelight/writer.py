@@ -566,11 +566,8 @@ def _optional_natural(value: int | None) -> str:
     return f"Some {value}" if value is not None else "None Natural"
 
 
-def _optional_integer(value: int | None) -> str:
-    if value is None:
-        return "None Integer"
-    prefix = "+" if value >= 0 else ""
-    return f"Some {prefix}{value}"
+def _integer(value: int) -> str:
+    return f"+{value}" if value >= 0 else f"{value}"
 
 
 def _optional_expr(type_expr: str, expr: str | None) -> str:
@@ -1119,124 +1116,62 @@ class TextOption:
 
 @dataclass(frozen=True)
 class ControlParameterDataType:
-    expression: str
-    # What the expression says, kept to be read back: the default as given,
-    # and a discrete parameter's option values (whose first is the default
-    # when none is given).
+    """What a control parameter holds: one of its options (`discrete`), or a
+    number from `min` to `max` (`integer`, `float`)."""
+
+    kind: str
     default: Any = None
-    options: tuple[str, ...] = ()
+    min: Any = None
+    max: Any = None
+    options: tuple[TextOption, ...] = ()
 
     @property
     def effective_default(self) -> Any:
         """The value the parameter starts at: its default, else a discrete one's first option."""
         if self.default is not None:
             return self.default
-        return self.options[0] if self.options else None
+        return self.options[0].value if self.options else None
 
-    @classmethod
-    def discrete(
-        cls,
-        *,
-        options: Sequence[TextOption | tuple[str, str]],
-        default: str | None = None,
-    ) -> "ControlParameterDataType":
-        normalized_options = [
-            option if isinstance(option, TextOption) else TextOption(value=option[0], label=option[1])
-            for option in options
-        ]
-        if not normalized_options:
-            raise ValueError("Discrete control parameters must define at least one option")
-        option_values = {option.value for option in normalized_options}
-        if default is not None and default not in option_values:
-            raise ValueError(f"Default {default!r} is not a discrete control parameter option")
-        payload = _record(
-            [
-                ("options", _list([option.render() for option in normalized_options], "Limelight.TextOption")),
-                ("default", _optional_text(default)),
-            ]
-        )
-        return cls(
-            _constructor("Limelight.ControlParameterDataType.discrete", payload),
-            default=default,
-            options=tuple(option.value for option in normalized_options),
-        )
-
-    @classmethod
-    def integer(
-        cls,
-        *,
-        default: int | None = None,
-        min: int | None = None,
-        max: int | None = None,
-    ) -> "ControlParameterDataType":
-        _validate_ordered_bounds("integer control parameter", default, min, max)
-        payload = _record(
-            [
-                ("integerDefault", _optional_integer(default)),
-                ("integerMin", _optional_integer(min)),
-                ("integerMax", _optional_integer(max)),
-            ]
-        )
-        return cls(_constructor("Limelight.ControlParameterDataType.integer", payload), default=default)
-
-    @classmethod
-    def float(
-        cls,
-        *,
-        default: float | None = None,
-        min: float | None = None,
-        max: float | None = None,
-    ) -> "ControlParameterDataType":
-        _validate_ordered_bounds("float control parameter", default, min, max)
-        payload = _record(
-            [
-                ("floatDefault", _optional_double(default)),
-                ("floatMin", _optional_double(min)),
-                ("floatMax", _optional_double(max)),
-            ]
-        )
-        return cls(_constructor("Limelight.ControlParameterDataType.float", payload), default=default)
-
-    @classmethod
-    def time(
-        cls,
-        *,
-        default: str | None = None,
-        min: str | None = None,
-        max: str | None = None,
-    ) -> "ControlParameterDataType":
-        payload = _record(
-            [
-                ("timeDefault", _optional_text(default)),
-                ("timeMin", _optional_text(min)),
-                ("timeMax", _optional_text(max)),
-            ]
-        )
-        return cls(_constructor("Limelight.ControlParameterDataType.time", payload), default=default)
+    def manifest(self) -> dict[str, Any]:
+        """The dataType as a package's manifest reads."""
+        if self.kind == "discrete":
+            options = [{"value": option.value, "label": option.label} for option in self.options]
+            return {"options": options} if self.default is None else {"options": options, "default": self.default}
+        return {f"{self.kind}Default": self.default, f"{self.kind}Min": self.min, f"{self.kind}Max": self.max}
 
     def render(self) -> str:
-        return self.expression
-
-
-def _validate_ordered_bounds(
-    label: str,
-    default: int | float | None,
-    minimum: int | float | None,
-    maximum: int | float | None,
-) -> None:
-    if minimum is not None and maximum is not None and minimum > maximum:
-        raise ValueError(f"{label} min {minimum!r} is greater than max {maximum!r}")
-    if default is not None and minimum is not None and default < minimum:
-        raise ValueError(f"{label} default {default!r} is less than min {minimum!r}")
-    if default is not None and maximum is not None and default > maximum:
-        raise ValueError(f"{label} default {default!r} is greater than max {maximum!r}")
+        if self.kind == "discrete":
+            payload = _record(
+                [
+                    ("options", _list([option.render() for option in self.options], "Limelight.TextOption")),
+                    ("default", _optional_text(self.default)),
+                ]
+            )
+        else:
+            number = _integer if self.kind == "integer" else _dhall_float
+            payload = _record(
+                [(f"{self.kind}{name}", number(value)) for name, value in
+                 (("Default", self.default), ("Min", self.min), ("Max", self.max))]
+            )
+        return _constructor(f"Limelight.ControlParameterDataType.{self.kind}", payload)
 
 
 @dataclass(frozen=True)
 class ControlParameter:
+    """A value the reader sets with a control, shared by every figure that uses it.
+
+    Made with `discrete`, `integer` or `float`, and checked as it is made by
+    the rule the package is checked by when it is opened.
+    """
+
     id: str
     label: str
     data_type: ControlParameterDataType
+
+    def __post_init__(self) -> None:
+        from .semantic import check_control_parameter
+
+        check_control_parameter({"id": self.id, "label": self.label, "dataType": self.data_type.manifest()})
 
     @classmethod
     def discrete(
@@ -1244,25 +1179,21 @@ class ControlParameter:
     ) -> "ControlParameter":
         """A dropdown's parameter, made without a project: declare it once, in a
         module the figure scripts and the report both import."""
-        return cls(id=id, label=label, data_type=ControlParameterDataType.discrete(options=options, default=default))
+        normalized = tuple(
+            option if isinstance(option, TextOption) else TextOption(value=option[0], label=option[1]) for option in options
+        )
+        return cls(id=id, label=label, data_type=ControlParameterDataType("discrete", default=default, options=normalized))
 
     @classmethod
-    def integer(
-        cls, *, id: str, label: str, default: int | None = None, min: int | None = None, max: int | None = None
-    ) -> "ControlParameter":
-        return cls(id=id, label=label, data_type=ControlParameterDataType.integer(default=default, min=min, max=max))
+    def integer(cls, *, id: str, label: str, default: int, min: int, max: int) -> "ControlParameter":
+        """A slider's parameter: a whole number from `min` to `max`."""
+        return cls(id=id, label=label, data_type=ControlParameterDataType("integer", default=default, min=min, max=max))
 
     @classmethod
-    def float(
-        cls, *, id: str, label: str, default: float | None = None, min: float | None = None, max: float | None = None
-    ) -> "ControlParameter":
-        return cls(id=id, label=label, data_type=ControlParameterDataType.float(default=default, min=min, max=max))
-
-    @classmethod
-    def time(
-        cls, *, id: str, label: str, default: str | None = None, min: str | None = None, max: str | None = None
-    ) -> "ControlParameter":
-        return cls(id=id, label=label, data_type=ControlParameterDataType.time(default=default, min=min, max=max))
+    def float(cls, *, id: str, label: str, default: float, min: float, max: float) -> "ControlParameter":
+        """A slider's parameter: a number from `min` to `max`."""
+        return cls(id=id, label=label, data_type=ControlParameterDataType(
+            "float", default=builtins.float(default), min=builtins.float(min), max=builtins.float(max)))
 
     def dropdown(self, *, id: str | None = None, label: str | None = None) -> "DropdownCtrlSpec":
         """A dropdown that sets this parameter, for a figure's form. The figure
@@ -1280,7 +1211,7 @@ class ControlParameter:
         The match keeps the parameter, so a captured figure that uses it knows
         the parameter - its default, for the preview - and its package carries it.
         """
-        options = self.data_type.options
+        options = [option.value for option in self.data_type.options]
         if options and value not in options:
             raise ValueError(f"{value!r} is not an option of control parameter {self.id!r}: {', '.join(options)}")
         return TextControlParameterMatch(control_parameter=self.id, value=value, parameter=self)

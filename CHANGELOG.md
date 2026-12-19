@@ -28,6 +28,12 @@ versions may break things.
 
 ### Changed
 
+- **An integer or float control parameter says its `default`, `min` and
+  `max`** (required keywords of `ControlParameter.integer`/`.float`, and
+  required fields in the manifest), as a figure package's already did. A
+  parameter is checked by one rule, `semantic.check_control_parameter`, when
+  it is made and when its package is opened; a broken one raises
+  `LimelightError` (was `ValueError` from the writer).
 - **A manifest written by hand needs three new fields**:
   `frontMatter` in `project`, `listCaption` in each figure and
   `figureGapAfter` in the story's `spacing`, each of which may be `None`.
@@ -86,6 +92,10 @@ versions may break things.
 
 ### Removed
 
+- **Time control parameters** (`ControlParameter.time`): no control set
+  one, and a figure package has none.
+- **`ControlParameterDataType` is no longer exported**; make a parameter
+  with `ControlParameter.discrete`, `.integer` or `.float`.
 - **`StoryPdfRenderers` and `qt_app.story_pdf_renderers`.**
   `write_story_pdf(runtime, destination, figure_options=...)` draws the
   figures itself, through the new Qt-free `figure_render` module, so `LL pdf`

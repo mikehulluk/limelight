@@ -107,19 +107,38 @@ def control_parameter_data_type_kind(control_parameter: dict[str, Any]) -> str:
         return "integer"
     if "floatDefault" in data_type:
         return "float"
-    if "timeDefault" in data_type:
-        return "time"
-    raise TypeError(f"ControlParameter {control_parameter['id']!r} has unknown dataType payload {data_type!r}")
+    raise LimelightError(f"ControlParameter {control_parameter['id']!r} has unknown dataType payload {data_type!r}")
 
 
 def control_parameter_default_min_max(data_type: dict[str, Any], kind: str) -> tuple[Any, Any, Any]:
-    if kind == "integer":
-        return data_type.get("integerDefault"), data_type.get("integerMin"), data_type.get("integerMax")
-    if kind == "float":
-        return data_type.get("floatDefault"), data_type.get("floatMin"), data_type.get("floatMax")
-    if kind == "time":
-        return data_type.get("timeDefault"), data_type.get("timeMin"), data_type.get("timeMax")
-    raise TypeError(f"ControlParameter kind {kind!r} does not have min/max fields")
+    return data_type[f"{kind}Default"], data_type[f"{kind}Min"], data_type[f"{kind}Max"]
+
+
+def check_control_parameter(control_parameter: dict[str, Any]) -> None:
+    """A control parameter's declaration, as the manifest reads it, is sound;
+    LimelightError if not. The one check, for the writer and the reader."""
+
+    name = control_parameter["id"]
+    data_type = control_parameter["dataType"]
+    kind = control_parameter_data_type_kind(control_parameter)
+    if kind == "discrete":
+        values = [option["value"] for option in data_type["options"]]
+        if not values:
+            raise LimelightError(f"Discrete control parameter {name!r} must declare at least one option")
+        repeated = sorted({value for value in values if values.count(value) > 1})
+        if repeated:
+            raise LimelightError(f"Discrete control parameter {name!r} repeats option value {repeated[0]!r}")
+        default = data_type.get("default")
+        if default is not None and default not in values:
+            raise LimelightError(f"Discrete control parameter {name!r} default {default!r} is not an option")
+        return
+    default, minimum, maximum = control_parameter_default_min_max(data_type, kind)
+    if None in (default, minimum, maximum):
+        raise LimelightError(f"ControlParameter {name!r} needs a default, a min and a max: a slider steps between them")
+    if minimum > maximum:
+        raise LimelightError(f"ControlParameter {name!r} min {minimum!r} is greater than max {maximum!r}")
+    if not minimum <= default <= maximum:
+        raise LimelightError(f"ControlParameter {name!r} default {default!r} is outside min..max ({minimum!r}..{maximum!r})")
 
 
 def optional_field(record: dict[str, Any], field: str) -> Any | None:
@@ -191,35 +210,7 @@ class _SemanticValidator:
 
     def _validate_control_parameters(self) -> None:
         for control_parameter in self.manifest["controlParameters"]:
-            kind = control_parameter_data_type_kind(control_parameter)
-            data_type = control_parameter["dataType"]
-            if kind == "discrete":
-                self._validate_discrete_control_parameter(control_parameter, data_type)
-            else:
-                self._validate_bounded_control_parameter(control_parameter, data_type, kind)
-
-    def _validate_discrete_control_parameter(self, control_parameter: dict[str, Any], data_type: dict[str, Any]) -> None:
-        options = data_type["options"]
-        if not options:
-            raise LimelightError(f"Discrete control parameter {control_parameter['id']!r} must declare at least one option")
-        values: set[str] = set()
-        for option in options:
-            value = option["value"]
-            if value in values:
-                raise LimelightError(f"Discrete control parameter {control_parameter['id']!r} repeats option value {value!r}")
-            values.add(value)
-        default = data_type.get("default")
-        if default is not None and default not in values:
-            raise LimelightError(f"Discrete control parameter {control_parameter['id']!r} default {default!r} is not an option")
-
-    def _validate_bounded_control_parameter(self, control_parameter: dict[str, Any], data_type: dict[str, Any], kind: str) -> None:
-        default, minimum, maximum = control_parameter_default_min_max(data_type, kind)
-        if minimum is not None and maximum is not None and minimum > maximum:
-            raise LimelightError(f"ControlParameter {control_parameter['id']!r} min {minimum!r} is greater than max {maximum!r}")
-        if default is not None and minimum is not None and default < minimum:
-            raise LimelightError(f"ControlParameter {control_parameter['id']!r} default {default!r} is below min {minimum!r}")
-        if default is not None and maximum is not None and default > maximum:
-            raise LimelightError(f"ControlParameter {control_parameter['id']!r} default {default!r} is above max {maximum!r}")
+            check_control_parameter(control_parameter)
 
     def _validate_figures(self) -> None:
         views: dict[str, list[dict[str, Any]]] = {}

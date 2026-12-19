@@ -68,7 +68,6 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "read_figure_package": (".figure_package", "read_figure_package"),
     "FigurePackageError": (".figure_package", "FigurePackageError"),
     "ControlParameter": (".writer", "ControlParameter"),
-    "ControlParameterDataType": (".writer", "ControlParameterDataType"),
     "TextControlParameterMatch": (".writer", "TextControlParameterMatch"),
     "FormSpec": (".writer", "FormSpec"),
     "DropdownCtrlSpec": (".writer", "DropdownCtrlSpec"),
@@ -150,7 +149,6 @@ __all__ = [
     "FigurePackageError",
     # Controls
     "ControlParameter",
-    "ControlParameterDataType",
     "TextControlParameterMatch",
     "FormSpec",
     "DropdownCtrlSpec",

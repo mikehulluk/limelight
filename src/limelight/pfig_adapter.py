@@ -301,18 +301,11 @@ def parameter(spec: Mapping[str, Any]) -> pfig.DiscreteParameter | pfig.IntegerP
         default = data_type.get("default")
         return pfig.DiscreteParameter(id=spec["id"], label=spec["label"], options=options,
                                       default=default if default is not None else (options[0].value if options else ""))
-    for kind, model in (("integer", pfig.IntegerParameter), ("float", pfig.FloatParameter)):
-        if f"{kind}Default" in data_type or f"{kind}Min" in data_type or f"{kind}Max" in data_type or not data_type:
-            values = [data_type.get(f"{kind}{name}") for name in ("Default", "Min", "Max")]
-            if None in values:
-                raise AdapterError(f"control parameter {spec['id']!r} needs a default, a min and a max to be in a "
-                                   "figure: a slider steps between them")
-            default, minimum, maximum = values
-            if kind == "float":
-                default, minimum, maximum = float(default), float(minimum), float(maximum)
-            return model(id=spec["id"], label=spec["label"], min=minimum, max=maximum, default=default)
-    raise AdapterError(f"control parameter {spec['id']!r} is a time parameter, which no control sets and the format "
-                       "has not")
+    kind, model = ("integer", pfig.IntegerParameter) if "integerDefault" in data_type else ("float", pfig.FloatParameter)
+    default, minimum, maximum = (data_type[f"{kind}{name}"] for name in ("Default", "Min", "Max"))
+    if kind == "float":
+        default, minimum, maximum = float(default), float(minimum), float(maximum)
+    return model(id=spec["id"], label=spec["label"], min=minimum, max=maximum, default=default)
 
 
 def _used_parameters(figure: pfig.Figure) -> list[str]:

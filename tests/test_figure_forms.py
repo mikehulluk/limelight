@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from limelight import csv_dataset, Figure
 from limelight.app import LimelightRuntime, figure_controls
-from limelight.reader import open_limelight
+from limelight.reader import LimelightError, open_limelight
 from limelight.semantic import validate_manifest_semantics
 from limelight.writer import ControlParameter, DropdownCtrlSpec, FormSpec, LimelightProject, Panel, SliderCtrlSpec
 
@@ -80,3 +82,38 @@ def test_the_builders_controls_are_one_form_and_no_controls_is_none(tmp_path: Pa
     assert form_spec["id"] == "with-controls" and form_spec["title"] == "Controls"
     assert "frame" not in form_spec
     assert by_id["without"]["formSpecs"] == []
+
+
+# --- the parameters' one check ---------------------------------------------------
+
+
+def test_a_slider_parameter_says_its_default_min_and_max() -> None:
+    with pytest.raises(TypeError):
+        ControlParameter.integer(id="n", label="N", default=1)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        (lambda: ControlParameter.integer(id="n", label="N", default=1, min=5, max=2), "min 5 is greater than max 2"),
+        (lambda: ControlParameter.float(id="g", label="G", default=3.0, min=0.0, max=2.0), "outside min..max"),
+        (lambda: ControlParameter.discrete(id="p", label="P", options=[]), "at least one option"),
+        (lambda: ControlParameter.discrete(id="p", label="P", options=[("a", "A"), ("a", "B")]), "repeats option value 'a'"),
+        (lambda: ControlParameter.discrete(id="p", label="P", options=[("a", "A")], default="b"), "'b' is not an option"),
+    ],
+)
+def test_the_writer_refuses_a_parameter_by_the_rule_the_reader_checks(make, message: str) -> None:
+    with pytest.raises(LimelightError, match=message):
+        make()
+
+
+def test_the_reader_refuses_a_hand_written_parameter_by_the_same_rule(tmp_path: Path) -> None:
+    folder = tmp_path / "pkg"
+    _project().write(folder)
+    with open_limelight(folder) as package:
+        manifest = package.manifest_json()
+        datasets = package.datasets()
+    level = next(parameter for parameter in manifest["controlParameters"] if parameter["id"] == "level")
+    level["dataType"]["floatDefault"] = 5.0
+    with pytest.raises(LimelightError, match="outside min..max"):
+        validate_manifest_semantics(manifest, datasets)

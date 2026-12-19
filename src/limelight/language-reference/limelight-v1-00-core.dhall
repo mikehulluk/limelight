@@ -21,25 +21,20 @@ let DiscreteControlParameter =
       , default : Optional Text
       }
 
+-- A slider steps from min to max; the default is between them.
 let IntegerControlParameter =
-      { integerDefault : Optional Integer
-      , integerMin : Optional Integer
-      , integerMax : Optional Integer
+      { integerDefault : Integer
+      , integerMin : Integer
+      , integerMax : Integer
       }
 
 let FloatControlParameter =
-      { floatDefault : Optional Double
-      , floatMin : Optional Double
-      , floatMax : Optional Double
+      { floatDefault : Double
+      , floatMin : Double
+      , floatMax : Double
       }
 
-let TimeControlParameter =
-      { timeDefault : Optional Text
-      , timeMin : Optional Text
-      , timeMax : Optional Text
-      }
-
-let ControlParameterDataType = < discrete : DiscreteControlParameter | integer : IntegerControlParameter | float : FloatControlParameter | time : TimeControlParameter >
+let ControlParameterDataType = < discrete : DiscreteControlParameter | integer : IntegerControlParameter | float : FloatControlParameter >
 
 let ControlParameter =
       { id : ControlParameterId
@@ -79,7 +74,6 @@ in  { Id = Id
     , DiscreteControlParameter = DiscreteControlParameter
     , IntegerControlParameter = IntegerControlParameter
     , FloatControlParameter = FloatControlParameter
-    , TimeControlParameter = TimeControlParameter
     , ControlParameterDataType = ControlParameterDataType
     , ControlParameter = ControlParameter
     , DataReference = DataReference

@@ -12,8 +12,6 @@ import pytest
 
 matplotlib.use("Agg")
 
-pytest.importorskip("PySide6")
-
 from limelight import Figure
 from limelight.figure_package import read_figure_package
 from limelight.pfig_adapter import evaluate, to_pfig, used_datasets

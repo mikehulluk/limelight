@@ -78,7 +78,7 @@ def test_a_control_made_from_a_parameter_sets_it_and_carries_it():
     control = SCENARIO.dropdown()
     assert (control.id, control.control_parameter, control.parameter) == ("scenario-control", "scenario", SCENARIO)
     assert control == DropdownCtrlSpec(id="scenario-control", control_parameter="scenario")
-    slider = ControlParameter.float(id="gain", label="Gain").slider(id="g", label="Gain")
+    slider = ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider(id="g", label="Gain")
     assert (slider.id, slider.control_parameter, slider.label) == ("g", "gain", "Gain")
 
 
@@ -145,13 +145,12 @@ def test_a_builder_figure_added_to_a_report_brings_its_parameters():
         data="d",
         x="x",
         y=[LineArtist("y", visible_when=SCENARIO.when("b"))],
-        forms=[FormSpec(controls=[ControlParameter.float(id="gain", label="Gain").slider()])],
+        forms=[FormSpec(controls=[ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0).slider()])],
     ))
     assert [parameter.id for parameter in project.control_parameters] == ["scenario", "gain"]
 
 
 def test_a_builder_figure_package_carries_the_parameters_its_figure_uses(tmp_path: Path):
-    pytest.importorskip("PySide6")
     source = csv_dataset(id="d", arrays={"x": array(T.tolist(), dtype="double"), "y": array((T * 2).tolist(), dtype="double")})
     fig = Figure.line(
         id="built",
@@ -266,7 +265,6 @@ def test_a_packages_dates_as_months_are_the_figures_own_copy(tmp_path: Path):
 
 
 def test_utc_limits_on_a_monthly_axis_are_months_since_1970():
-    pytest.importorskip("PySide6")
     from limelight.figure_render import _time_limit_coordinate
 
     axis = {"dataType": {"calendar": "monthOrdinal1970"}}

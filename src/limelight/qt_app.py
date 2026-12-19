@@ -71,7 +71,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMenu,
@@ -2653,10 +2652,7 @@ class LimelightWindow(QMainWindow):
             if kind == "integer":
                 _, minimum, maximum = control_parameter_default_min_max(data_type_payload, kind)
                 spin_box = QSpinBox()
-                spin_box.setRange(
-                    minimum if minimum is not None else -2_147_483_648,
-                    maximum if maximum is not None else 2_147_483_647,
-                )
+                spin_box.setRange(minimum, maximum)
                 blocker = QSignalBlocker(spin_box)
                 spin_box.setValue(int(current_value))
                 del blocker
@@ -2672,10 +2668,7 @@ class LimelightWindow(QMainWindow):
                 _, minimum, maximum = control_parameter_default_min_max(data_type_payload, kind)
                 double_spin_box = QDoubleSpinBox()
                 double_spin_box.setDecimals(6)
-                double_spin_box.setRange(
-                    _to_float(minimum) if minimum is not None else -1e18,
-                    _to_float(maximum) if maximum is not None else 1e18,
-                )
+                double_spin_box.setRange(minimum, maximum)
                 blocker = QSignalBlocker(double_spin_box)
                 double_spin_box.setValue(_to_float(current_value) or 0.0)
                 del blocker
@@ -2685,16 +2678,6 @@ class LimelightWindow(QMainWindow):
                     )
                 )
                 form.addRow(label_text, double_spin_box)
-                continue
-
-            if kind == "time":
-                line_edit = QLineEdit(str(current_value) if current_value is not None else "")
-                line_edit.editingFinished.connect(
-                    lambda control_line_edit=line_edit, selected_parameter=parameter_id: (
-                        self._control_parameter_widget_changed(selected_parameter, control_line_edit.text())
-                    )
-                )
-                form.addRow(label_text, line_edit)
                 continue
 
         return panel
@@ -4938,10 +4921,8 @@ class InteractiveFigureViewPanel(QWidget):
             row_container.setLayout(row)
 
             if kind == "integer":
-                lower = int(minimum) if minimum is not None else 0
-                upper = int(maximum) if maximum is not None else lower + 100
-                slider.setRange(lower, upper)
-                current = int(current_value) if current_value is not None else lower
+                slider.setRange(int(minimum), int(maximum))
+                current = int(current_value)
                 blocker = QSignalBlocker(slider)
                 slider.setValue(current)
                 del blocker
@@ -4955,8 +4936,7 @@ class InteractiveFigureViewPanel(QWidget):
 
                 slider.valueChanged.connect(_integer_slider_changed)
             else:
-                lower_f = _to_float(minimum) if minimum is not None else 0.0
-                upper_f = _to_float(maximum) if maximum is not None else lower_f + 1.0
+                lower_f, upper_f = float(minimum), float(maximum)
                 steps = 1000
 
                 def _step_to_value(step: int, lower_f: float = lower_f, upper_f: float = upper_f) -> float:
@@ -4966,7 +4946,7 @@ class InteractiveFigureViewPanel(QWidget):
                     return round((value - lower_f) / (upper_f - lower_f) * steps) if upper_f > lower_f else 0
 
                 slider.setRange(0, steps)
-                current_f = _to_float(current_value) if current_value is not None else lower_f
+                current_f = float(current_value)
                 blocker = QSignalBlocker(slider)
                 slider.setValue(_value_to_step(current_f))
                 del blocker
