@@ -283,6 +283,10 @@ versions may break things.
   the project is. Setting it used to fail at write with "names unknown
   font", and so did `write_pfig` with a `FigureContext` whose typography
   named another builtin font.
+- **A captured figure's `figsize` is its aspect.** `mpl_subplots(figsize=(w,
+  h))`, and `plt.subplots` under `capture()`, record `h / w` as the figure's
+  aspect; its width is still the column's. It was dropped, so the figure was
+  drawn at the default aspect. `configure(size=...)` still wins.
 
 ## [0.0.29] - 2026-12-06
 

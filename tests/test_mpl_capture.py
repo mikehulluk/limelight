@@ -574,3 +574,39 @@ def test_stems_are_captured_with_their_colour_and_baseline(tmp_path: Path) -> No
     figure, model = _write_and_render(project, tmp_path, "fig")
     stems = [artist for artist in model.panels[0].artists if isinstance(artist, pfig.Stem)]
     assert len(stems) == 2
+
+
+# --- figsize ----------------------------------------------------------------
+
+
+def _added(fig) -> pfig.Figure:
+    return LimelightProject(title="t", authors=["tests"]).add_figure(fig.configure(id="f", title="F"))
+
+
+def test_figsize_becomes_the_figures_aspect(recwarn) -> None:
+    fig, ax = mpl_subplots(figsize=(10, 2))
+    ax.plot([0.0, 1.0], [1.0, 3.0])
+    assert _added(fig).size == pfig.Size(aspect=0.2)
+    assert not [warning for warning in recwarn if issubclass(warning.category, MplCaptureWarning)]
+
+
+def test_figsize_under_capture_becomes_the_aspect_too() -> None:
+    with mpl_capture.capture() as figures:
+        fig, ax = plt.subplots(figsize=(8, 6))
+        ax.plot([0.0, 1.0], [1.0, 3.0])
+    assert _added(figures[0]).size == pfig.Size(aspect=0.75)
+
+
+def test_a_size_given_to_configure_wins_over_figsize() -> None:
+    from limelight import FigureSize
+
+    fig, ax = mpl_subplots(figsize=(10, 2))
+    ax.plot([0.0, 1.0], [1.0, 3.0])
+    fig.configure(size=FigureSize(aspect=0.5))
+    assert _added(fig).size == pfig.Size(aspect=0.5)
+
+
+def test_no_figsize_leaves_the_size_unset() -> None:
+    fig, ax = mpl_subplots()
+    ax.plot([0.0, 1.0], [1.0, 3.0])
+    assert _added(fig).size is None

@@ -2270,6 +2270,9 @@ class CapturingFigure:
         self.title: str | None = None
         self.caption: str | None = None
         self.size: Any | None = None
+        # Height over width of the `figsize` it was made with, if any: its
+        # size when `configure` gives none.
+        self.figsize_aspect: float | None = None
         self.provenance: Any | None = None
         # Forms of controls shown with the figure (`FormSpec`s): nothing
         # matplotlib draws, so they are given here rather than captured.
@@ -2468,13 +2471,18 @@ class CapturingFigure:
             # registered under, rather than guess it matches that default.
             self.dataset_id = f"{self.id}-data"
         self._follow_the_real_figure()
+        size = self.size
+        if size is None and self.figsize_aspect is not None:
+            from .writer import FigureSize
+
+            size = FigureSize(aspect=self.figsize_aspect)
         if self._needs_frames():
             self.place_panels()
         figure_spec = project._add_mpl_figure(
             id=self.id,
             title=self.title,
             caption=self.caption,
-            size=self.size,
+            size=size,
             panels=self.panels,
             dataset_id=self.dataset_id,
             provenance=self.provenance,
@@ -2543,6 +2551,10 @@ def mpl_subplots(
     become the panels' heights; a grid of more than one column keeps the
     layout matplotlib gives it, each panel placed where the preview has it.
 
+    `figsize` sets the figure's aspect (height over width) as well as the
+    preview's; its width is the column's, as for any figure, unless
+    `configure(size=...)` says otherwise.
+
     `dataset`, given, is a `CapturingDataset` this figure's panels register
     their arrays into instead of a fresh one - pass the same `CapturingDataset`
     to two `subplots()` calls to make those two figures share their data
@@ -2571,6 +2583,9 @@ def mpl_subplots(
     uncaptured.report()
 
     capturing_fig = CapturingFigure(mpl_fig, panels, dataset=dataset)
+    if kwargs.get("figsize") is not None:
+        width, height = kwargs["figsize"]
+        capturing_fig.figsize_aspect = float(height) / float(width)
     if squeeze:
         return capturing_fig, wrapped.item() if wrapped.size == 1 else wrapped.squeeze()
     return capturing_fig, wrapped
