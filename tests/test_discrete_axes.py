@@ -280,3 +280,9 @@ def test_panels_in_share_groups_of_their_own_keep_their_own_categories(tmp_path:
     )
 
     check_figures(open_limelight(folder).figures(), open_limelight(folder).datasets())
+
+
+def test_a_discrete_axis_takes_no_unit() -> None:
+    # pfig's discrete axis has none: one given would be dropped, unseen.
+    with pytest.raises(TypeError, match="unit"):
+        AxisDataType.discrete(label="c", unit="kg")

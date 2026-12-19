@@ -282,14 +282,14 @@ class AxisDataType:
         cls,
         *,
         label: str | None = None,
-        unit: str | None = None,
         share_group: str | None = None,
         categories: Sequence[str] | None = None,
         inverted: bool | None = None,
     ) -> "AxisDataType":
         """A discrete axis. `categories` fixes the order of its rows (or
         columns), and every value drawn on it must be one of them; left out,
-        categories follow first appearance across the axes' artists."""
+        categories follow first appearance across the axes' artists. It has
+        no unit: its values are names, not quantities."""
         if categories is not None:
             categories = tuple(categories)
             if not categories:
@@ -297,7 +297,7 @@ class AxisDataType:
             duplicates = sorted(category for category, count in Counter(categories).items() if count > 1)
             if duplicates:
                 raise ValueError(f"A discrete axis's categories repeat {duplicates!r}")
-        return cls("discrete", label=label, unit=unit, share_group=share_group, categories=categories,
+        return cls("discrete", label=label, share_group=share_group, categories=categories,
                    inverted=inverted)
 
     @classmethod

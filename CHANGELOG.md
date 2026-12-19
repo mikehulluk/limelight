@@ -276,6 +276,8 @@ versions may break things.
   as it does one from a figure package: its document holds one plain view
   named after it, and the writer now checks the story against the
   documents' views. `add_figure_view(fig.view(id=fig.id))` is not needed.
+- **`AxisDataType.discrete` takes no `unit`**: it dropped the one given,
+  since a discrete axis has none.
 
 ## [0.0.29] - 2026-12-06
 
