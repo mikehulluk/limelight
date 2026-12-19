@@ -9,8 +9,6 @@ parameters, metadata, assets, the story, fonts) is checked here.
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
 from typing import Any
 
 import pfig
@@ -20,12 +18,6 @@ from . import pfig_adapter
 from .metadata import METADATA_TYPES, MetadataError, parse_metadata_value
 from .reader import LimelightError
 from .typography import validate_fonts_and_typography
-
-
-@dataclass(frozen=True)
-class AxisLimitShape:
-    axis: str
-    kind: str
 
 
 def verify_datasets(datasets: dict[str, Any]) -> list[str]:
@@ -51,52 +43,6 @@ def validate_manifest_semantics(manifest: dict[str, Any], datasets: dict[str, An
     `RecordingSpec`s by id, as `LimelightPackage.datasets()` loads them)."""
     validator = _SemanticValidator(manifest, datasets)
     validator.validate()
-
-
-def axis_limit_shape(limit: dict[str, Any]) -> AxisLimitShape:
-    if "xStart" in limit and "xEnd" in limit:
-        return AxisLimitShape(axis="x", kind="timeSeries")
-    if "xLower" in limit and "xUpper" in limit:
-        return AxisLimitShape(axis="x", kind="continuous")
-    if "yStart" in limit and "yEnd" in limit:
-        return AxisLimitShape(axis="y", kind="timeSeries")
-    if "yLower" in limit and "yUpper" in limit:
-        return AxisLimitShape(axis="y", kind="continuous")
-    raise TypeError(f"Unknown AxisLimit payload: {limit!r}")
-
-
-def is_axis_limit_payload(value: dict[str, Any]) -> bool:
-    return (
-        ("xStart" in value and "xEnd" in value)
-        or ("xLower" in value and "xUpper" in value)
-        or ("yStart" in value and "yEnd" in value)
-        or ("yLower" in value and "yUpper" in value)
-    )
-
-
-def axis_data_type_signature(axis_spec: dict[str, Any]) -> str:
-    return json.dumps(axis_spec["dataType"], sort_keys=True, separators=(",", ":"))
-
-
-AXIS_SCALES = {"Linear", "Log"}
-
-
-def axis_data_type_kind(axis_spec: dict[str, Any]) -> str:
-    data_type = axis_spec["dataType"]
-    keys = set(data_type.keys())
-    if keys == {"categories"}:
-        return "discrete"
-    if keys == {"calendar"}:
-        return "timeSeries"
-    if keys == {"unit", "scale"}:
-        return "continuous"
-    raise LimelightError(f"AxisSpec {axis_spec.get('id', '?')!r} has unrecognized dataType shape {data_type!r}")
-
-
-def axis_categories(axis_spec: dict[str, Any]) -> list[str] | None:
-    """The categories a discrete axis fixes, in order, or None (an empty list)
-    to take them in order of first appearance."""
-    return axis_spec["dataType"]["categories"] or None
 
 
 def control_parameter_data_type_kind(control_parameter: dict[str, Any]) -> str:

@@ -11,13 +11,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pfig
 import pytest
 from matplotlib.figure import Figure
 
 from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.app import LimelightRuntime
 from limelight.reader import LimelightError, open_limelight
-from limelight.semantic import axis_categories, axis_data_type_kind, validate_manifest_semantics
+from limelight.semantic import validate_manifest_semantics
+from conftest import package_figure
 from limelight.writer import AxisDataType, LimelightProject, LineArtist, Panel, ScatterArtist, StemArtist
 
 EVENTS = ["pay", "interest"]
@@ -82,18 +84,18 @@ def test_categories_round_trip_and_validate(tmp_path: Path) -> None:
     manifest = _manifest(_event_package(tmp_path, categories=EVENTS))
 
     validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
-    y_axis = manifest["figures"][0]["axesSpecs"][0]["yAxis"]
-    assert axis_data_type_kind(y_axis) == "discrete"
-    assert axis_categories(y_axis) == EVENTS
+    y_axis = package_figure(tmp_path / "pkg.llf").panels[0].y
+    assert isinstance(y_axis, pfig.DiscreteAxis)
+    assert list(y_axis.categories) == EVENTS
 
 
 def test_no_categories_round_trip_as_first_appearance(tmp_path: Path) -> None:
     manifest = _manifest(_event_package(tmp_path))
 
     validate_manifest_semantics(manifest, open_limelight(tmp_path / "pkg.llf").datasets())
-    y_axis = manifest["figures"][0]["axesSpecs"][0]["yAxis"]
-    assert axis_data_type_kind(y_axis) == "discrete"
-    assert axis_categories(y_axis) is None
+    y_axis = package_figure(tmp_path / "pkg.llf").panels[0].y
+    assert isinstance(y_axis, pfig.DiscreteAxis)
+    assert y_axis.categories is None
 
 
 def test_declared_categories_set_the_order_of_the_rows(tmp_path: Path) -> None:
