@@ -106,6 +106,12 @@ versions may break things.
   `limelight.summary_statistics` is gone (example 1 has its own).
   `project.add_control_parameter(p)` returns the parameter as the project
   holds it, pfig's model, as the other `add_*` methods do (was `p`).
+- **One `Font`.** `add_builtin_font`, `add_system_font` and
+  `add_bundled_font` return the manifest's `Font` (`limelight.Font` is
+  now `limelight.manifest.Font`, its `source` a `BuiltinSource`,
+  `SystemSource` or `BundledSource`), and `project.fonts` lists them; the
+  writer's copy, with `entry()`, `write_files()` and `package_prefix`, is
+  gone.
 - Gone: `FigureSpec`, `carried_control_parameters`,
   `LimelightProject.figure_document` (`limelight.writer.figure_document`),
   `pfig_values.CALENDARS`.

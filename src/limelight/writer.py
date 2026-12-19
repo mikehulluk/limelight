@@ -131,63 +131,6 @@ class BundledFontFace:
     italic: bool = False
 
 
-@dataclass
-class Font:
-    """A font the document's text can be set in, referenced by ``id`` from a TextStyle.
-
-    Made through ``Project.add_builtin_font``, ``add_system_font`` or
-    ``add_bundled_font`` rather than directly; the defaults a project starts
-    with are the builtin faces the default typography names.
-    """
-
-    id: str
-    family: str
-    source: str
-    faces: list[BundledFontFace] = field(default_factory=list)
-    licence_path: Path | None = None
-    package_prefix: str = "assets/fonts"
-
-    def _face_package_path(self, face: BundledFontFace) -> str:
-        return f"{self.package_prefix}/{self.id}/{face.source_path.name}"
-
-    def _licence_package_path(self) -> str:
-        assert self.licence_path is not None
-        return f"{self.package_prefix}/{self.id}/{self.licence_path.name}"
-
-    def write_files(self, package_root: Path) -> None:
-        if self.source != "bundled":
-            return
-        for face in self.faces:
-            target = package_root / self._face_package_path(face)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(face.source_path, target)
-        assert self.licence_path is not None
-        target = package_root / self._licence_package_path()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(self.licence_path, target)
-
-    def entry(self) -> manifest.Font:
-        """The font as the manifest declares it."""
-        if self.source == "bundled":
-            source: manifest.FontSource = manifest.BundledSource(
-                faces=tuple(
-                    manifest.BundledFace(
-                        path=self._face_package_path(face),
-                        sha256_prefix8=hashlib.sha256(face.source_path.read_bytes()).hexdigest()[:8],
-                        weight=face.weight,
-                        italic=face.italic,
-                    )
-                    for face in self.faces
-                ),
-                licence=self._licence_package_path(),
-            )
-        elif self.source == "system":
-            source = manifest.SystemSource()
-        else:
-            source = manifest.BuiltinSource()
-        return manifest.Font(id=self.id, family=self.family, source=source)
-
-
 @dataclass(frozen=True)
 class SourceProvenance:
     """Where a dataset came from, as its recording's `provenance` says."""
@@ -1061,7 +1004,10 @@ class LimelightProject:
         # `fonts` list, and one that adds its own extends it.
         self.typography = typography if typography is not None else Typography()
         # The fonts declared with add_*_font.
-        self._fonts: list[Font] = []
+        # The fonts added with `add_*_font`, as the manifest declares them,
+        # and the files a bundled one carries, by their path in the package.
+        self._fonts: list[manifest.Font] = []
+        self._font_files: dict[str, Path] = {}
         # A labelled code block's tokens by id: (line, start, length, label).
         self._code_tokens: dict[str, list[tuple[int, int, int, str]]] = {}
         self.title = title
@@ -1120,11 +1066,11 @@ class LimelightProject:
         return tuple(self._metadata)
 
     @property
-    def fonts(self) -> tuple[Font, ...]:
+    def fonts(self) -> tuple[manifest.Font, ...]:
         """The fonts the manifest declares: the builtin ones the typography
         names (as it is now), then those added with `add_*_font`."""
         added = {font.id for font in self._fonts}
-        named = [Font(id=font_id, family=builtin_fonts()[font_id].family, source="builtin")
+        named = [manifest.Font(id=font_id, family=builtin_fonts()[font_id].family, source=manifest.BuiltinSource())
                  for font_id in self.typography.font_ids() if font_id in builtin_fonts() and font_id not in added]
         return (*named, *self._fonts)
 
@@ -1258,18 +1204,18 @@ class LimelightProject:
         self._resolved_story = None
         return str(source_path)
 
-    def add_builtin_font(self, font_id: str) -> Font:
+    def add_builtin_font(self, font_id: str) -> manifest.Font:
         """Declare one of the faces Limelight ships: `ubuntu`, `ubuntu-mono`, `noto-sans`, `dejavu-sans`, `dejavu-sans-mono`."""
 
         builtin = builtin_fonts().get(font_id)
         if builtin is None:
             raise ValueError(f"no builtin font {font_id!r}; there are {', '.join(sorted(builtin_fonts()))}")
         self._require_new_font_id(font_id)
-        font = Font(id=font_id, family=builtin.family, source="builtin")
+        font = manifest.Font(id=font_id, family=builtin.family, source=manifest.BuiltinSource())
         self._fonts.append(font)
         return font
 
-    def add_system_font(self, font_id: str, family: str) -> Font:
+    def add_system_font(self, font_id: str, family: str) -> manifest.Font:
         """Name a font by the family the reader's operating system may have it under.
 
         It is used where it is installed and skipped where it is not, so it
@@ -1278,7 +1224,7 @@ class LimelightProject:
         """
 
         self._require_new_font_id(font_id)
-        font = Font(id=font_id, family=family, source="system")
+        font = manifest.Font(id=font_id, family=family, source=manifest.SystemSource())
         self._fonts.append(font)
         return font
 
@@ -1289,7 +1235,7 @@ class LimelightProject:
         faces: Sequence[BundledFontFace | tuple[str | Path, int, bool]],
         *,
         licence: str | Path,
-    ) -> Font:
+    ) -> manifest.Font:
         """Carry a font's files in the package, with the licence they are distributed under.
 
         Each face is a static file at one weight, upright or italic, given as
@@ -1320,8 +1266,19 @@ class LimelightProject:
         licence_path = Path(licence)
         if not licence_path.is_file():
             raise FileNotFoundError(licence_path)
-        font = Font(id=font_id, family=family, source="bundled", faces=resolved_faces, licence_path=licence_path)
+        folder = f"assets/fonts/{font_id}"
+        files = {f"{folder}/{face.source_path.name}": face.source_path for face in resolved_faces}
+        files[f"{folder}/{licence_path.name}"] = licence_path
+        source = manifest.BundledSource(
+            faces=tuple(
+                manifest.BundledFace(path=f"{folder}/{face.source_path.name}",
+                                     sha256_prefix8=hashlib.sha256(face.source_path.read_bytes()).hexdigest()[:8],
+                                     weight=face.weight, italic=face.italic)
+                for face in resolved_faces),
+            licence=f"{folder}/{licence_path.name}")
+        font = manifest.Font(id=font_id, family=family, source=source)
         self._fonts.append(font)
+        self._font_files.update(files)
         return font
 
     def add_code_tokens(self, code_id: str, tokens: Iterable[tuple[int, int, int, str]]) -> str:
@@ -1537,7 +1494,7 @@ class LimelightProject:
             assets=tuple(asset.entry() for asset in resolved.assets),
             code_tokens=tuple(manifest.CodeTokens(id=code_id, path=_code_tokens_path(code_id))
                               for code_id in self._code_tokens),
-            fonts=tuple(font.entry() for font in self.fonts),
+            fonts=self.fonts,
             story=manifest.Story(
                 document_path=STORY_PATH,
                 page=self.page,
@@ -1762,8 +1719,10 @@ class LimelightProject:
 
         for asset in resolved.assets:
             asset.write_asset_file(package_root)
-        for font in self.fonts:
-            font.write_files(package_root)
+        for package_path, source in self._font_files.items():
+            target = package_root / package_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
         for code_id, tokens in self._code_tokens.items():
             tokens_path = package_root / _code_tokens_path(code_id)
             tokens_path.parent.mkdir(parents=True, exist_ok=True)

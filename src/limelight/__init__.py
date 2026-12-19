@@ -28,7 +28,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "Typography": (".typography", "Typography"),
     "TextStyle": (".typography", "TextStyle"),
     "SyntaxStyle": (".typography", "SyntaxStyle"),
-    "Font": (".writer", "Font"),
+    "Font": (".manifest", "Font"),
     "BundledFontFace": (".writer", "BundledFontFace"),
     # Data
     "csv_dataset": (".datasets", "csv_dataset"),
