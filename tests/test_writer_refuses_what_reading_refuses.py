@@ -9,8 +9,10 @@ from typing import Any
 import pfig
 import pytest
 
-from limelight import AxisDataType, Figure, LimelightProject, Panel, TimeSeriesArtist, csv_dataset, mpl_subplots
+from limelight import AxisDataType, Figure, LimelightProject, Panel, TimeSeriesArtist, cli, csv_dataset, mpl_subplots
+from limelight.app import LimelightRuntime
 from limelight.figure_package import FigurePackageError
+from limelight.reader import LimelightError, open_limelight
 
 
 def _project_drawing_a_missing_column() -> LimelightProject:
@@ -25,11 +27,6 @@ def test_a_figure_drawing_a_column_its_dataset_has_not_is_refused_before_writing
     with pytest.raises(ValueError, match="figure 'f'.*no column 'nope'"):
         _project_drawing_a_missing_column().write(tmp_path / name)
     assert not (tmp_path / name).exists()
-
-
-def test_figure_documents_are_checked_against_the_datasets() -> None:
-    with pytest.raises(ValueError, match="no column 'nope'"):
-        _project_drawing_a_missing_column().figure_documents()
 
 
 def test_write_pfig_refuses_it_as_a_figure_package_error(tmp_path: Path) -> None:
@@ -84,3 +81,51 @@ def test_a_panel_given_an_x_axis_keeps_it() -> None:
         id="f", title="F", datasets=[_times()],
         panels=[Panel(data="ts", x="z", artists=["y"], x_axis=AxisDataType.continuous(label="Z", unit="m"))]))
     assert model.panels[0].x == pfig.ContinuousAxis(label="Z", unit="m")
+
+
+# --- the story: one check, for writing, verify and opening -------------------
+
+
+def _line(figure_id: str = "f") -> Figure:
+    dataset = csv_dataset(id="d", arrays={"x": [1.0, 2.0], "y": [3.0, 4.0]})
+    return Figure.line(id=figure_id, title="F", data=dataset, x="x", artists=["y"])
+
+
+def _story_report(tmp_path: Path, story: str) -> Path:
+    project = LimelightProject(title="t", authors=["tests"])
+    project.add_figure(_line())
+    project.set_story_markdown(story, base_dir=tmp_path)
+    return project.write(tmp_path / "r.llf")
+
+
+def test_a_story_image_that_is_not_a_declared_asset_is_refused_by_verify_and_opening(tmp_path, capsys) -> None:
+    package = _story_report(tmp_path, "# Story\n")
+    assert cli.main(["verify", str(package)]) == 0
+    # A package changed by hand after it was written.
+    (package / "story" / "index.md").write_text("![x](assets/images/nope.png)\n", encoding="utf-8")
+    assert cli.main(["verify", str(package)]) == 1
+    assert "references image 'assets/images/nope.png', which is not a declared asset" in capsys.readouterr().out
+    with open_limelight(package) as opened:
+        with pytest.raises(LimelightError, match="not a declared asset"):
+            opened.checked()
+        with pytest.raises(LimelightError, match="not a declared asset"):
+            LimelightRuntime(opened, opened.manifest())
+
+
+def test_a_story_places_a_figure_with_no_views_by_the_figures_id(tmp_path: Path) -> None:
+    # Its document holds one plain view named after it, as write_pfig's does.
+    package = _story_report(tmp_path, "@figure(f)\n")
+    assert cli.main(["verify", str(package)]) == 0
+    with open_limelight(package) as opened:
+        manifest, _ = opened.checked()
+        assert LimelightRuntime(opened, manifest).story_figure_view_ids == ["f"]
+
+
+def test_a_figure_with_views_of_its_own_is_not_placed_by_its_id(tmp_path: Path) -> None:
+    project = LimelightProject(title="t", authors=["tests"])
+    figure = _line()
+    project.add_figure(figure)
+    project.add_figure_view(figure.view(id="zoom").xlim(0.0, 0.5))
+    project.set_story_markdown("@figure(f)\n", base_dir=tmp_path)
+    with pytest.raises(ValueError, match="'f' is a figure"):
+        project.write(tmp_path / "r.llf")

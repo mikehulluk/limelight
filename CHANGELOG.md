@@ -267,6 +267,15 @@ versions may break things.
   column used to get a continuous axis, which every reader refused; and
   `Figure.line` looked at the table's x, not the column it named, so a
   phase plot over a timed table got a time axis.
+- **`LL verify` refuses what opening refuses**: a story image that is not a
+  declared asset passed verify and was refused by the app and `LL pdf`.
+  The story is checked in one place, `semantic.check_story`, run by
+  `LimelightPackage.checked` and by the writer, with the figures' checks
+  (`semantic.check_package`).
+- **`@figure(<figure id>)` places a report's own figure that has no views**,
+  as it does one from a figure package: its document holds one plain view
+  named after it, and the writer now checks the story against the
+  documents' views. `add_figure_view(fig.view(id=fig.id))` is not needed.
 
 ## [0.0.29] - 2026-12-06
 

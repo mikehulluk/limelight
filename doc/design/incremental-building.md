@@ -381,10 +381,12 @@ Python.
 
 The package's views come with it, and the story places them by id,
 `@figure(view-id)`. A package written without views (`fig.write_pfig(path)`) holds one plain view with the
-figure's own id, so the story says `@figure(figure-id)`. A view the report
-adds itself - over a builder figure written in the report, say - is
-`project.add_figure_view(view)`. Writing, and `LL verify`, refuse a story
-that places a view the report does not have.
+figure's own id, so the story says `@figure(figure-id)`; so does a figure
+the report builds itself and gives no views. A view the report adds - over
+a builder figure written in the report, say - is
+`project.add_figure_view(view)`, and a figure given one has only the views
+it is given. Writing, `LL verify` and opening refuse a story that places a
+view the report does not have, by one check (`semantic.check_package`).
 
 Carrying a local reference forward has to rebase it: a relative path
 resolves against the directory containing the package it is written in

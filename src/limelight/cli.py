@@ -17,7 +17,6 @@ from .metadata import metadata_entries
 from .reader import LimelightError, LimelightPackage, open_limelight
 from .settings import load_settings
 from .signing import verify_manifest_signatures
-from .story_markdown import unknown_story_figure_views
 from .story_syntax import verify_code_tokens
 from .typography import verify_fonts
 
@@ -357,7 +356,6 @@ def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
                 unchecked = verify_datasets(datasets)
                 verify_fonts(package, manifest.fonts)
                 verify_code_tokens(package, manifest)
-                _verify_story_figure_views(package, manifest)
                 signature_checks = verify_manifest_signatures(package, manifest, datasets)
             for line in unchecked:
                 print(f"UNCHECKED {line}")
@@ -370,19 +368,6 @@ def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
             print(f"INVALID {raw_path}: {error}")
             failed = True
     return 1 if failed else 0
-
-
-def _verify_story_figure_views(package: Any, manifest: Manifest) -> None:
-    """Every `@figure(...)` in the story names a figure view the package has."""
-
-    story_path = manifest.story.document_path
-    problem = unknown_story_figure_views(
-        package.read_text(story_path),
-        [view.id for figure in package.figures().values() for view in figure.views],
-        list(package.figures()),
-    )
-    if problem is not None:
-        raise LimelightError(f"Story document {story_path!r}: {problem}")
 
 
 def _signature_check_lines(checks: Sequence[Any]) -> list[str]:

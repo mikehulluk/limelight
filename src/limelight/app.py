@@ -34,8 +34,8 @@ from .story_markdown import (
     numbered_story_items,
     parse_story_blocks,
     story_image_references,
-    unknown_story_figure_views,
 )
+from .semantic import check_story
 from .settings import load_settings
 from .story_syntax import CodeToken, parse_code_tokens
 from .typography import (
@@ -580,9 +580,7 @@ class LimelightRuntime:
             for block in self.story_blocks
             if _is_story_figure_block(block)
         ]
-        problem = unknown_story_figure_views(self.story_markdown, self.views, self.figures)
-        if problem is not None:
-            raise LimelightError(f"Story document {self.story_path!r}: {problem}")
+        check_story(self.story_markdown, manifest, self.figures)
 
         # Every "Figure N." and "Table N." is worked out here, from the story,
         # in the order a reader meets each view and image; the manifest stores
@@ -603,12 +601,6 @@ class LimelightRuntime:
         self.image_assets_by_path: dict[str, ImageAsset] = {
             asset.path: asset for asset in self.image_assets.values()
         }
-        for reference in story_image_references(self.story_markdown):
-            if reference.src not in self.image_assets_by_path:
-                raise LimelightError(
-                    f"Story document {self.story_path!r} references image {reference.src!r}, "
-                    "which is not a declared asset"
-                )
         self.story_figure_entries = self._figure_entries()
         # Story images are read from the package and base64 encoded on demand,
         # from the markdown render worker, so the cache needs a lock like the

@@ -1,21 +1,54 @@
-"""`verify`'s checks of a project's figures against its datasets.
+"""The checks of a project as a whole: what writing it, `LL verify` and
+opening it all refuse (`check_package`).
 
 A project's figures are pfig's documents (`figures/<id>.json`, read by
 `LimelightPackage.figures`): their rules are the `.pfig` format's, and each
 is `pfig.check`ed against the project's datasets here, with what holds
-across figures (one view of each id, one parameter of each id). What the
-manifest alone says (metadata, assets, the story, fonts) is checked when it
-is read (`manifest.check`).
+across figures (one view of each id, one parameter of each id). The story
+is checked against the figures' views and the declared assets. What the
+manifest alone says (metadata, assets, the story's settings, fonts) is
+checked when it is read (`manifest.check`).
 """
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pfig
 import seriessource as ss
 
 from .reader import LimelightError
+from .story_markdown import story_image_references, unknown_story_figure_views
+
+if TYPE_CHECKING:
+    from .manifest import Manifest
+
+
+def check_package(manifest: "Manifest", figures: dict[str, pfig.FigurePackage], datasets: dict[str, Any],
+                  story: str) -> None:
+    """A project whole: its `figures` against its `datasets`
+    (`check_figures`) and its `story`, the Markdown, against both
+    (`check_story`). The one check of a project: `LimelightProject.write`
+    runs it before writing, and `LimelightPackage.checked` on opening (so
+    `LL verify`, `LL pdf` and the app). LimelightError if it fails."""
+    check_figures(figures, datasets)
+    check_story(story, manifest, figures)
+
+
+def check_story(story: str, manifest: "Manifest", figures: dict[str, pfig.FigurePackage]) -> None:
+    """The story's Markdown against what the package holds: each
+    `@figure(...)` names a view of one of the `figures` (a figure with no
+    views of its own has one named after it), and each image is an asset
+    the `manifest` declares. LimelightError if not."""
+    where = f"Story document {manifest.story.document_path!r}"
+    views = [view.id for package in figures.values() for view in package.views]
+    problem = unknown_story_figure_views(story, views, figures)
+    if problem is not None:
+        raise LimelightError(f"{where}: {problem}")
+    declared = {asset.path for asset in manifest.assets}
+    for reference in story_image_references(story):
+        if reference.src not in declared:
+            raise LimelightError(f"{where} references image {reference.src!r}, which is not a declared asset")
 
 
 def verify_datasets(datasets: dict[str, Any]) -> list[str]:

@@ -185,14 +185,24 @@ class LimelightPackage:
 
     def checked(self) -> tuple["Manifest", dict[str, Any]]:
         """Its manifest and datasets, the package checked whole (its figures
-        against its datasets, `semantic.check_figures`): what every reader
-        of a package opens it for. A package that is not valid raises
+        against its datasets, its story against both:
+        `semantic.check_package`, which the writer runs too): what every
+        reader of a package opens it for. A package that is not valid raises
         LimelightError."""
-        from .semantic import check_figures
+        from .semantic import check_package
 
         manifest = self.manifest()
-        check_figures(self.figures(), self.datasets())
+        check_package(manifest, self.figures(), self.datasets(), self.story_markdown(manifest))
         return manifest, self.datasets()
+
+    def story_markdown(self, manifest: "Manifest | None" = None) -> str:
+        """Its story, the Markdown the manifest names. LimelightError if the
+        package has no such file."""
+        path = (manifest or self.manifest()).story.document_path
+        try:
+            return self.read_text(path)
+        except FileNotFoundError:
+            raise LimelightError(f"Story document {path!r}: the package has no such file") from None
 
     def _load_datasets(self, manifest: "Manifest") -> dict[str, Any]:
         from .datasets import load_spec

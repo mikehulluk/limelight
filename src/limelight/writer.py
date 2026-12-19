@@ -34,7 +34,7 @@ from .pfig_values import ordered as _ordered
 from . import manifest
 from .manifest import FrontMatter, MetadataEntry
 from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, LimelightError, figure_document_path
-from .semantic import check_figures
+from .semantic import check_package
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
 from .typography import (
@@ -49,7 +49,6 @@ from .story_markdown import (
     resolve_cross_references,
     rewrite_image_destinations,
     story_image_references,
-    unknown_story_figure_views,
     unparsed_attribute_text,
 )
 
@@ -2369,7 +2368,7 @@ class LimelightProject:
         if not target.name.endswith(PACKAGE_SUFFIXES):
             raise ValueError(f"{target}: a report is named {' or '.join(PACKAGE_SUFFIXES)}")
         documents = self.figure_documents()
-        self._check_story_figure_views()
+        self._check(documents)
         as_zip = target.name.endswith(ZIP_SUFFIXES)
         with replacing(target, folder=not as_zip, overwrite=overwrite) as staged:
             if not as_zip:
@@ -2416,10 +2415,8 @@ class LimelightProject:
     def figure_documents(self) -> dict[str, pfig.FigurePackage]:
         """Each figure's document, by figure id: the figure package
         (`pfig.FigurePackage`) the project holds as `figures/<id>.json`. See
-        `figure_document`. ValueError for two figures with a view of one id,
-        and for any a reader would refuse: each is checked against the
-        datasets as `LimelightPackage.checked` checks it
-        (`semantic.check_figures`)."""
+        `figure_document`. ValueError for two figures with a view of one id.
+        Checking them against the datasets is `write`'s."""
         figure_ids = {figure.id for figure in self._figures}
         for figure_id, view in self._figure_views:
             if figure_id not in figure_ids:
@@ -2434,11 +2431,6 @@ class LimelightProject:
                     raise ValueError(f"figures {other!r} and {figure.id!r} both have a view {view.id!r}: a figure "
                                      "with no view of its own has one named after it")
             documents[figure.id] = document
-        # What a reader refuses (`LimelightPackage.checked`), refused here.
-        try:
-            check_figures(documents, {dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()})
-        except LimelightError as error:
-            raise ValueError(str(error)) from None
         return documents
 
     def figure_document(self, figure_id: str, *, held: Iterable[str] = ()) -> pfig.FigurePackage:
@@ -2479,13 +2471,12 @@ class LimelightProject:
         """The files the maps' layers draw from, by their path in the package."""
         return map_files((figure.id, self._figure_files[figure.id]) for figure in self._figures)
 
-    def _check_story_figure_views(self) -> None:
-        """Refuse a story that places a figure view the project does not have."""
-
-        problem = unknown_story_figure_views(
-            self.render_story_markdown(),
-            [view.id for _, view in self._figure_views],
-            [figure.id for figure in self._figures],
-        )
-        if problem is not None:
-            raise ValueError(f"{problem[0].upper()}{problem[1:]}: add one with add_figure_view(fig.view(id=...))")
+    def _check(self, documents: Mapping[str, pfig.FigurePackage]) -> None:
+        """Refuse what a reader would (`LimelightPackage.checked`), by the
+        same check, `semantic.check_package`: a figure that does not fit its
+        data, a story placing a view there is not."""
+        datasets = {dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()}
+        try:
+            check_package(self.manifest(), dict(documents), datasets, self.resolve_story().markdown)
+        except LimelightError as error:
+            raise ValueError(str(error)) from None
