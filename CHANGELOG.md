@@ -28,6 +28,8 @@ versions may break things.
 
 ### Changed
 
+- **A line or span drawn without a width is 1.5 points,** pfig's default
+  (a line was 2, a span's marker line 1.7).
 - **`add_figure_package` refuses with one error,** `FigurePackageError`,
   whatever about the package keeps it out (an id already in the project, a
   dataset to add first, a stale recording, a different control parameter).

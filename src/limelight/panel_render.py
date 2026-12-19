@@ -33,6 +33,8 @@ DEFAULT_RECT_ALPHA = 0.35
 DEFAULT_DECORATOR_COLOR = "#1f5f73"
 DEFAULT_SCATTER_EDGE_COLOR = "white"
 DEFAULT_SCATTER_EDGE_WIDTH = 0.45
+# pfig's default for a line and a span alike, in points.
+DEFAULT_LINE_WIDTH = 1.5
 
 
 def draw_line(
@@ -63,7 +65,7 @@ def draw_line(
         color=color,
         linestyle=linestyle or "-",
         marker=marker,
-        linewidth=2.0 if linewidth is None else linewidth,
+        linewidth=DEFAULT_LINE_WIDTH if linewidth is None else linewidth,
         drawstyle=MPL_DRAW_STYLES[draw_style or "straight"],
         alpha=1.0 if alpha is None else alpha,
     )
@@ -154,7 +156,7 @@ def draw_hspan_decorator(
             lower,
             color=line_color,
             linestyle=":",
-            linewidth=1.7 if linewidth is None else linewidth,
+            linewidth=DEFAULT_LINE_WIDTH if linewidth is None else linewidth,
             alpha=0.95 if alpha is None else alpha,
         )
         if label:
@@ -241,7 +243,7 @@ def draw_vspan_decorator(
             lower,
             color=line_color,
             linestyle=":",
-            linewidth=1.7 if linewidth is None else linewidth,
+            linewidth=DEFAULT_LINE_WIDTH if linewidth is None else linewidth,
             alpha=0.95 if alpha is None else alpha,
         )
         if label:

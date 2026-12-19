@@ -113,9 +113,9 @@ def test_the_draw_style_reaches_matplotlib(tmp_path: Path, draw_style: str | Non
     assert line.get_drawstyle() == expected
 
 
-def test_the_linewidth_reaches_matplotlib_and_defaults_to_two(tmp_path: Path) -> None:
+def test_the_linewidth_reaches_matplotlib_and_defaults_to_pfigs_one_and_a_half(tmp_path: Path) -> None:
     assert _drawn_line(_package_with_line(tmp_path / "set", linewidth=5.0)).get_linewidth() == 5.0
-    assert _drawn_line(_package_with_line(tmp_path / "unset")).get_linewidth() == 2.0
+    assert _drawn_line(_package_with_line(tmp_path / "unset")).get_linewidth() == 1.5
 
 
 def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
@@ -142,3 +142,16 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
     axes.figure.canvas.draw()
     labels = [label.get_text() for label in axes.get_yticklabels() if label.get_text()]
     assert {"1", "2", "5", "10", "20", "50", "100"} <= set(labels)
+
+
+def test_a_span_line_defaults_to_the_line_width() -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    from matplotlib.figure import Figure as MplFigure
+
+    from limelight import panel_render
+
+    axes = MplFigure().add_subplot()
+    assert panel_render.draw_vspan_decorator(axes, (1.0, 1.0)).get_linewidth() == 1.5
+    assert panel_render.draw_hspan_decorator(axes, (1.0, 1.0)).get_linewidth() == 1.5
