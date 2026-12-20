@@ -160,7 +160,7 @@ def test_a_report_with_a_discrete_parameter_without_a_default_validates(tmp_path
     project.add_view(view_of(project, 'f', id='f-view'))
     project.set_story_markdown("@figure(f-view)\n", base_dir=tmp_path)
     from limelight.reader import open_limelight
-    from limelight.semantic import check_figures
+    from limelight.checks import check_figures
 
     with open_limelight(project.write(tmp_path / "r.llf")) as package:
         check_figures(package.figures(), package.datasets())

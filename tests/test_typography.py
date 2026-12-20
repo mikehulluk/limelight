@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from limelight.app import LimelightRuntime, story_typography_css
+from limelight.runtime import LimelightRuntime, story_typography_css
 from limelight import manifest as project_manifest
 from limelight.cli import main as cli_main
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.story_markdown import figure_caption_markup
 from limelight.typography import (
     BOLD,
@@ -211,25 +211,25 @@ def test_overrides_come_from_the_settings_files_syntax_object() -> None:
 
 
 def test_the_runtime_resolves_a_token_from_the_settings_then_the_document(tmp_path: Path, monkeypatch) -> None:
-    from limelight import app
+    from limelight import runtime as runtime_module
 
-    monkeypatch.setattr(app, "load_settings", lambda: {"syntax": {"keyword": {"colour": "#7a3e9d"}}})
+    monkeypatch.setattr(runtime_module, "load_settings", lambda: {"syntax": {"keyword": {"colour": "#7a3e9d"}}})
     syntax = (SyntaxStyle("keyword", colour="#111111", weight=700),)
     package = _written(tmp_path, _project(typography=Typography(syntax=syntax)))
     with open_limelight(package) as opened:
-        runtime = app.LimelightRuntime(opened, opened.manifest())
+        runtime = runtime_module.LimelightRuntime(opened, opened.manifest())
     style = runtime.syntax_style("keyword")
     assert (style.colour, style.weight) == ("#7a3e9d", 700)
 
 
 def test_unusable_settings_syntax_is_refused(tmp_path: Path, monkeypatch) -> None:
-    from limelight import app
+    from limelight import runtime as runtime_module
 
-    monkeypatch.setattr(app, "load_settings", lambda: {"syntax": {"keyword": {"colour": "red"}}})
+    monkeypatch.setattr(runtime_module, "load_settings", lambda: {"syntax": {"keyword": {"colour": "red"}}})
     package = _written(tmp_path, _project())
     with open_limelight(package) as opened:
         with pytest.raises(LimelightError, match="limelight-setting.json"):
-            app.LimelightRuntime(opened, opened.manifest())
+            runtime_module.LimelightRuntime(opened, opened.manifest())
 
 
 def test_settings_are_read_from_the_config_folder_only(tmp_path: Path, monkeypatch) -> None:

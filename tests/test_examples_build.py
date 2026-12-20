@@ -16,9 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = REPO_ROOT / "examples"

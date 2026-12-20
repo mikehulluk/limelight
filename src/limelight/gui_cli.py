@@ -7,11 +7,53 @@ from typing import Sequence
 
 import seriessource as ss
 
-from .app import run_app
 from .logging_config import configure_logging
 from .errors import LimelightError
+from .reader import open_limelight
 
 logger = logging.getLogger("limelight.gui_cli")
+
+
+# The desktop app and the pdf command need Qt, which is the `gui` extra so
+# that a library-only install (a server building packages, say) stays small.
+GUI_MISSING_MESSAGE = (
+    "The Limelight desktop app and PDF export need PySide6, which is the `gui` extra: "
+    'install with `pip install "limelight-app[gui]"` (or `pip install -e ".[gui]"` from a checkout).'
+)
+
+
+def run_app(path: str | None = None, *, debug_timing: bool = False, dbg_server_port: int | None = None) -> None:
+    log_path = configure_logging()
+    logger.info("Starting Limelight app for %s; log file is %s", path, log_path)
+    try:
+        from .qt_app import prompt_for_package_path, run_qt_app
+    except ImportError as error:
+        logger.exception("Could not import Limelight Qt application dependencies")
+        raise LimelightError(GUI_MISSING_MESSAGE) from error
+
+    if path is None:
+        # Launching from a desktop shortcut passes no package, so ask for one.
+        path = prompt_for_package_path()
+        if path is None:
+            logger.info("No package selected; exiting")
+            return
+
+    logger.debug("Opening Limelight package %s", path)
+    package = open_limelight(path)
+    try:
+        logger.debug("Reading manifest for %s", package.path)
+        manifest, _ = package.checked()
+        logger.info("Launching Limelight Qt app for %s", package.path)
+        # The debug server implies --debug-timing: otherwise /timing has nothing to serve.
+        run_qt_app(
+            package,
+            manifest,
+            debug_timing=debug_timing or dbg_server_port is not None,
+            dbg_server_port=dbg_server_port,
+        )
+    finally:
+        logger.debug("Closing Limelight package %s", package.path)
+        package.close()
 
 
 def main(argv: Sequence[str] | None = None) -> int:

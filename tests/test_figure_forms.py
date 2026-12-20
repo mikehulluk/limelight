@@ -9,10 +9,10 @@ import pytest
 
 from conftest import package_figure
 from limelight import csv_dataset, Figure
-from limelight.app import LimelightRuntime, figure_controls
+from limelight.runtime import LimelightRuntime, figure_controls
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import ControlParameter, LimelightProject, Panel
 
 

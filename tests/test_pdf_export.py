@@ -11,7 +11,7 @@ from conftest import view_of
 from limelight import csv_dataset, Figure
 from pfig.mpl.source import TablePreview
 
-from limelight.app import TimingProbe
+from limelight.runtime import TimingProbe
 from limelight.geometry import PageGeometry, StorySpacing
 from limelight.typography import Typography, default_fonts
 from limelight import pdf_export

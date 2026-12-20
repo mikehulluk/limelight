@@ -17,9 +17,9 @@ import pytest
 from limelight import csv_dataset, Figure
 from pfig.mpl.source import table_view_column_alignment, table_view_column_formats, table_view_row_limit
 
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import column, LimelightProject
 
 

@@ -10,7 +10,7 @@ import pfig
 import pytest
 
 from limelight import cli, csv_dataset, Figure, LimelightProject, mpl_subplots, Panel
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 

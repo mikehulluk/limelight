@@ -13,7 +13,7 @@ from pathlib import Path
 import pfig
 
 from limelight import csv_dataset, Figure
-from limelight.app import LimelightRuntime, figure_view_caption_markup
+from limelight.runtime import LimelightRuntime, figure_view_caption_markup
 from limelight.reader import open_limelight
 from limelight.writer import LimelightProject
 from conftest import view_of

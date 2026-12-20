@@ -3,7 +3,7 @@
 A series that only changes at events (a balance, a rate) is drawn as steps,
 not as straight segments between the samples, which would show slopes that
 never happened. The tests reach the fields through the writer, the reader's
-flattened manifest, the semantic checks and the matplotlib renderer.
+flattened manifest, the package checks and the matplotlib renderer.
 """
 
 from __future__ import annotations
@@ -17,9 +17,9 @@ from matplotlib.figure import Figure
 
 from conftest import package_figure
 from limelight import csv_dataset, Figure as BuiltFigure
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import LimelightProject
 
 

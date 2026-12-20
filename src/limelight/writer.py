@@ -53,7 +53,7 @@ from . import manifest
 from .manifest import FrontMatter, MetadataEntry
 from .errors import LimelightError
 from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
-from .semantic import check_package
+from .checks import check_package
 from .signing import DocumentSignature, sign_document
 from .story_syntax import code_tokens_json
 from .typography import (
@@ -1380,7 +1380,7 @@ class LimelightProject:
 
     def _check(self, documents: Mapping[str, pfig.FigurePackage]) -> None:
         """Refuse what a reader would (`LimelightPackage.checked`), by the
-        same check, `semantic.check_package`: a figure that does not fit its
+        same check, `checks.check_package`: a figure that does not fit its
         data, a story placing a view there is not."""
         datasets = {dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()}
         check_package(self.manifest(), dict(documents), datasets, self.resolve_story().markdown)

@@ -21,9 +21,9 @@ from conftest import Reply
 from seriessource import signin
 
 from limelight import cli, Figure, hdf_dataset
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures, verify_datasets
+from limelight.checks import check_figures, verify_datasets
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.writer import hdf_column, LimelightProject
 

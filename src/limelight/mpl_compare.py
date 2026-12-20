@@ -199,7 +199,7 @@ def compare(
 
         # C -> D: the package, drawn as the app draws a figure to an image.
         from .figure_render import render_figure_view_png
-        from .app import LimelightRuntime
+        from .runtime import LimelightRuntime
         from .reader import open_limelight
 
         results: list[FigureComparison] = []

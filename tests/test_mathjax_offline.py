@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.typography import MATHS_FONTS
 from limelight.writer import LimelightProject

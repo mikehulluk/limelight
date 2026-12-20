@@ -237,7 +237,7 @@ def test_both_renderers_constrain_a_story_image_to_its_column() -> None:
     column in both.
     """
 
-    from limelight.app import STORY_IMAGE_CSS
+    from limelight.runtime import STORY_IMAGE_CSS
     from limelight.qt_app import _story_html
 
     assert "max-width: 100%" in STORY_IMAGE_CSS

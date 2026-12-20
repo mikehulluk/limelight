@@ -12,7 +12,7 @@ from limelight import cli, csv_dataset, metadata
 from limelight.manifest import loads
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import LimelightProject
 
 

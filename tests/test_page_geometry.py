@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from limelight.geometry import DEFAULT_BLOCK_GAP_MM, PageGeometry, StorySpacing
-from limelight.app import (
+from limelight.runtime import (
     story_rhythm_css,
     story_run_edge_css,
 )

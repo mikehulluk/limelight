@@ -24,7 +24,7 @@ from limelight import cli, mpl_capture, mpl_subplots
 from limelight.bundle import bundle
 from limelight.figure_package import FigurePackageError, read_figure_package
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import FigureContext, hdf_column, hdf_dataset, LimelightProject, PageGeometry
 
 N = 1000

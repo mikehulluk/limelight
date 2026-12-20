@@ -7,6 +7,17 @@ versions may break things.
 
 ## [Unreleased]
 
+### Changed: module layout (old → new)
+
+Modules are named for what they hold. A report script that imports from
+`limelight` needs no change.
+
+- `limelight.app` → `limelight.runtime`: it is the Qt-free
+  `LimelightRuntime`, not the app. `run_app` and `GUI_MISSING_MESSAGE` →
+  `limelight.gui_cli`, which starts the app.
+- `limelight.semantic` → `limelight.checks` (`check_package`,
+  `check_story`, `check_figures`, `verify_datasets`).
+
 ### Changed: capture and drawing are pfig.mpl's (old → new)
 
 Capturing a figure from matplotlib and drawing a figure package moved to

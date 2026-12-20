@@ -15,7 +15,7 @@ import pfig
 import pytest
 import seriessource as ss
 
-from limelight import csv_dataset, Figure, hdf_dataset, semantic
+from limelight import csv_dataset, Figure, hdf_dataset, checks
 from limelight.datasets import MAX_ARTIST_ROWS
 from limelight.errors import LimelightError
 from limelight.reader import LimelightPackage
@@ -71,7 +71,7 @@ def test_timeseries_artist_colours_round_trip_and_validate(tmp_path: Path) -> No
     assert artist.color == "#123456"
     assert artist.fill_color == "orange"
     assert artist.fill_alpha == 0.4
-    semantic.check_figures(figures, datasets)
+    checks.check_figures(figures, datasets)
 
 
 @pytest.mark.parametrize(
@@ -100,7 +100,7 @@ def test_a_line_artist_may_draw_an_hdf_dataset_of_up_to_a_million_rows(tmp_path:
     manifest, datasets, figures = _opened(_hdf_package(tmp_path, rows=MAX_ARTIST_ROWS))
     _line_on(figures, datasets, "bigseries", "value", "value")
 
-    semantic.check_figures(figures, datasets)
+    checks.check_figures(figures, datasets)
 
 
 def test_a_line_artist_over_a_million_rows_is_rejected(tmp_path: Path) -> None:
@@ -108,7 +108,7 @@ def test_a_line_artist_over_a_million_rows_is_rejected(tmp_path: Path) -> None:
     _line_on(figures, datasets, "bigseries", "value", "value")
 
     with pytest.raises(LimelightError, match="reads at most 1,000,000; draw it with a timeSeries artist"):
-        semantic.check_figures(figures, datasets)
+        checks.check_figures(figures, datasets)
 
 
 def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
@@ -122,7 +122,7 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
     _line_on(figures, datasets, "a", "x", "y")
 
     with pytest.raises(LimelightError, match="dataset 'a' has no column 'y'"):
-        semantic.check_figures(figures, datasets)
+        checks.check_figures(figures, datasets)
 
 
 def _csv_timeseries_package(tmp_path: Path, step, start) -> Path:
@@ -136,12 +136,12 @@ def _csv_timeseries_package(tmp_path: Path, step, start) -> Path:
 def test_a_timeseries_artist_may_draw_a_csv_dataset(tmp_path: Path) -> None:
     manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, "1 h", "2026-08-01T00:00:00Z"))
 
-    semantic.check_figures(figures, datasets)
+    checks.check_figures(figures, datasets)
 
 
 def test_a_timeseries_artist_may_draw_a_range_of_months(tmp_path: Path) -> None:
     manifest, datasets, figures = _opened(_csv_timeseries_package(tmp_path, "1 month", "2024-01"))
 
-    semantic.check_figures(figures, datasets)
+    checks.check_figures(figures, datasets)
 
 

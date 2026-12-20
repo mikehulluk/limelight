@@ -17,7 +17,7 @@ from limelight.figure_package import FigurePackageError
 from limelight import Figure
 from limelight.figure_package import read_figure_package
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import column, csv_dataset, LimelightProject, Panel, read_dataset, ViewBuilder, write_dataset
 
 N = 30

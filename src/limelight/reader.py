@@ -193,10 +193,10 @@ class LimelightPackage:
     def checked(self) -> tuple["Manifest", dict[str, Any]]:
         """Its manifest and datasets, the package checked whole (its figures
         against its datasets, its story against both:
-        `semantic.check_package`, which the writer runs too): what every
+        `checks.check_package`, which the writer runs too): what every
         reader of a package opens it for. A package that is not valid raises
         LimelightError."""
-        from .semantic import check_package
+        from .checks import check_package
 
         manifest = self.manifest()
         check_package(manifest, self.figures(), self.datasets(), self.story_markdown(manifest))

@@ -19,7 +19,7 @@ import pfig
 from matplotlib.figure import Figure as MatplotlibFigure
 from pfig.mpl.drawing import new_figure, render_figure_view
 
-from .app import CSS_PIXELS_PER_INCH, LimelightRuntime
+from .runtime import CSS_PIXELS_PER_INCH, LimelightRuntime
 from .typography import Typography, default_fonts, register_fonts_with_matplotlib
 
 _figure_typography_configured = False

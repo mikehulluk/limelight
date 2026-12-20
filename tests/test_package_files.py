@@ -21,7 +21,7 @@ from limelight import cli, Figure
 from limelight.bundle import bundle
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import LimelightProject, csv_dataset, hdf_column, hdf_dataset
 from conftest import view_of
 

@@ -55,11 +55,11 @@ def test_the_typography_tab_lists_the_fonts_and_the_face_each_style_really_gets(
 def test_the_typography_tab_lists_the_syntax_styles_and_where_each_comes_from(qt_app, tmp_path: Path, monkeypatch) -> None:
     from PySide6.QtWidgets import QTableWidget
 
-    from limelight import app
+    from limelight import runtime as runtime_module
     from limelight.qt_app import LimelightWindow, _typography_page
     from limelight.typography import SyntaxStyle, Typography
 
-    monkeypatch.setattr(app, "load_settings", lambda: {"syntax": {"keyword": {"colour": "#7a3e9d"}, "comment": {"italic": True}}})
+    monkeypatch.setattr(runtime_module, "load_settings", lambda: {"syntax": {"keyword": {"colour": "#7a3e9d"}, "comment": {"italic": True}}})
     syntax = (SyntaxStyle("variable.state", colour="#1f4e79", italic=True), SyntaxStyle("keyword", colour="#111111", weight=700))
     project = LimelightProject(title="Type", authors=["Test"], typography=Typography(syntax=syntax))
     project.set_story_markdown("# Heading\n\nBody text.\n", base_dir=Path("."))

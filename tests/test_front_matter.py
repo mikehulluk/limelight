@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from limelight import column, csv_dataset, Figure, FrontMatter, LimelightProject, PageGeometry
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.pdf_export import PrintedPage, _front_matter_typst, printed_page
 from limelight.reader import open_limelight
 from conftest import view_of

@@ -20,9 +20,9 @@ from limelight.errors import LimelightError
 import seriessource as ss
 
 from limelight import csv_dataset, Figure
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import column, LimelightProject
 
 # 2026-09-19T00:00:00Z = 1_789_776_000 s since the epoch = 20715 days.

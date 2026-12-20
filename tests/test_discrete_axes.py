@@ -4,7 +4,7 @@ A discrete axis numbers its categories 0, 1, 2... once for the whole axes,
 so every artist on it puts a category in the same place. The axis may fix
 the order of its categories; otherwise they follow first appearance. The
 tests reach the axis through the writer, the reader's flattened manifest,
-the semantic checks and the matplotlib renderer.
+the package checks and the matplotlib renderer.
 """
 
 from __future__ import annotations
@@ -18,9 +18,9 @@ from limelight.errors import LimelightError
 from matplotlib.figure import Figure
 
 from limelight import csv_dataset, Figure as BuiltFigure
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from conftest import package_figure
 from limelight.writer import LimelightProject, Panel
 

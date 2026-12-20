@@ -23,8 +23,8 @@ from pfig.mpl import CapturingDataset
 
 from limelight import LimelightProject, mpl_subplots
 from limelight.reader import open_limelight
-from limelight.app import LimelightRuntime
-from limelight.semantic import check_figures
+from limelight.runtime import LimelightRuntime
+from limelight.checks import check_figures
 
 
 @pytest.fixture(autouse=True)

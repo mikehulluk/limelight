@@ -9,7 +9,7 @@ import seriessource as ss
 from limelight import csv_dataset
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.semantic import verify_datasets
+from limelight.checks import verify_datasets
 from limelight.signing import (
     signature_from_json,
     generate_ed25519_keypair,

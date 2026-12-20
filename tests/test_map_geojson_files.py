@@ -79,7 +79,7 @@ SQUARE = {"type": "FeatureCollection", "features": [{"type": "Feature", "propert
 def _drawn_map(tmp_path: Path, **layer):
     import warnings
 
-    from limelight.app import LimelightRuntime
+    from limelight.runtime import LimelightRuntime
     from limelight.figure_render import static_figure_view
 
     shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)

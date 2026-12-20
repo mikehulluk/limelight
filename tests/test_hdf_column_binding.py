@@ -16,7 +16,7 @@ import seriessource as ss
 from limelight import Figure, hdf_dataset
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures, verify_datasets
+from limelight.checks import check_figures, verify_datasets
 from limelight.writer import hdf_column, LimelightProject
 
 

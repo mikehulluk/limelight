@@ -30,7 +30,7 @@ from pfig.mpl.source import (
     table_view_header_styles,
 )
 
-from .app import CSS_PIXELS_PER_INCH, LimelightRuntime, figure_label
+from .runtime import CSS_PIXELS_PER_INCH, LimelightRuntime, figure_label
 from .geometry import DEFAULT_PAGE_HEIGHT_MM, DEFAULT_PAGE_WIDTH_MM, MM_PER_INCH
 from .story_typst import (
     NOTE_COLOUR,

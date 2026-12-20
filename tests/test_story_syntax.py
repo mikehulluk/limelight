@@ -153,7 +153,7 @@ def test_code_tokens_are_written_declared_and_verified(tmp_path: Path) -> None:
 
     from limelight.errors import LimelightError
     from limelight.reader import open_limelight
-    from limelight.semantic import check_figures
+    from limelight.checks import check_figures
     from limelight.story_syntax import verify_code_tokens
 
     package = _package_with_code(tmp_path)
@@ -185,7 +185,7 @@ def test_the_writer_refuses_a_bad_id_a_repeat_or_a_bad_token() -> None:
 
 
 def test_a_labelled_code_block_is_set_in_its_styles_on_screen(tmp_path: Path) -> None:
-    from limelight.app import LimelightRuntime
+    from limelight.runtime import LimelightRuntime
     from limelight.reader import open_limelight
 
     with open_limelight(_package_with_code(tmp_path)) as opened:
@@ -207,7 +207,7 @@ def test_a_labelled_code_block_is_set_in_its_styles_on_screen(tmp_path: Path) ->
 def test_a_labelled_code_block_is_set_in_its_styles_in_the_pdf(tmp_path: Path) -> None:
     import typst
 
-    from limelight.app import LimelightRuntime
+    from limelight.runtime import LimelightRuntime
     from limelight.reader import open_limelight
     from limelight.story_typst import TypstPage, TypstSpacing, typst_preamble
     from limelight.typography import FONTS_DIR, Typography, default_fonts

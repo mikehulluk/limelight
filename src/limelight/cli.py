@@ -10,7 +10,7 @@ from typing import Any, Sequence
 
 import seriessource as ss
 
-from .app import LimelightRuntime
+from .runtime import LimelightRuntime
 from .logging_config import configure_logging
 from .manifest import Manifest
 from .metadata import metadata_entries
@@ -346,7 +346,7 @@ def _run_bundle(package: str, out: str | None, *, overwrite: bool) -> int:
 
 
 def _run_verify(paths: Sequence[str], *, allow_downloads: bool = False) -> int:
-    from .semantic import verify_datasets
+    from .checks import verify_datasets
 
     ss.downloads.mode("never")
     failed = False
@@ -467,7 +467,7 @@ def _run_pdf(
 
         from .pdf_export import PdfExportError, write_story_pdf
     except ImportError as error:
-        from .app import GUI_MISSING_MESSAGE
+        from .gui_cli import GUI_MISSING_MESSAGE
 
         print(f"pdf: {GUI_MISSING_MESSAGE} ({error})", file=sys.stderr)
         return 1

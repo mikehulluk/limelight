@@ -1,3 +1,7 @@
+"""The Qt-free runtime: a package opened for reading (`LimelightRuntime`), with
+its story parsed, its fonts resolved and its figures and datasets read. The
+app, `LL pdf` and the figure renderers all draw from one."""
+
 from __future__ import annotations
 
 import base64
@@ -17,10 +21,9 @@ from .geometry import PageGeometry, StorySpacing
 from pfig.mpl.data import column_cells
 from pfig.mpl.source import Source, _blanked, _format_cell
 from pfig.mpl.source import to_float as _to_float
-from .logging_config import configure_logging
 from .manifest import CodeTokens, FrontMatter, ImageAsset, Manifest
 from .errors import LimelightError
-from .reader import LimelightPackage, open_limelight
+from .reader import LimelightPackage
 from .story_markdown import (
     CAPTION_LABEL_CLASS,
     figure_caption_markup,
@@ -28,7 +31,7 @@ from .story_markdown import (
     parse_story_blocks,
     story_image_references,
 )
-from .semantic import check_story
+from .checks import check_story
 from .settings import load_settings
 from .story_syntax import CodeToken, parse_code_tokens
 from .typography import (
@@ -51,14 +54,6 @@ logger = logging.getLogger(__name__)
 timing_logger = logging.getLogger("limelight.timing")
 
 
-# The desktop app and the pdf command need Qt, which is the `gui` extra so
-# that a library-only install (a server building packages, say) stays small.
-GUI_MISSING_MESSAGE = (
-    "The Limelight desktop app and PDF export need PySide6, which is the `gui` extra: "
-    'install with `pip install "limelight-app[gui]"` (or `pip install -e ".[gui]"` from a checkout).'
-)
-
-
 def _syntax_overrides() -> tuple[SyntaxStyle, ...]:
     """The settings file's syntax styles; a file that cannot be read raises, as it does for `LL`."""
 
@@ -69,40 +64,6 @@ def _syntax_overrides() -> tuple[SyntaxStyle, ...]:
         return syntax_overrides_from_settings(settings)
     except (LimelightError, ValueError) as error:
         raise LimelightError(f"{settings_path()}: {error}") from None
-
-
-def run_app(path: str | None = None, *, debug_timing: bool = False, dbg_server_port: int | None = None) -> None:
-    log_path = configure_logging()
-    logger.info("Starting Limelight app for %s; log file is %s", path, log_path)
-    try:
-        from .qt_app import prompt_for_package_path, run_qt_app
-    except ImportError as error:
-        logger.exception("Could not import Limelight Qt application dependencies")
-        raise LimelightError(GUI_MISSING_MESSAGE) from error
-
-    if path is None:
-        # Launching from a desktop shortcut passes no package, so ask for one.
-        path = prompt_for_package_path()
-        if path is None:
-            logger.info("No package selected; exiting")
-            return
-
-    logger.debug("Opening Limelight package %s", path)
-    package = open_limelight(path)
-    try:
-        logger.debug("Reading manifest for %s", package.path)
-        manifest, _ = package.checked()
-        logger.info("Launching Limelight Qt app for %s", package.path)
-        # The debug server implies --debug-timing: otherwise /timing has nothing to serve.
-        run_qt_app(
-            package,
-            manifest,
-            debug_timing=debug_timing or dbg_server_port is not None,
-            dbg_server_port=dbg_server_port,
-        )
-    finally:
-        logger.debug("Closing Limelight package %s", package.path)
-        package.close()
 
 
 class TimingProbe:

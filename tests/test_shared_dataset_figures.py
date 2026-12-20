@@ -23,7 +23,7 @@ matplotlib.use("Agg")
 from limelight.figure_package import FigurePackageError
 from limelight import mpl_capture, mpl_subplots
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 from limelight.writer import (
     LimelightProject,
     column,

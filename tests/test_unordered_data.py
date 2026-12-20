@@ -19,9 +19,9 @@ import numpy as np
 import pytest
 
 from limelight import csv_dataset, Figure, LimelightProject, mpl_subplots, read_dataset, write_dataset
-from limelight.app import LimelightRuntime
+from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.semantic import check_figures
+from limelight.checks import check_figures
 
 
 ANGLES = np.linspace(0.0, 4.0 * math.pi, 50)
