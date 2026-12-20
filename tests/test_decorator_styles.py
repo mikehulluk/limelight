@@ -37,7 +37,7 @@ def _render(tmp_path: Path, *, lines=(), scatters=(), decorations=()) -> tuple[F
         check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        render_figure_view(runtime, figure, "fig")
+        render_figure_view(runtime, figure, figure="fig")
         return figure, runtime.figures["fig"].figure
 
 

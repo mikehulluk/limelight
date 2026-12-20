@@ -59,26 +59,39 @@ def parameter_signature(runtime: LimelightRuntime) -> tuple[tuple[str, str], ...
     ) + ((" debug", str(runtime.debug_ui)),)
 
 
+def figure_of(runtime: LimelightRuntime, *, figure: str | None, view: str | None) -> tuple[str | None, int | None]:
+    """The figure a view (by id) is of, and the view's number; or a figure
+    as written (by id), which has no number. Give one or neither."""
+    if view is None:
+        return figure, None
+    figure_id, _ = runtime.figure_view_by_id(view)
+    return figure_id, runtime.figure_view_number(view)
+
+
 class FigureViewWindow(QMainWindow):
+    """A figure in a window of its own: one of its views (`view`, by id),
+    or the figure as written (`figure`, by id)."""
+
     def __init__(
         self,
         runtime: LimelightRuntime,
-        figure_id: str,
         *,
-        figure_number: int | None = None,
-        figure_view_actions: Sequence[pfig.Action] = (),
-        on_closed: Callable[[str, int | None], None],
+        figure: str | None = None,
+        view: str | None = None,
+        on_closed: Callable[[str, str | None], None],
         on_parameter_changed: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
         self.runtime = runtime
+        figure_id, self.figure_number = figure_of(runtime, figure=figure, view=view)
+        assert figure_id is not None
         self.figure_id = figure_id
-        self.figure_number = figure_number
+        self.view_id = view
         self._on_closed = on_closed
         self.setWindowIcon(application_icon())
 
         figure_model = self.runtime.figures[figure_id].figure
-        title = self.runtime.figure_view_heading(figure_id, number=figure_number)
+        title = self.runtime.figure_view_heading(figure_id, number=self.figure_number)
         self.setWindowTitle(f"{title} - Limelight")
 
         content = QWidget()
@@ -96,11 +109,7 @@ class FigureViewWindow(QMainWindow):
         layout.addWidget(caption)
 
         self.setCentralWidget(content)
-        self.figure_view_panel.show_figure(
-            figure_id,
-            figure_number=figure_number,
-            figure_view_actions=figure_view_actions,
-        )
+        self.figure_view_panel.show_figure(figure=figure, view=view)
         self._open_at_figure_size()
 
     def _open_at_figure_size(self) -> None:
@@ -119,25 +128,9 @@ class FigureViewWindow(QMainWindow):
         scale = min(1.0, 0.9 * available.width() / max(1, hint.width()), 0.9 * available.height() / max(1, hint.height()))
         self.resize(int(hint.width() * scale), int(hint.height() * scale))
 
-    def apply_story_state(
-        self,
-        *,
-        figure_number: int | None = None,
-        figure_view_actions: Sequence[pfig.Action],
-    ) -> None:
-        self.figure_number = figure_number
-        title = self.runtime.figure_view_heading(self.figure_id, number=figure_number)
-        self.setWindowTitle(f"{title} - Limelight")
-        self.heading.setText(title)
-        self.figure_view_panel.show_figure(
-            self.figure_id,
-            figure_number=figure_number,
-            figure_view_actions=figure_view_actions,
-        )
-
     def closeEvent(self, event: Any) -> None:
         self.figure_view_panel.dispose()
-        self._on_closed(self.figure_id, self.figure_number)
+        self._on_closed(self.figure_id, self.view_id)
         super().closeEvent(event)
 
     def redraw(self) -> None:
@@ -156,9 +149,10 @@ class InteractiveFigureViewPanel(QWidget):
         super().__init__()
         self.runtime = runtime
         self.on_parameter_changed = on_parameter_changed
+        # What it shows: the figure, and the view of it by id (None for the
+        # figure as written).
         self.figure_id: str | None = None
-        self.figure_number: int | None = None
-        self.figure_view_actions: tuple[pfig.Action, ...] = ()
+        self.view_id: str | None = None
         self.parameter_signature: tuple[tuple[str, str], ...] = ()
         self._zoom_syncs: list[Any] = []
         self._hover_points: list[HoverPoint] = []
@@ -190,24 +184,17 @@ class InteractiveFigureViewPanel(QWidget):
         self.table.hide()
         layout.addWidget(self.table, stretch=1)
 
-    def show_figure(
-        self,
-        figure_id: str | None,
-        *,
-        figure_number: int | None = None,
-        figure_view_actions: Sequence[pfig.Action] = (),
-    ) -> None:
-        next_figure_view_actions = tuple(figure_view_actions)
+    def show_figure(self, *, figure: str | None = None, view: str | None = None) -> None:
+        """Show a view (`view`, by id) or a figure as written (`figure`, by id); neither shows nothing."""
+        figure_id, _ = figure_of(self.runtime, figure=figure, view=view)
         if (
             self.figure_id == figure_id
-            and self.figure_number == figure_number
-            and self.figure_view_actions == next_figure_view_actions
+            and self.view_id == view
             and self.parameter_signature == self._parameter_signature()
         ):
             return
         self.figure_id = figure_id
-        self.figure_number = figure_number
-        self.figure_view_actions = next_figure_view_actions
+        self.view_id = view
         self.redraw()
 
     def _toggle_debug_ui(self, enabled: bool) -> None:
@@ -277,11 +264,18 @@ class InteractiveFigureViewPanel(QWidget):
             width, height = _figure_natural_size_px(self.runtime, figure_model)
             self.figure.set_size_inches(width / CSS_PIXELS_PER_INCH, height / CSS_PIXELS_PER_INCH, forward=True)
             self.canvas.updateGeometry()
+        if self.figure_id is None:
+            self.figure.clear()
+            axes = self.figure.add_subplot(111)
+            axes.text(0.5, 0.5, "No figure selected", ha="center", va="center",
+                      fontproperties=self.runtime.figure_text().body)
+            axes.set_axis_off()
+            return
         render_figure_view(
             self.runtime,
             self.figure,
-            self.figure_id,
-            figure_view_actions=self.figure_view_actions,
+            figure=self.figure_id if self.view_id is None else None,
+            view=self.view_id,
             zoom_syncs=self._zoom_syncs,
             hover_sink=self._hover_points,
         )

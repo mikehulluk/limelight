@@ -43,7 +43,7 @@ def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str)
         check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        render_figure_view(runtime, figure, figure_id)
+        render_figure_view(runtime, figure, figure=figure_id)
         return figure, runtime.figures[figure_id].figure
 
 

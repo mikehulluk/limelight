@@ -103,7 +103,6 @@ class StoryFigureViewState:
     figure_view_id: str
     figure_id: str
     number: int | None = None
-    actions: tuple[pfig.Action, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -714,7 +713,6 @@ class LimelightRuntime(Source):
             figure_view_id=view.id,
             figure_id=figure_id,
             number=self.figure_view_number(view.id),
-            actions=view.actions,
         )
 
 

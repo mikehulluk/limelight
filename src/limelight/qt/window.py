@@ -124,7 +124,8 @@ class LimelightWindow(WindowTabs, QMainWindow):
         self._shown_once = False
         self._fetching_remote_data = False
         self.setWindowIcon(application_icon())
-        self.figure_view_windows: dict[tuple[str, int | None], FigureViewWindow] = {}
+        # Pop-out figure windows, by (figure id, view id): a view's own, or the figure as written's (None).
+        self.figure_view_windows: dict[tuple[str, str | None], FigureViewWindow] = {}
         self.table_view_windows: dict[tuple[str, str | None], "TableViewWindow"] = {}
         self._recent_paths: list[str] = load_recent_packages()
         self._busy_cursor_active = False

@@ -21,7 +21,8 @@ from limelight import LimelightProject, shade, ViewBuilder
 from conftest import edit_figure_document, package_figure, package_figures
 
 
-def _two_panel_package(tmp_path: Path) -> Path:
+def _two_panel_package(tmp_path: Path, *, zoom_on_panel: int | None = None) -> Path:
+    """A two-panel figure, "bode"; with a view "zoom" setting x to 2..50 on panel `zoom_on_panel`."""
     from limelight import Panel
 
     project = LimelightProject(title="Bode", authors=["Test"])
@@ -29,14 +30,17 @@ def _two_panel_package(tmp_path: Path) -> Path:
         id="src",
         columns={"f": [1.0, 10.0, 100.0], "mag": [0.0, -3.0, -20.0], "phase": [0.0, -45.0, -90.0]},
     ))
-    project.add_figure(BuiltFigure(
+    built = BuiltFigure(
         id="bode",
         title="Bode",
         panels=[
             Panel(artists=["mag"], data="src", x="f"),
             Panel(artists=["phase"], data="src", x="f"),
         ],
-    ))
+    )
+    if zoom_on_panel is not None:
+        built.view("zoom").xlim(2.0, 50.0, panel=zoom_on_panel)
+    project.add_figure(built)
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -50,7 +54,7 @@ def _render(package_dir: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
         check_figures(package.figures(), package.datasets())
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        render_figure_view(runtime, figure, figure_id)
+        render_figure_view(runtime, figure, figure=figure_id)
     return figure, runtime.figures[figure_id].figure
 
 
@@ -166,7 +170,7 @@ def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
         manifest = package.manifest()
         runtime = LimelightRuntime(package, manifest)
         figure = Figure()
-        render_figure_view(runtime, figure, "stack")
+        render_figure_view(runtime, figure, figure="stack")
 
     top, middle, bottom = figure.axes
     siblings = top.get_shared_x_axes().get_siblings(top)
@@ -452,9 +456,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
         rendered = Figure()
-        render_figure_view(
-            runtime, rendered, "fig", figure_view_actions=runtime.views[figure_view.id][1].actions
-        )
+        render_figure_view(runtime, rendered, view=figure_view.id)
     top, middle, bottom = rendered.axes
     assert middle.get_ylim() == (0.0, 10.0)
     assert bottom.get_ylim() == (-1.0, 1.0)
@@ -484,7 +486,7 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     from pfig.mpl.drawing import render_figure_view
 
 
-    package_dir = _two_panel_package(tmp_path)
+    package_dir = _two_panel_package(tmp_path, zoom_on_panel=panel)
     view_actions = ViewBuilder('bode', 'zoom').xlim(2.0, 50.0, panel=panel).build(["bode-plot", "bode-plot2"]).actions
     assert view_actions == (pfig.SetLimits(panel=f"bode-plot{'' if panel == 1 else panel}", axis="x",
                                            range=pfig.NumberRange(lower=2.0, upper=50.0)),)
@@ -492,8 +494,9 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
         manifest = package.manifest()
         assert {panel.id for panel in package.figures()["bode"].figure.panels} >= {a.panel for a in view_actions}
         runtime = LimelightRuntime(package, manifest)
+        assert runtime.views["zoom"] == ("bode", pfig.View(id="zoom", actions=view_actions))
         figure = Figure()
-        render_figure_view(runtime, figure, "bode", figure_view_actions=view_actions)
+        render_figure_view(runtime, figure, view="zoom")
 
     for axes in figure.axes:
         assert axes.get_xlim() == pytest.approx((2.0, 50.0))
@@ -516,17 +519,19 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     project.add_dataset(hdf_dataset(
         id="big", hdf5_path=h5, columns=[hdf_column("a", "/a"), hdf_column("b", "/b")]
     ))
-    project.add_figure(BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=[pfig.TimeSeries(data='big', y='a')], data='big', x='unused'), Panel(artists=[pfig.TimeSeries(data='big', y='b')], data='big', x='unused')]))
+    built = BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=[pfig.TimeSeries(data='big', y='a')], data='big', x='unused'), Panel(artists=[pfig.TimeSeries(data='big', y='b')], data='big', x='unused')])
+    built.view("window").xlim(1000, 2000)
+    project.add_figure(built)
     package_dir = project.write(tmp_path / "pkg.llf")
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest()
         top_id = package.figures()["stack"].figure.panels[0].id
         runtime = LimelightRuntime(package, manifest)
+        assert runtime.views["window"][1].actions == (
+            pfig.SetLimits(panel=top_id, axis="x", range=pfig.NumberRange(lower=1000, upper=2000)),)
         figure = Figure()
-        render_figure_view(
-            runtime, figure, "stack", figure_view_actions=[pfig.SetLimits(panel=top_id, axis="x", range=pfig.NumberRange(lower=1000, upper=2000))]
-        )
+        render_figure_view(runtime, figure, view="window")
         for axes in figure.axes:
             assert axes.get_xlim() == pytest.approx((1000.0, 2000.0))
             # Each series redrew for the window, not just the axis: no

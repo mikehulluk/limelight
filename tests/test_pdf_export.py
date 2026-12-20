@@ -33,7 +33,6 @@ from limelight.pdf_export import (
 class FakeFigureViewState:
     figure_id: str
     number: int | None = None
-    actions: tuple[pfig.Action, ...] = ()
     figure_view_id: str = "figure-view-0"
 
 
@@ -127,8 +126,8 @@ def rendered(monkeypatch) -> list[dict[str, Any]]:
 
     calls: list[dict[str, Any]] = []
 
-    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
-        calls.append({"figure_id": figure_id, "output_path": output_path, **kwargs})
+    def render_figure_pdf(runtime: Any, output_path: Path, **kwargs: Any) -> Path:
+        calls.append({"output_path": output_path, **kwargs})
         _write_tiny_pdf_figure(output_path, kwargs["width"], kwargs["height"])
         return output_path
 
@@ -203,7 +202,7 @@ def test_figures_are_laid_out_to_the_text_column(tmp_path, rendered):
     assert len(calls) == 1
     # 180 mm of column at CSS resolution, so a point in the figure is a point on the page.
     assert calls[0]["width"] == 680
-    assert calls[0]["figure_id"] == "populations"
+    assert calls[0]["view"] == "view-populations"
 
 
 def test_a_figure_taller_than_the_page_is_drawn_narrower_to_fit(tmp_path, rendered):
@@ -307,7 +306,7 @@ def test_unknown_figure_becomes_a_notice_instead_of_raising(tmp_path):
 
 
 def test_a_failing_figure_does_not_abort_the_document(tmp_path, monkeypatch):
-    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
+    def render_figure_pdf(runtime: Any, output_path: Path, **kwargs: Any) -> Path:
         raise ValueError("no data for you")
 
     monkeypatch.setattr(pdf_export, "render_figure_pdf", render_figure_pdf)
@@ -394,7 +393,7 @@ def test_the_story_is_written_to_a_pdf(tmp_path):
 def test_a_story_typst_cannot_set_is_an_export_error(tmp_path, monkeypatch):
     pytest.importorskip("typst")
 
-    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
+    def render_figure_pdf(runtime: Any, output_path: Path, **kwargs: Any) -> Path:
         output_path.write_bytes(b"not a pdf")
         return output_path
 
@@ -530,7 +529,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
 
 
 def test_figures_that_cannot_be_drawn_are_reported(tmp_path, monkeypatch):
-    def render_figure_pdf(runtime: Any, figure_id: str, output_path: Path, **kwargs: Any) -> Path:
+    def render_figure_pdf(runtime: Any, output_path: Path, **kwargs: Any) -> Path:
         raise ValueError("no data for you")
 
     monkeypatch.setattr(pdf_export, "render_figure_pdf", render_figure_pdf)

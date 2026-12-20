@@ -5,17 +5,16 @@ The viewer, the story's static figures and the PDF all draw through
 as its `Source`; what is limelight's is the type. `configure_figure_typography`
 registers the fonts limelight ships and sets matplotlib's baseline under them,
 once; `static_figure_view` registers a document's own fonts before it draws a
-view on a figure of its own. Nothing here imports Qt, so `LL pdf` needs no
+view (by its id) on a figure of its own. Nothing here imports Qt, so `LL pdf` needs no
 QApplication.
 """
 
 from __future__ import annotations
 
 import io
-from typing import Any, Sequence
+from typing import Any
 
 import matplotlib
-import pfig
 from matplotlib.figure import Figure as MatplotlibFigure
 from pfig.mpl.drawing import new_figure, render_figure_view
 
@@ -65,42 +64,42 @@ def configure_figure_typography() -> None:
 
 def static_figure_view(
     runtime: LimelightRuntime,
-    figure_id: str,
     *,
-    figure_view_actions: Sequence[pfig.Action],
+    figure: str | None = None,
+    view: str | None = None,
     parameter_values: dict[str, Any] | None,
     width: int,
     height: int,
     layout_dpi: float,
 ) -> MatplotlibFigure:
-    """One figure view drawn on a figure of its own, ``width`` by ``height`` pixels at ``layout_dpi``."""
+    """A view of a figure, by id (``view``), or a figure as written, by id
+    (``figure``), drawn on a figure of its own, ``width`` by ``height``
+    pixels at ``layout_dpi``. Give exactly one: pfig.mpl looks the view up
+    in ``runtime.views``. ``parameter_values`` are the control parameters'
+    values it is drawn with (the runtime's current ones when None); a view
+    fixes none."""
 
     configure_figure_typography()
     # The PDF renders without the app having registered the document's fonts.
     register_fonts_with_matplotlib(runtime.fonts, runtime.typography)
-    figure = new_figure(width, height, layout_dpi=layout_dpi)
-    render_figure_view(
-        runtime,
-        figure,
-        figure_id,
-        figure_view_actions=figure_view_actions,
-        parameter_values=parameter_values,
-    )
-    return figure
+    drawing = new_figure(width, height, layout_dpi=layout_dpi)
+    render_figure_view(runtime, drawing, figure=figure, view=view, parameter_values=parameter_values)
+    return drawing
 
 
 def render_figure_view_png(
     runtime: LimelightRuntime,
-    figure_id: str,
     *,
-    figure_view_actions: Sequence[pfig.Action] = (),
+    figure: str | None = None,
+    view: str | None = None,
     parameter_values: dict[str, Any] | None = None,
     width: int,
     height: int,
     layout_dpi: float = CSS_PIXELS_PER_INCH,
     dpi: int | None = None,
 ) -> bytes:
-    """Draw one figure view, ``width`` by ``height`` pixels, to PNG.
+    """Draw a view (``view``) or a figure as written (``figure``), ``width``
+    by ``height`` pixels, to PNG, as `static_figure_view` draws it.
 
     ``layout_dpi`` is what a point comes out as: at CSS_PIXELS_PER_INCH the
     labels are the story's text size, and a zoomed story passes a zoomed
@@ -110,10 +109,10 @@ def render_figure_view_png(
 
     start_time = runtime.timing.start()
     output_dpi = layout_dpi if dpi is None else dpi
-    figure = static_figure_view(
+    drawing = static_figure_view(
         runtime,
-        figure_id,
-        figure_view_actions=figure_view_actions,
+        figure=figure,
+        view=view,
         parameter_values=parameter_values,
         width=width,
         height=height,
@@ -121,12 +120,12 @@ def render_figure_view_png(
     )
 
     buffer = io.BytesIO()
-    figure.savefig(buffer, format="png", dpi=output_dpi)
+    drawing.savefig(buffer, format="png", dpi=output_dpi)
     runtime.timing.log(
         "story.static_figure_view.render",
         start_time,
         [
-            ("figure", figure_id),
+            ("view" if view is not None else "figure", view if view is not None else figure),
             ("width", width),
             ("height", height),
             ("dpi", output_dpi),

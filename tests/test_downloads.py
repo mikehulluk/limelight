@@ -137,7 +137,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
         runtime = LimelightRuntime(package, package.manifest())
         try:
             figure = MplFigure()
-            render_figure_view(runtime, figure, "f")
+            render_figure_view(runtime, figure, figure="f")
         finally:
             runtime.close()
     texts = [text.get_text() for axes in figure.axes for text in axes.texts]

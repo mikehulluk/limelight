@@ -45,7 +45,7 @@ def _drawn_axes(folder: Path):
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
         figure = Figure()
-        render_figure_view(runtime, figure, "fig")
+        render_figure_view(runtime, figure, figure="fig")
     [axes] = figure.axes
     return axes
 
@@ -159,7 +159,7 @@ def test_stacked_panels_number_a_shared_discrete_x_axis_once(tmp_path: Path) -> 
         manifest = package.manifest()
         check_figures(package.figures(), package.datasets())
         figure = Figure()
-        render_figure_view(LimelightRuntime(package, manifest), figure, "fig")
+        render_figure_view(LimelightRuntime(package, manifest), figure, figure="fig")
 
     top, bottom = figure.axes
     assert top.get_lines()[0].get_xdata().tolist() == [0.0, 1.0]
@@ -181,7 +181,7 @@ def test_stacked_panels_with_different_categories_are_not_linked(tmp_path: Path)
         manifest = package.manifest()
         check_figures(package.figures(), package.datasets())
         figure = Figure()
-        render_figure_view(LimelightRuntime(package, manifest), figure, "fig")
+        render_figure_view(LimelightRuntime(package, manifest), figure, figure="fig")
 
     top, bottom = figure.axes
     assert [label.get_text() for label in top.get_xticklabels()] == ["a", "b"]

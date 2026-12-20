@@ -159,10 +159,10 @@ def rasterize_large_artists(figure: Any, above_points: int | None) -> int:
 
 def render_figure_pdf(
     runtime: LimelightRuntime,
-    figure_id: str,
     output_path: Path,
     *,
-    figure_view_actions: Sequence[pfig.Action] = (),
+    figure: str | None = None,
+    view: str | None = None,
     parameter_values: dict[str, Any] | None = None,
     width: int,
     height: int,
@@ -170,7 +170,8 @@ def render_figure_pdf(
     rasterize_above_points: int | None = None,
     raster_dpi: int = 300,
 ) -> Path:
-    """Draw one figure view, ``width`` by ``height`` pixels at ``layout_dpi``, to a PDF.
+    """Draw a view (``view``, by id) or a figure as written (``figure``, by
+    id), ``width`` by ``height`` pixels at ``layout_dpi``, to a PDF.
 
     The PDF is the figure at its printed size, vector, with its fonts
     embedded in it, so the story's PDF can place it as it is. An artist with
@@ -183,26 +184,26 @@ def render_figure_pdf(
 
     from .figure_render import static_figure_view
 
-    figure = static_figure_view(
+    drawing = static_figure_view(
         runtime,
-        figure_id,
-        figure_view_actions=figure_view_actions,
+        figure=figure,
+        view=view,
         parameter_values=parameter_values,
         width=width,
         height=height,
         layout_dpi=layout_dpi,
     )
-    rasterized = rasterize_large_artists(figure, rasterize_above_points)
+    rasterized = rasterize_large_artists(drawing, rasterize_above_points)
     # TrueType rather than matplotlib's default Type 3, so the text in a
     # figure is text a reader can select and search. The dpi reaches only
     # what was rasterised.
     with matplotlib.rc_context({"pdf.fonttype": 42}):
-        figure.savefig(output_path, format="pdf", dpi=raster_dpi)
+        drawing.savefig(output_path, format="pdf", dpi=raster_dpi)
     runtime.timing.log(
         "story.static_figure_view.render_pdf",
         start_time,
         [
-            ("figure", figure_id),
+            ("view" if view is not None else "figure", view if view is not None else figure),
             ("width", width),
             ("height", height),
             ("rasterized", rasterized),
@@ -603,9 +604,8 @@ def _figure_image_typst(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     render_figure_pdf(
         runtime,
-        state.figure_id,
         output_path,
-        figure_view_actions=state.actions,
+        view=state.figure_view_id,
         parameter_values=dict(runtime.control_parameter_values),
         width=width,
         height=height,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import functools
 from typing import Any, Callable, Mapping, Sequence
 
-import pfig
 from PySide6.QtCore import (
     QPoint,
     Qt,
@@ -185,11 +184,7 @@ class StoryBlockPanel(QScrollArea):
         runtime: LimelightRuntime,
         *,
         on_parameter_changed: Callable[[], None] | None = None,
-        on_popout_requested: Callable[
-            [str, Sequence[str], Sequence[str], Sequence[pfig.Action]],
-            None,
-        ]
-        | None = None,
+        on_popout_requested: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__()
         self.runtime = runtime
@@ -304,11 +299,7 @@ class StoryBlockPanel(QScrollArea):
                             on_popout_requested=self.on_popout_requested,
                         ),
                     )
-                widget.set_figure(
-                    payload[1].figure_id,
-                    figure_number=payload[1].number,
-                    figure_view_actions=payload[1].actions,
-                )
+                widget.set_view(payload[1].figure_view_id)
                 widget.set_zoom(self._zoom)
                 widget.set_gap_padding(*self._figure_gap_padding_px())
                 section = section_by_block_index.get(payload[0])

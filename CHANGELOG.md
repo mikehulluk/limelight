@@ -106,6 +106,49 @@ limelight's are gone, and limelight imports pfig.mpl's.
   refused in from_hdf5's words ("... holds float64 values; status codes are
   integers").
 
+### Changed: a figure is drawn by its view's id (old → new)
+
+Every renderer takes the id of the view it draws, and looks the view up
+itself (`runtime.views`), instead of a figure id and the view's actions,
+which each caller dug out of the view. A figure as written (no view) is
+drawn by its figure id. Give exactly one of `figure=` and `view=`.
+
+- `pfig.mpl.drawing.render_figure_view(source, figure, figure_id,
+  figure_view_actions=...)` → `render_figure_view(source, fig, *,
+  figure=None, view=None, parameter_values=None, zoom_syncs=None,
+  hover_sink=None)`. It no longer draws "No figure selected" for a
+  `figure_id` of None: the app's figure panel does. An unknown view
+  draws "Unknown view: ...", as an unknown figure draws "Unknown figure:
+  ...". `pfig.mpl.draw(view=)` takes a view id only, not a `pfig.View`.
+- `figure_render.static_figure_view(runtime, figure_id, *,
+  figure_view_actions, ...)` → `static_figure_view(runtime, *,
+  figure=None, view=None, parameter_values, width, height, layout_dpi)`;
+  `render_figure_view_png(runtime, figure_id, *, figure_view_actions=(),
+  ...)` → `render_figure_view_png(runtime, *, figure=None, view=None,
+  ...)`; `pdf_export.render_figure_pdf(runtime, figure_id, output_path,
+  *, figure_view_actions=(), ...)` → `render_figure_pdf(runtime,
+  output_path, *, figure=None, view=None, ...)`.
+- **Control parameters are unchanged**: a view fixes no parameter values.
+  `parameter_values=` is still passed beside the view (the story's static
+  figures and the PDF pass a copy of `runtime.control_parameter_values`;
+  the interactive panels the runtime's own, by default).
+- `StoryFigureViewState.actions` is gone: a state's `figure_view_id` is
+  what is drawn.
+- The app (`limelight.qt`): `InteractiveFigureViewPanel.show_figure(
+  figure_id, *, figure_number=, figure_view_actions=)` →
+  `show_figure(*, figure=None, view=None)`, the panel keeping `figure_id`
+  and `view_id`; `FigureViewWindow(runtime, figure_id, *, figure_number=,
+  figure_view_actions=, on_closed=)` → `FigureViewWindow(runtime, *,
+  figure=None, view=None, on_closed=)`, its number the view's
+  (`apply_story_state` is gone); `StoryFigureViewPanel.set_figure(
+  figure_id, *, figure_number=, figure_view_actions=)` →
+  `set_view(view_id)`, and its `on_popout_requested` is called with the
+  view id. The story's render cache is keyed by (view id, parameter
+  values, size, layout dpi), and the pop-out windows by (figure id, view
+  id; None for the figure as written), not by (figure id, number): two
+  unnumbered views of a figure, or one and the figure as written, no
+  longer share one window.
+
 ### Changed: one interface (old → new)
 
 - **Figures are pfig's model.** `Figure` and `Panel` take pfig's classes

@@ -67,7 +67,7 @@ def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> MplFig
         manifest = package.manifest()
         check_figures(package.figures(), package.datasets())
         figure = MplFigure()
-        render_figure_view(LimelightRuntime(package, manifest), figure, figure_id)
+        render_figure_view(LimelightRuntime(package, manifest), figure, figure=figure_id)
     return figure
 
 

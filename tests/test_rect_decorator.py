@@ -88,7 +88,7 @@ def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
         runtime = LimelightRuntime(package, package.manifest())
         [(_, view)] = runtime.views.values()
         figure = Figure()
-        render_figure_view(runtime, figure, "fig", figure_view_actions=view.actions)
+        render_figure_view(runtime, figure, view=view.id)
     [axes] = figure.axes
 
     [box] = [artist for artist in axes.get_children() if isinstance(artist, Rectangle) and artist is not axes.patch]

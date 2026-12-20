@@ -44,7 +44,7 @@ def _drawn_line(folder: Path):
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
         figure = Figure()
-        render_figure_view(runtime, figure, "fig")
+        render_figure_view(runtime, figure, figure="fig")
     [axes] = figure.axes
     [line] = axes.get_lines()
     return line
@@ -114,7 +114,7 @@ def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
     with open_limelight(tmp_path / "pkg.llf") as package:
         runtime = LimelightRuntime(package, package.manifest())
         figure = Figure()
-        render_figure_view(runtime, figure, "fig")
+        render_figure_view(runtime, figure, figure="fig")
     [axes] = figure.axes
 
     assert axes.get_yscale() == "log"

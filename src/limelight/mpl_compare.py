@@ -210,7 +210,7 @@ def compare(
                 for number, (figure, (width, height)) in enumerate(zip(captured, sizes), start=1):
                     folder = out_dir / f"figure-{number}"
                     png = render_figure_view_png(
-                        runtime, figure.id, width=width, height=height, layout_dpi=dpi, dpi=dpi
+                        runtime, figure=figure.id, width=width, height=height, layout_dpi=dpi, dpi=dpi
                     )
                     (folder / "limelight.png").write_bytes(png)
                     mismatch = _difference(

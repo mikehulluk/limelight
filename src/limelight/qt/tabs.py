@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Sequence
+from typing import Any
 
-import pfig
 import seriessource as ss
 from pfig.mpl.source import to_float as _to_float
 from PySide6.QtCore import (
@@ -459,32 +458,19 @@ class WindowTabs:
             if section_id and self.story_blocks is not None:
                 self.story_blocks.scroll_to_section(section_id)
 
-    def _figure_target(
-        self, item: QTreeWidgetItem
-    ) -> tuple[str | None, int | None, tuple[dict[str, Any], ...]]:
-        """What a tree row stands for: a bare spec, or one view of it."""
+    def _figure_target(self, item: QTreeWidgetItem) -> tuple[str | None, str | None]:
+        """What a tree row stands for: a figure as written, by id, or one view of it."""
 
         figure_id = item.data(0, Qt.UserRole)
         figure_view_id = item.data(0, FIGURE_VIEW_ID_ROLE)
-        if not figure_id or figure_view_id is None:
-            return figure_id, None, ()
-
-        if figure_view_id not in self.runtime.views:
-            return figure_id, None, ()
-        return (
-            figure_id,
-            self.runtime.figure_view_number(figure_view_id),
-            self.runtime.views[figure_view_id][1].actions,
-        )
+        if not figure_id or figure_view_id is None or figure_view_id not in self.runtime.views:
+            return figure_id, None
+        return figure_id, figure_view_id
 
     def _show_selected_figure(self, item: QTreeWidgetItem) -> None:
-        figure_id, figure_number, figure_view_actions = self._figure_target(item)
+        figure_id, view_id = self._figure_target(item)
         if figure_id:
-            self._show_figure(
-                figure_id,
-                figure_number=figure_number,
-                figure_view_actions=figure_view_actions,
-            )
+            self._show_figure(figure_id, view=view_id)
 
     def _on_figure_selected(self) -> None:
         if self.figure_view_tree is None:
@@ -495,25 +481,13 @@ class WindowTabs:
         self._show_selected_figure(items[0])
 
     def _on_figure_double_clicked(self, item: QTreeWidgetItem, column: int) -> None:
-        figure_id, figure_number, figure_view_actions = self._figure_target(item)
+        figure_id, view_id = self._figure_target(item)
         if figure_id:
-            self._open_or_focus_figure(
-                figure_id,
-                figure_number=figure_number,
-                figure_view_actions=figure_view_actions,
-            )
+            self._open_or_focus_figure(figure_id, view=view_id)
 
-    def _popout_story_figure(
-        self,
-        figure_id: str,
-        figure_number: int | None,
-        figure_view_actions: Sequence[pfig.Action],
-    ) -> None:
-        self._open_or_focus_figure(
-            figure_id,
-            figure_number=figure_number,
-            figure_view_actions=figure_view_actions,
-        )
+    def _popout_story_figure(self, view_id: str) -> None:
+        figure_id, _ = self.runtime.figure_view_by_id(view_id)
+        self._open_or_focus_figure(figure_id, view=view_id)
 
     def _show_story_document(self) -> None:
         if self.story_blocks is None:
@@ -536,57 +510,35 @@ class WindowTabs:
                 ],
             )
 
-    def _show_figure(
-        self,
-        figure_id: str,
-        *,
-        figure_number: int | None = None,
-        figure_view_actions: Sequence[pfig.Action] = (),
-    ) -> None:
+    def _show_figure(self, figure_id: str, *, view: str | None = None) -> None:
+        """Show a figure in the Figures tab: one of its views, by id, or (no view) as written."""
         if self.figure_view_title is None or self.figure_view_caption is None or self.figure_view_panel is None:
             return
 
         figure_model = self.runtime.figures[figure_id].figure
-        self.figure_view_title.setText(
-            self.runtime.figure_view_heading(figure_id, number=figure_number)
-        )
+        number = None if view is None else self.runtime.figure_view_number(view)
+        self.figure_view_title.setText(self.runtime.figure_view_heading(figure_id, number=number))
         self.figure_view_caption.setText(figure_model.caption or "")
-        self.figure_view_panel.show_figure(
-            figure_id,
-            figure_number=figure_number,
-            figure_view_actions=figure_view_actions,
-        )
+        self.figure_view_panel.show_figure(figure=figure_id if view is None else None, view=view)
 
-    def _open_or_focus_figure(
-        self,
-        figure_id: str,
-        *,
-        figure_number: int | None = None,
-        figure_view_actions: Sequence[pfig.Action] | None = None,
-    ) -> None:
-        resolved_index = figure_number
-        figure_actions = tuple(
-            () if figure_view_actions is None else figure_view_actions
-        )
-        window_key = (figure_id, resolved_index)
+    def _open_or_focus_figure(self, figure_id: str, *, view: str | None = None) -> None:
+        """Open a figure in a window of its own, or bring its window up: one
+        of its views, by id, or (no view) the figure as written. Each has
+        its own window, kept by (figure id, view id)."""
+        window_key = (figure_id, view)
         window = self.figure_view_windows.get(window_key)
         if window is None:
             window = FigureViewWindow(
                 self.runtime,
-                figure_id,
-                figure_number=resolved_index,
-                figure_view_actions=figure_actions,
-                on_closed=lambda closed_id, closed_index: self.figure_view_windows.pop((closed_id, closed_index), None),
+                figure=figure_id if view is None else None,
+                view=view,
+                on_closed=lambda closed_id, closed_view: self.figure_view_windows.pop((closed_id, closed_view), None),
                 on_parameter_changed=self._on_parameter_changed,
             )
             window.resize(900, 650)
             self.figure_view_windows[window_key] = window
 
         window.show()
-        window.apply_story_state(
-            figure_number=resolved_index,
-            figure_view_actions=figure_actions,
-        )
         window.raise_()
         window.activateWindow()
 

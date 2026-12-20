@@ -151,7 +151,7 @@ def test_a_panel_names_each_kind_of_absence_once(runtime) -> None:
     from pfig.mpl.drawing import render_figure_view
 
     figure = Figure(figsize=(6, 3))
-    render_figure_view(runtime, figure, "both")
+    render_figure_view(runtime, figure, figure="both")
     [axes] = [a for a in figure.axes if a.get_legend() is not None]
     labels = [text.get_text() for text in axes.get_legend().get_texts()]
     # Both channels have bad reads, named once; row gaps are never marked.

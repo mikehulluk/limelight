@@ -74,6 +74,6 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
         runtime = LimelightRuntime(package, package.manifest())
         try:
             with pytest.raises(ValueError, match=r"^d: block 0 of .*d\.csv"):
-                render_figure_view(runtime, MplFigure(), "f")
+                render_figure_view(runtime, MplFigure(), figure="f")
         finally:
             runtime.close()

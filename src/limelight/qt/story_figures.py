@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Any, Callable
 
 import pfig
 from pfig.mpl.source import (
@@ -48,7 +48,8 @@ from .tables import STORY_TABLE_MAX_PX, is_table_view_figure, populate_table_wid
 logger = logging.getLogger(__name__)
 
 
-StaticFigureViewKey = tuple[str, int | None, str, tuple[tuple[str, str], ...], int, int, float]
+# A static render: the view, by id; the parameters' values (parameter_signature); its size and layout dpi.
+StaticFigureViewKey = tuple[str, tuple[tuple[str, str], ...], int, int, float]
 
 
 @dataclass(frozen=True)
@@ -76,8 +77,7 @@ class StaticFigureViewRenderTask(QRunnable):
         key: StaticFigureViewKey,
         runtime: LimelightRuntime,
         figure_id: str,
-        figure_number: int | None,
-        figure_view_actions: Sequence[pfig.Action],
+        view_id: str,
         parameter_values: dict[str, Any],
         width: int,
         height: int,
@@ -88,8 +88,7 @@ class StaticFigureViewRenderTask(QRunnable):
         self.key = key
         self.runtime = runtime
         self.figure_id = figure_id
-        self.figure_number = figure_number
-        self.figure_view_actions = tuple(figure_view_actions)
+        self.view_id = view_id
         self.parameter_values = dict(parameter_values)
         self.width = width
         self.height = height
@@ -101,8 +100,7 @@ class StaticFigureViewRenderTask(QRunnable):
         try:
             png_bytes = render_figure_view_png(
                 self.runtime,
-                self.figure_id,
-                figure_view_actions=self.figure_view_actions,
+                view=self.view_id,
                 parameter_values=self.parameter_values,
                 width=self.width,
                 height=self.height,
@@ -143,29 +141,16 @@ class StaticFigureViewRenderTask(QRunnable):
 
 
 def _static_figure_view_key(
-    figure_id: str,
+    view_id: str,
     *,
-    figure_number: int | None = None,
-    figure_view_actions: Sequence[pfig.Action],
     parameter_signature: tuple[tuple[str, str], ...],
     width: int,
     height: int,
     layout_dpi: float,
 ) -> StaticFigureViewKey:
-    return (
-        figure_id,
-        figure_number,
-        _figure_view_actions_signature(figure_view_actions),
-        parameter_signature,
-        width,
-        height,
-        layout_dpi,
-    )
-
-
-def _figure_view_actions_signature(actions: Sequence[pfig.Action]) -> str:
-    # pfig's model is frozen dataclasses of tuples: its repr says it whole.
-    return repr(tuple(actions))
+    # A view's id says what it draws: the cache is the story's, and a story
+    # is rebuilt, its cache with it, when its document is reloaded.
+    return (view_id, parameter_signature, width, height, layout_dpi)
 
 
 # A width change smaller than this, since the last render, keeps that render
@@ -181,11 +166,7 @@ class StoryFigureViewPanel(QWidget):
         image_cache: dict[StaticFigureViewKey, QPixmap],
         worker_pool: QThreadPool,
         on_parameter_changed: Callable[[], None] | None = None,
-        on_popout_requested: Callable[
-            [str, int | None, Sequence[pfig.Action]],
-            None,
-        ]
-        | None = None,
+        on_popout_requested: Callable[[str], None] | None = None,
         on_render_state: "Callable[[StoryFigureViewPanel, bool], None] | None" = None,
     ) -> None:
         super().__init__()
@@ -195,9 +176,10 @@ class StoryFigureViewPanel(QWidget):
         self.on_parameter_changed = on_parameter_changed
         self.on_popout_requested = on_popout_requested
         self.on_render_state = on_render_state
+        # The view it shows, by id, and the figure it is a view of, with its number.
+        self.view_id: str | None = None
         self.figure_id: str | None = None
         self.figure_number: int | None = None
-        self.figure_view_actions: tuple[pfig.Action, ...] = ()
         self.mode = "static"
         self._active = True
         self._render_request_id = 0
@@ -260,16 +242,13 @@ class StoryFigureViewPanel(QWidget):
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._show_context_menu_at_table)
 
-    def set_figure(
-        self,
-        figure_id: str,
-        *,
-        figure_number: int | None = None,
-        figure_view_actions: Sequence[pfig.Action],
-    ) -> None:
+    def set_view(self, view_id: str) -> None:
+        """Show a view of a figure, by its id."""
+        figure_id, _ = self.runtime.figure_view_by_id(view_id)
+        figure_number = self.runtime.figure_view_number(view_id)
+        self.view_id = view_id
         self.figure_id = figure_id
         self.figure_number = figure_number
-        self.figure_view_actions = tuple(figure_view_actions)
         figure_model = self.runtime.figure_model(figure_id)
         caption = (
             self.runtime.figure_view_caption_markup(figure_id, number=figure_number)
@@ -435,13 +414,9 @@ class StoryFigureViewPanel(QWidget):
         self._show_context_menu(self.table.mapToGlobal(position))
 
     def _popout(self) -> None:
-        if self.figure_id is None or self.on_popout_requested is None:
+        if self.view_id is None or self.on_popout_requested is None:
             return
-        self.on_popout_requested(
-            self.figure_id,
-            self.figure_number,
-            self.figure_view_actions,
-        )
+        self.on_popout_requested(self.view_id)
 
     def _explore_inline(self) -> None:
         if self.figure_id is None:
@@ -469,11 +444,7 @@ class StoryFigureViewPanel(QWidget):
         self.render_timer.stop()
         self.image_label.hide()
         self.plot_panel.show()
-        self.plot_panel.show_figure(
-            self.figure_id,
-            figure_number=self.figure_number,
-            figure_view_actions=self.figure_view_actions,
-        )
+        self.plot_panel.show_figure(view=self.view_id)
 
     def _show_context_menu_at_plot_panel(self, position: Any) -> None:
         if self.plot_panel is not None:
@@ -511,16 +482,14 @@ class StoryFigureViewPanel(QWidget):
         self.render_timer.start(delay_ms)
 
     def _render_static_image(self) -> None:
-        if not self._active or self.figure_id is None or self.mode != "static":
+        if not self._active or self.view_id is None or self.figure_id is None or self.mode != "static":
             return
 
         width, height = self._static_size()
         layout_dpi = CSS_PIXELS_PER_INCH * self._zoom
         parameters = parameter_signature(self.runtime)
         key = _static_figure_view_key(
-            self.figure_id,
-            figure_number=self.figure_number,
-            figure_view_actions=self.figure_view_actions,
+            self.view_id,
             parameter_signature=parameters,
             width=width,
             height=height,
@@ -551,8 +520,7 @@ class StoryFigureViewPanel(QWidget):
             key=key,
             runtime=self.runtime,
             figure_id=self.figure_id,
-            figure_number=self.figure_number,
-            figure_view_actions=self.figure_view_actions,
+            view_id=self.view_id,
             parameter_values=dict(self.runtime.control_parameter_values),
             width=width,
             height=height,
