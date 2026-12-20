@@ -16,7 +16,7 @@ import seriessource as ss
 from limelight import Figure, read_dataset, write_dataset
 from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
-from limelight.writer import csv_dataset, LimelightProject
+from limelight import csv_dataset, LimelightProject
 
 
 def _two_part_recording(folder: Path, *, second_start: str) -> Path:

@@ -21,7 +21,7 @@ from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import hline, hspan, LimelightProject, Panel, vline
+from limelight import hline, hspan, LimelightProject, Panel, vline
 
 
 def _render(tmp_path: Path, *, lines=(), scatters=(), decorations=()) -> tuple[Figure, pfig.Figure]:

@@ -1,10 +1,9 @@
+"""A report: `LimelightProject`, which holds its datasets, figures, views, story and settings, checks them as
+they are added, and writes the package (`write`)."""
+
 from __future__ import annotations
 
-import hashlib
-import logging
-import re
 import shutil
-from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,66 +11,33 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
 import pfig
-import seriessource as ss
-
-if TYPE_CHECKING:
-    from pfig.mpl import CapturingFigure, Preview
-
-from .images import (
-    DEFAULT_MAX_WIDTH,
-    ConvertedImage,
-    ImageConversionError,
-    convert_image,
-)
-from .geometry import PageGeometry, StorySpacing
-from pfig.mpl._values import axis_range, ordered, panel_axes_id, plain
-from pfig.mpl.build import (  # noqa: F401 - the writer API: a report's figures are built as a captured one is
+from pfig.mpl.build import (
     ControlParameter,
-    ControlParameterDataType,
     FigureParts,
-    ParameterDropdown,
-    ParameterMatch,
-    ParameterSlider,
-    TextOption,
     ViewBuilder,
-    arrow,
     figure_document,
-    hline,
-    hspan,
-    lowered,
-    shade,
-    unique_views,
-    used_datasets,
-    used_parameters,
-    vline,
-    vspan,
 )
 
-from .datasets import Dataset, HdfColumn, column, as_dataset, csv_dataset, hdf_column, hdf_dataset, read_dataset, save_dataset, write_dataset  # noqa: F401 - the writer API
-from .package_io import replacing, write_zip
 from . import manifest
-from .manifest import FrontMatter, MetadataEntry
-from .errors import LimelightError
-from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
+from .assets import BundledFontFace, DeclaredImage, ImageAsset, ResolvedStory, StoryImages, bundled_font, resolve_story
+from .builders import Figure, map_files
 from .checks import check_package
-from .signing import DocumentSignature, sign_document
+from .datasets import Dataset, as_dataset, save_dataset
+from .errors import LimelightError
+from .geometry import PageGeometry, StorySpacing
+from .images import DEFAULT_MAX_WIDTH
+from .manifest import FrontMatter, MetadataEntry
+from .package_io import replacing, write_zip
+from .reader import MANIFEST_NAME, PACKAGE_SUFFIXES, ZIP_SUFFIXES, figure_document_path
 from .story_syntax import code_tokens_json
 from .typography import (
-    REGULAR,
     Typography,
     builtin_fonts,
-    is_variable_font,
-)
-from .story_markdown import (
-    ImageWidthError,
-    numbered_story_items,
-    resolve_cross_references,
-    rewrite_image_destinations,
-    story_image_references,
-    unparsed_attribute_text,
 )
 
-logger = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    from pfig.mpl import CapturingFigure
+
 
 # Where a package holds its story.
 STORY_PATH = "story/index.md"
@@ -102,494 +68,6 @@ def _code_tokens_path(code_id: str) -> str:
     from .story_syntax import CODE_TOKENS_DIR
 
     return f"{CODE_TOKENS_DIR}/{code_id}.json"
-
-
-# The resolution of a figure's preview raster. One standard value, in place of
-# a dpi picked ad hoc per figure; named like images.DEFAULT_MAX_WIDTH.
-DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI = 150
-
-
-@dataclass(frozen=True)
-class FigureContext:
-    """What a figure needs to render itself before there is necessarily a project to ask.
-
-    ``page`` sizes a preview to the column it will sit in, ``typography``
-    makes it look like the finished figure rather than matplotlib's defaults,
-    ``preview_dpi`` is the preview raster's resolution, and
-    ``draft_watermark`` stamps the preview "DRAFT".
-
-    The watermark is on whichever way the context was made: a preview is
-    never the deliverable (the real rendering is drawn from the figure's
-    spec and data), whether or not a project was in hand. Turn it off with
-    ``dataclasses.replace(context, draft_watermark=False)``.
-
-    Being plain data, one context can be declared once and imported by every
-    figure script of a report that wants its previews to match its page.
-    """
-
-    page: PageGeometry = PageGeometry()
-    typography: Typography = Typography()
-    preview_dpi: int = DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI
-    draft_watermark: bool = True
-
-    def __post_init__(self) -> None:
-        if self.preview_dpi <= 0:
-            raise ValueError(f"preview_dpi must be more than zero, not {self.preview_dpi}")
-
-    @classmethod
-    def from_project(cls, project: "LimelightProject") -> "FigureContext":
-        """The page and typography ``project`` uses, with the default dpi and watermark."""
-        return cls(page=project.page, typography=project.typography)
-
-    def preview(self) -> "Preview":
-        """How a figure package's preview is drawn in this context
-        (`pfig.mpl.Preview`): to the page's printed column, in its
-        typography's type (its fonts registered with matplotlib now), at
-        `preview_dpi`, stamped DRAFT when `draft_watermark`. What
-        `fig.write_pfig(path, preview=...)` takes."""
-        from pfig.mpl import Preview
-
-        from .figure_render import configure_figure_typography
-        from .pdf_export import PrintedPage, FALLBACK_PAGE_WIDTH_MM
-        from .typography import builtin_fonts, figure_text, register_fonts_with_matplotlib, resolve_fonts
-        from .manifest import BuiltinSource, Font
-
-        configure_figure_typography()
-        fonts = resolve_fonts((Font(id=font_id, family=builtin_fonts()[font_id].family, source=BuiltinSource())
-                               for font_id in self.typography.font_ids() if font_id in builtin_fonts()), None)
-        register_fonts_with_matplotlib(fonts, self.typography)
-        page = PrintedPage(
-            width_mm=self.page.width_mm if self.page.width_mm is not None else FALLBACK_PAGE_WIDTH_MM,
-            height_mm=self.page.height_mm,
-            margin_lr_mm=self.page.margin_lr_mm,
-            margin_tb_mm=self.page.margin_tb_mm,
-        )
-        return Preview(column_px=page.content_width_px, dpi=self.preview_dpi,
-                       text=figure_text(self.typography, fonts), draft=self.draft_watermark)
-
-
-@dataclass(frozen=True)
-class BundledFontFace:
-    """One static file of a font the package carries: one weight, upright or italic."""
-
-    source_path: Path
-    weight: int = REGULAR
-    italic: bool = False
-
-
-@dataclass(frozen=True)
-class SourceProvenance:
-    """Where a dataset came from, as its recording's `provenance` says."""
-
-    origin: str | None = None
-    release_date: str | None = None
-    url: str | None = None
-
-
-def _sign_all(content: bytes, signers: Sequence[tuple[str, bytes]]) -> list[DocumentSignature]:
-    return [sign_document(content, signer=name, private_key_bytes=private_key) for name, private_key in signers]
-
-
-def _is_remote_reference(source: str) -> bool:
-    lowered = source.lower()
-    return lowered.startswith(("http://", "https://", "data:", "//"))
-
-
-def _first_set(*values: int | None) -> int:
-    for value in values:
-        if value is not None:
-            return value
-    raise ValueError("No value was set")
-
-
-def _slugify_image_stem(stem: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-")
-    return slug or "image"
-
-
-def _image_id_from_source(source: str) -> str:
-    """The default id for an image nobody declared explicitly.
-
-    Derived from the reference as written so it is predictable enough to use as
-    a cross-reference anchor without reaching for add_image().
-    """
-
-    return _slugify_image_stem(Path(source).stem)
-
-
-@dataclass(frozen=True)
-class _DeclaredImage:
-    """Settings `add_image` pinned for one source file.
-
-    Declaring an image does not put it in the package by itself. The story
-    document is the dependency list, and discovery walks it; this only says
-    what to do when a particular source turns up.
-    """
-
-    id: str
-    source_path: Path
-    path: str | None
-    max_width: int | None
-    format: str | None
-    quality: int | None
-    display_width: "pfig.Millimetres | pfig.Percent | None"
-
-
-@dataclass(frozen=True)
-class ResolvedStory:
-    """A story document as it will be packaged.
-
-    Image references have been rewritten to their packaged paths, numbers have
-    been assigned from story order, and the signatures cover the rewritten
-    bytes rather than what the author wrote.
-    """
-
-    markdown: str
-    assets: list["ImageAsset"]
-    signatures: list[DocumentSignature]
-
-
-@dataclass
-class ImageAsset:
-    """One image bundled into a package, with, from an SVG, the SVG to print.
-
-    ``source_path`` is the file the author edited; ``path`` is where the
-    converted copy lands in the package. The two are unrelated by design: an
-    author organises a source tree for editing, and the project decides the
-    package layout.
-    """
-
-    id: str
-    source_path: Path
-    path: str
-    converted: ConvertedImage
-    display_width: "pfig.Millimetres | pfig.Percent | None" = None
-
-    @property
-    def svg_path(self) -> str | None:
-        if self.converted.svg_data is None:
-            return None
-        return Path(self.path).with_suffix(".svg").as_posix()
-
-    def write_asset_file(self, package_root: Path) -> None:
-        target = package_root / self.path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(self.converted.data)
-        if self.converted.svg_data is not None:
-            (package_root / self.svg_path).write_bytes(self.converted.svg_data)
-
-    def entry(self) -> manifest.ImageAsset:
-        """The image as the manifest declares it."""
-        return manifest.ImageAsset(
-            id=self.id,
-            path=self.path,
-            format=self.converted.format,
-            display_width=self.display_width,
-            svg_path=self.svg_path,
-        )
-
-
-# --- panels and figures ------------------------------------------------------------
-
-
-Frame = tuple[float, float, float, float]
-"""A panel's exact place in its figure: (left, bottom, width, height), each a
-fraction of the figure, as matplotlib's `add_axes` takes them."""
-
-# What a panel draws, in its order: pfig's artists.
-Artist = pfig.Line | pfig.Scatter | pfig.Stem | pfig.TimeSeries | pfig.Image
-
-
-def _with_limits(axis: pfig.Axis, limits: tuple[Any, Any] | None, name: str) -> pfig.Axis:
-    if limits is None:
-        return axis
-    if isinstance(axis, pfig.DiscreteAxis):
-        raise ValueError(f"a discrete axis takes no limits: {name}lim= is for a number line or a time axis")
-    return replace(axis, limits=ordered(axis_range(name, *limits)))
-
-
-@dataclass(kw_only=True)
-class Panel:
-    """One panel of a figure, built into pfig's `Panel`.
-
-    `artists` are pfig's (`pfig.Line`, `pfig.Scatter`, `pfig.Stem`,
-    `pfig.TimeSeries`, `pfig.Image`), drawn in the order given, or a line's
-    shorthand: a column's name, or a (column, label) pair. `data` and `x`
-    are the dataset and the x column for an artist that names neither (its
-    `data=None`, its `x=None`), so a panel says them once.
-
-    `x_axis` and `y_axis` are pfig's axes; a panel given no `x_axis` gets
-    one from its x column when its figure is added (a time axis for moments
-    and days, a number line for anything else), and one given no `y_axis` a
-    number line labelled "Value". `xlim` and `ylim` show (lower, upper) on
-    an axis, and `decorations` are drawn over the artists (`vline`,
-    `vspan`, `shade`, `arrow`, ...).
-
-    Panels without a `frame` are stacked top to bottom in the order they
-    are given, each `height` tall relative to the others (all 1 by default);
-    a `frame` places the panel exactly instead. Panels whose x axes name no
-    `share_group` pan and zoom together; y axes are linked only when they
-    name the same `share_group`.
-    """
-
-    artists: Sequence["str | tuple[str, str] | Artist"] = ()
-    data: str | None = None
-    x: str | None = None
-    x_axis: pfig.Axis | None = None
-    y_axis: pfig.Axis | None = None
-    xlim: tuple[Any, Any] | None = None
-    ylim: tuple[Any, Any] | None = None
-    decorations: Sequence[Any] = ()
-    title: str | None = None
-    caption: str | None = None
-    id: str | None = None
-    height: float | None = None
-    frame: "Frame | pfig.Frame | None" = None
-    # False leaves the panel's legend out; unset, it has one whenever an
-    # artist on it is labelled.
-    legend: bool | None = None
-
-    def bound_artists(self) -> list[Any]:
-        """Its artists as pfig's, each with the panel's `data` and `x` where it names none."""
-        artists = []
-        for item in self.artists:
-            if isinstance(item, tuple):
-                item = pfig.Line(data=self.data, y=item[0], label=item[1], x=self.x or None)
-            elif isinstance(item, str):
-                item = pfig.Line(data=self.data, y=item, label=item, x=self.x or None)
-            elif not isinstance(item, (pfig.Line, pfig.Scatter, pfig.Stem, pfig.TimeSeries, pfig.Image)):
-                raise TypeError(f"a panel's artist is pfig's Line, Scatter, Stem, TimeSeries or Image (or a line's "
-                                f"column name), not {type(item).__name__}")
-            changes: dict[str, Any] = {}
-            if item.data is None:
-                changes["data"] = self.data
-            if hasattr(item, "x") and item.x is None and self.x:
-                changes["x"] = self.x
-            artists.append(replace(item, **changes) if changes else item)
-        return artists
-
-    def build(self, panel_id: str, *, x_axis: pfig.Axis | None = None) -> pfig.Panel:
-        """The panel as pfig's model, called `panel_id` unless it names its
-        own `id`; `x_axis` is the one inferred for it when it gives none."""
-        frame = self.frame
-        if frame is not None and not isinstance(frame, pfig.Frame):
-            left, bottom, width, height = (plain(item) for item in frame)
-            frame = pfig.Frame(left=left, bottom=bottom, width=width, height=height)
-        x = self.x_axis or x_axis or pfig.ContinuousAxis(label=self.x)
-        y = self.y_axis or pfig.ContinuousAxis(label="Value")
-        return pfig.Panel(
-            id=self.id or panel_id, x=_with_limits(x, self.xlim, "x"), y=_with_limits(y, self.ylim, "y"),
-            artists=self.bound_artists(), decorations=list(self.decorations), title=self.title,
-            caption=self.caption, legend=self.legend, height=plain(self.height), frame=frame)
-
-
-def _places_time(spec: ss.RecordingSpec, x: str | None, y: str) -> bool:
-    """Whether column `x` of `spec` - for none, the x of the table holding
-    `y` - is of moments or days: what a time axis places. False for a column
-    there is not, which writing refuses."""
-    try:
-        if not x:
-            return ss.axis_kind(spec.table_of(y)) in ("utc", "dates")
-        return spec.column(x).dtype in ("datetime", "date", "calendarPeriod")
-    except KeyError:
-        return False
-
-
-def inferred_x_axis(panel: Panel, datasets: Mapping[str, Dataset]) -> pfig.Axis:
-    """The x axis of a panel given none, from what its first artist's x
-    column places: a time axis for moments and days, a number line for
-    anything else (elapsed time included). The column is the artist's x,
-    or for none its table's x, in its dataset; a dataset not in `datasets`
-    gets a number line, which writing then checks."""
-    # An image is placed by its own coordinates, not a column.
-    artists = [artist for artist in panel.bound_artists() if not isinstance(artist, pfig.Image)]
-    if artists:
-        first = artists[0]
-        dataset = datasets.get(first.data) if first.data is not None else None
-        if dataset is not None and _places_time(dataset.spec, getattr(first, "x", None), first.y):
-            return pfig.TimeAxis(label=panel.x)
-    return pfig.ContinuousAxis(label=panel.x)
-
-
-def _map_with_files(figure_id: str, map_: pfig.Map | None, *, read: bool = True) -> tuple[pfig.Map | None, dict[str, bytes]]:
-    """The map with each layer's `file`, a `.geojson` file on disk, named as
-    a package holds it (`maps/<its name>`), and, with `read`, those files."""
-    if map_ is None:
-        return None, {}
-    files: dict[str, bytes] = {}
-    layers = []
-    for layer in map_.layers:
-        source = Path(layer.file)
-        if source.suffix != ".geojson":
-            raise ValueError(f"figure {figure_id!r}: a GeoJSON layer's file is a .geojson file, not {source.name!r}")
-        path = f"maps/{source.name}"
-        if read:
-            content = source.read_bytes()
-            if files.get(path, content) != content:
-                raise ValueError(f"figure {figure_id!r}: two different layers' files are both called {source.name!r}")
-            files[path] = content
-        layers.append(replace(layer, file=path))
-    return replace(map_, layers=layers), files
-
-
-class Figure:
-    """A figure written with pfig's model - panels, a table or a map, and
-    forms - made without a project, as a captured figure is.
-
-    `panels` are `Panel`s; `table` a `pfig.Table`; `map` a `pfig.Map`, each
-    of whose layers names its `.geojson` file on disk (read when the figure
-    is added or written, and held as `maps/<its name>`); `size` a
-    `pfig.Size`; `forms` `pfig.Form`s, whose controls are made by
-    `parameter.dropdown()` and `.slider()`. A figure is panels, one table or
-    one map.
-
-    `datasets` are what it draws from: datasets shared between build steps
-    (an `.ssrec` path, or one read with `read_dataset`), which the figure
-    refers to, and datasets of its own (`csv_dataset`, `hdf_dataset`). A
-    figure step writes it as a figure package, `fig.write_pfig(path)`; a
-    report adds it with `project.add_figure(fig)`, which adds its datasets
-    and views too.
-
-        summary = read_dataset("_build/data/summary.ssrec")
-        fig = Figure(id="summary", title="Summary", table=pfig.Table(data=summary.id), datasets=[summary])
-        fig.write_pfig("_build/figures/summary.pfig")
-
-    `Figure.line(...)` is the figure of one panel, said on the call. What
-    pfig's format refuses is refused here (ValueError).
-    """
-
-    def __init__(
-        self,
-        *,
-        id: str,
-        title: str,
-        panels: Sequence[Panel] = (),
-        table: pfig.Table | None = None,
-        map: pfig.Map | None = None,
-        caption: str | None = None,
-        size: pfig.Size | None = None,
-        forms: Sequence[pfig.Form] = (),
-        datasets: Sequence[Any] = (),
-    ) -> None:
-        for panel in panels:
-            if not isinstance(panel, Panel):
-                raise TypeError(f"figure {id!r}: a panel is a limelight Panel, not {type(panel).__name__}")
-        self.id = id
-        self.title = title
-        self.panels = list(panels)
-        self.table = table
-        self.map = map
-        self.caption = caption
-        self.size = size
-        self.forms = list(forms)
-        self.datasets = [as_dataset(dataset) for dataset in datasets]
-        # The views registered with `view(...)`, in order.
-        self.views: list[ViewBuilder] = []
-        # What the format refuses, refused now, with the x axes as they would be.
-        self.build({dataset.id: dataset for dataset in self.datasets}, read=False)
-
-    @classmethod
-    def line(
-        cls,
-        *,
-        id: str,
-        title: str,
-        data: Any,
-        x: str,
-        artists: Sequence["str | tuple[str, str] | Artist"] = (),
-        caption: str | None = None,
-        x_axis: pfig.Axis | None = None,
-        y_axis: pfig.Axis | None = None,
-        xlim: tuple[Any, Any] | None = None,
-        ylim: tuple[Any, Any] | None = None,
-        decorations: Sequence[Any] = (),
-        forms: Sequence[pfig.Form] = (),
-        size: pfig.Size | None = None,
-        datasets: Sequence[Any] = (),
-    ) -> "Figure":
-        """A figure of one panel, drawn from one dataset: `data` is its id, or
-        the dataset itself (or its `.ssrec` path), which the figure then draws
-        from. The rest are the panel's (`Panel`)."""
-        named = isinstance(data, str) and not data.endswith(".ssrec")  # a dataset's id
-        given = [] if named else [as_dataset(data)]
-        panel = Panel(artists=list(artists), data=data if named else given[0].id, x=x, x_axis=x_axis,
-                      y_axis=y_axis, xlim=xlim, ylim=ylim, decorations=list(decorations))
-        return cls(id=id, title=title, panels=[panel], caption=caption, size=size, forms=forms,
-                   datasets=[*given, *datasets])
-
-    def panel_ids(self) -> list[str]:
-        """The id of each panel, in order, as the figure carries it: its own,
-        or one named after the figure (`<figure>-plot`, `<figure>-plot2`, ...)."""
-        return [panel.id or panel_axes_id(self.id, number) for number, panel in enumerate(self.panels, start=1)]
-
-    def view(self, id: str) -> ViewBuilder:
-        """A new view of this figure, called `id`, registered on it: `.xlim()`,
-        `.vline()`, `.shade()`, ... chained."""
-        view = ViewBuilder(self.id, id)
-        self.views.append(view)
-        unique_views(self.views, self.id)
-        return view
-
-    def build(self, datasets: Mapping[str, Dataset], *,
-              read: bool = True) -> tuple[pfig.Figure, dict[str, ControlParameter], dict[str, bytes]]:
-        """The figure as pfig's model, with each panel's x axis inferred from
-        `datasets` where it gives none; the parameters its controls and
-        matches carry; and the files its map draws (read when `read`)."""
-        parameters: dict[str, ControlParameter] = {}
-        map_, map_files = _map_with_files(self.id, self.map, read=read)
-        panels = [panel.build(panel_id, x_axis=inferred_x_axis(panel, datasets))
-                  for panel, panel_id in zip(self.panels, self.panel_ids())]
-        figure = pfig.Figure(id=self.id, title=self.title, caption=self.caption, size=self.size, panels=panels,
-                             table=self.table, map=map_, forms=self.forms)
-        figure = lowered(figure, parameters)
-        try:
-            pfig.validate(figure)
-        except pfig.Error as error:
-            raise ValueError(f"figure {self.id!r}: {error}") from None
-        return figure, parameters, map_files
-
-    def to_figure(self, known: Mapping[str, Dataset] = MappingProxyType({})) -> FigureParts:
-        """The figure ready to add or write: its x axes inferred from its
-        datasets and those `known` (a report's)."""
-        datasets = {**known, **{dataset.id: dataset for dataset in self.datasets}}
-        figure, parameters, files = self.build(datasets)
-        panel_ids = [panel.id for panel in figure.panels]
-        return FigureParts(
-            figure=figure, views=tuple(view.build(panel_ids) for view in self.views),
-            parameters=tuple(parameter.build() for parameter in parameters.values()),
-            datasets=tuple(dataset for dataset in self.datasets if dataset.path is None),
-            shared=tuple(dataset for dataset in self.datasets if dataset.path is not None), files=files)
-
-    def write_pfig(self, path: str | Path, *, preview: "Preview | None" = None) -> Path:
-        """Write this figure as a figure package (`.pfig` or `.pfigf`),
-        replacing what is there; return `path`. As a captured figure is
-        written (`pfig.mpl.write.write_pfig`).
-
-        The package holds the figure, its views (with none, one plain view
-        with the figure's id), its own datasets, and a reference to each
-        shared dataset (`read_dataset`) it draws from, which the report must
-        add; and the control parameters the figure brings. Its preview is
-        drawn as `preview` says: `FigureContext().preview()`, the default
-        page and typography, when None.
-        """
-        from pfig.mpl.write import write_pfig
-
-        return write_pfig(self.to_figure(), path, preview=preview if preview is not None else FigureContext().preview())
-
-
-def map_files(figures: Iterable[tuple[str, Mapping[str, bytes]]]) -> dict[str, bytes]:
-    """The GeoJSON files figures' map layers draw, by their path in the
-    package, from each figure's id and its files."""
-    files: dict[str, bytes] = {}
-    for figure_id, figure_files in figures:
-        for package_path, content in figure_files.items():
-            if files.get(package_path, content) != content:
-                raise ValueError(
-                    f"figure {figure_id!r}: two different files would be written at {package_path!r}; "
-                    "give one of them another name"
-                )
-            files[package_path] = content
-    return files
 
 
 class LimelightProject:
@@ -645,7 +123,7 @@ class LimelightProject:
         self._story_base_dir: Path | None = None
         self._story_signers: list[tuple[str, bytes]] = []
         self._image_assets: list[ImageAsset] = []
-        self._declared_images: list[_DeclaredImage] = []
+        self._declared_images: list[DeclaredImage] = []
         self._resolved_story: ResolvedStory | None = None
         self.image_max_width = DEFAULT_MAX_WIDTH
         self.image_package_prefix = "assets/images"
@@ -803,7 +281,7 @@ class LimelightProject:
 
         if display_width is not None and not isinstance(display_width, (pfig.Millimetres, pfig.Percent)):
             raise TypeError(f"display_width is pfig.Millimetres or pfig.Percent, not {type(display_width).__name__}")
-        declared = _DeclaredImage(
+        declared = DeclaredImage(
             id=id,
             source_path=Path(source_path),
             path=path,
@@ -861,34 +339,7 @@ class LimelightProject:
         """
 
         self._require_new_font_id(font_id)
-        resolved_faces: list[BundledFontFace] = []
-        for face in faces:
-            if not isinstance(face, BundledFontFace):
-                path, weight, italic = face
-                face = BundledFontFace(Path(path), int(weight), bool(italic))
-            if not face.source_path.is_file():
-                raise FileNotFoundError(face.source_path)
-            if is_variable_font(face.source_path):
-                raise ValueError(
-                    f"{face.source_path} is a variable font; bundle static instances, one file per weight"
-                )
-            resolved_faces.append(face)
-        if not resolved_faces:
-            raise ValueError(f"font {font_id!r} bundles no faces")
-        licence_path = Path(licence)
-        if not licence_path.is_file():
-            raise FileNotFoundError(licence_path)
-        folder = f"assets/fonts/{font_id}"
-        files = {f"{folder}/{face.source_path.name}": face.source_path for face in resolved_faces}
-        files[f"{folder}/{licence_path.name}"] = licence_path
-        source = manifest.BundledSource(
-            faces=tuple(
-                manifest.BundledFace(path=f"{folder}/{face.source_path.name}",
-                                     sha256_prefix8=hashlib.sha256(face.source_path.read_bytes()).hexdigest()[:8],
-                                     weight=face.weight, italic=face.italic)
-                for face in resolved_faces),
-            licence=f"{folder}/{licence_path.name}")
-        font = manifest.Font(id=font_id, family=family, source=source)
+        font, files = bundled_font(font_id, family, faces, licence=licence)
         self._fonts.append(font)
         self._font_files.update(files)
         return font
@@ -1130,156 +581,12 @@ class LimelightProject:
         """
 
         if self._resolved_story is None:
-            self._resolved_story = self._resolve_story()
+            self._resolved_story = resolve_story(
+                self.render_story_markdown(),
+                StoryImages(declared=self._declared_images, base_dir=self._story_base_dir,
+                            max_width=self.image_max_width, prefix=self.image_package_prefix),
+                figures=self._figures, views=self._figure_views, signers=self._story_signers)
         return self._resolved_story
-
-    def _resolve_story(self) -> ResolvedStory:
-        authored = self.render_story_markdown()
-        assets, packaged_paths = self._package_story_images(authored)
-        used_asset_paths: dict[str, str] = {}
-        for asset in assets:
-            for path in (asset.path, asset.svg_path):
-                if path is None:
-                    continue
-                existing_id = used_asset_paths.get(path)
-                if existing_id is not None:
-                    raise LimelightError(f"ImageAsset {asset.id!r} and {existing_id!r} both use package path {path!r}")
-                used_asset_paths[path] = asset.id
-        markdown = rewrite_image_destinations(authored, packaged_paths.get)
-
-        # Numbering runs on the packaged document, so it sees exactly what a
-        # reader will, and images are keyed by the packaged path the rewrite
-        # just produced.
-        figure_view_numbers: dict[str, int] = {}
-        image_numbers: dict[str, int] = {}
-        # Tables are numbered in a count of their own.
-        table_figure_ids = {figure.id for figure in self._figures if figure.table is not None}
-        view_refs = {view.id: figure_id for figure_id, view in self._figure_views}
-        # A figure with no view of its own has one named after it.
-        for figure in self._figures:
-            if figure.id not in {figure_id for figure_id, _ in self._figure_views}:
-                view_refs.setdefault(figure.id, figure.id)
-        for item in numbered_story_items(markdown, is_table=lambda view_id: view_refs.get(view_id) in table_figure_ids):
-            if item.kind == "figureView":
-                figure_view_numbers.setdefault(item.key, item.number)
-            else:
-                image_numbers.setdefault(item.key, item.number)
-
-        # Cross-references are resolved into literal text here, so the packaged
-        # prose carries "Figure 3" and the signed document says what it means.
-        # A reader numbering the same document the same way gets the same 3.
-        anchors = dict(figure_view_numbers)
-        for asset in assets:
-            if asset.path in image_numbers:
-                anchors[asset.id] = image_numbers[asset.path]
-        markdown = resolve_cross_references(markdown, anchors.get)
-
-        signatures = (
-            _sign_all(markdown.encode("utf-8"), self._story_signers) if self._story_signers else []
-        )
-        return ResolvedStory(
-            markdown=markdown,
-            assets=assets,
-            signatures=signatures,
-        )
-
-    def _package_story_images(self, markdown: str) -> tuple[list[ImageAsset], dict[str, str]]:
-        """Convert every image the story references and place it in the package."""
-
-        declared_by_source = {
-            declared.source_path.resolve(): declared for declared in self._declared_images
-        }
-        used_sources: set[Path] = set()
-        assets: list[ImageAsset] = []
-        packaged_paths: dict[str, str] = {}
-        used_ids: set[str] = set()
-
-        stray = unparsed_attribute_text(markdown)
-        if stray:
-            raise ImageWidthError(
-                f"Story has attribute text that did not attach to anything: {', '.join(stray)}. "
-                'A percentage has to be quoted, as in {width="60%"}.'
-            )
-
-        for reference in story_image_references(markdown):
-            source = reference.src
-            if source in packaged_paths:
-                continue
-            if _is_remote_reference(source):
-                raise ImageConversionError(
-                    f"Story image {source!r} is a remote reference. A package is self-contained and "
-                    "signed, so images have to be bundled rather than fetched."
-                )
-
-            if self._story_base_dir is None and not Path(source).is_absolute():
-                raise ImageConversionError(
-                    f"Story image {source!r} is a relative path, and the story was set without a base_dir "
-                    "to resolve it against: set_story_markdown(..., base_dir=...), or set_story_markdown_file"
-                )
-            resolved_source = (Path(source) if self._story_base_dir is None else self._story_base_dir / source).resolve()
-            declared = declared_by_source.get(resolved_source)
-            if declared is not None:
-                used_sources.add(resolved_source)
-
-            converted = convert_image(
-                resolved_source,
-                max_width=_first_set(
-                    declared.max_width if declared is not None else None,
-                    self.image_max_width,
-                ),
-                format=declared.format if declared is not None else None,
-                quality=declared.quality if declared is not None else None,
-            )
-
-            asset_id = declared.id if declared is not None else _image_id_from_source(source)
-            if asset_id in used_ids:
-                raise LimelightError(
-                    f"Image id {asset_id!r} is used by more than one image; give one of them an "
-                    "explicit id with add_image()"
-                )
-            used_ids.add(asset_id)
-
-            package_path = (
-                declared.path
-                if declared is not None and declared.path is not None
-                else self._image_package_path(resolved_source, converted)
-            )
-            assets.append(
-                ImageAsset(
-                    id=asset_id,
-                    source_path=resolved_source,
-                    path=package_path,
-                    converted=converted,
-                    display_width=declared.display_width if declared is not None else None,
-                )
-            )
-            packaged_paths[source] = package_path
-
-        for declared in self._declared_images:
-            if declared.source_path.resolve() not in used_sources:
-                logger.warning(
-                    "add_image(id=%r) declared %s, but the story does not reference it. "
-                    "Check the path in the story matches the one declared.",
-                    declared.id,
-                    declared.source_path,
-                )
-
-        return assets, packaged_paths
-
-    def _image_package_path(self, source: Path, converted: ConvertedImage) -> str:
-        """Where a converted image lands in the package.
-
-        Named from the source stem and a digest of the source bytes and the
-        conversion settings, so two folders holding the same basename cannot
-        collide, two references to one image share a file, and the name is
-        stable across builds.
-        """
-
-        digest = hashlib.sha256(
-            f"{converted.source_sha256}:{converted.max_width}:{converted.quality}".encode("utf-8")
-        ).hexdigest()[:8]
-        stem = _slugify_image_stem(source.stem)
-        return f"{self.image_package_prefix}/{stem}-{digest}{converted.suffix}"
 
     def write(self, path: str | Path) -> Path:
         """Write the report; return `path`. Its name says the form:

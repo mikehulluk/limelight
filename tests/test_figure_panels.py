@@ -17,12 +17,12 @@ from limelight import csv_dataset, Figure as BuiltFigure, hdf_dataset
 from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import LimelightProject, shade, ViewBuilder
+from limelight import LimelightProject, shade, ViewBuilder
 from conftest import edit_figure_document, package_figure, package_figures
 
 
 def _two_panel_package(tmp_path: Path) -> Path:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Bode", authors=["Test"])
     project.add_dataset(csv_dataset(
@@ -72,7 +72,7 @@ def test_y2_renders_two_stacked_panels_sharing_x(tmp_path: Path) -> None:
 def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Wide and narrow", authors=["Test"])
     # The top panel's tick labels are far wider than the bottom's, which is
@@ -98,7 +98,7 @@ def test_stacked_panels_line_their_y_labels_up(tmp_path: Path) -> None:
 
 
 def _three_panel_package(tmp_path: Path) -> Path:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Three", authors=["Test"])
     project.add_dataset(csv_dataset(
@@ -137,7 +137,7 @@ def test_three_panels_render_as_a_stack(tmp_path: Path) -> None:
 
 
 def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Mixed", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
@@ -188,7 +188,7 @@ def test_figure_aspect_grows_with_each_panel() -> None:
 
 
 def _sized_package(tmp_path: Path, *, panels=None, **figure_kwargs: object) -> Path:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Sized", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0]}))
@@ -201,7 +201,7 @@ def _sized_package(tmp_path: Path, *, panels=None, **figure_kwargs: object) -> P
 
 
 def test_height_ratios_size_the_stacked_panels(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     package = _sized_package(
         tmp_path,
@@ -220,7 +220,7 @@ def test_height_ratios_size_the_stacked_panels(tmp_path: Path) -> None:
 
 
 def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     folder = _sized_package(
         tmp_path,
@@ -278,7 +278,7 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
     ],
 )
 def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: str) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     names = {"pfig": pfig, "Panel": Panel}
     kwargs = {key: (eval(value, names) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
@@ -290,7 +290,7 @@ def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: st
 
 
 def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Kinds", authors=["Test"])
     project.add_dataset(csv_dataset(
@@ -312,7 +312,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
 
 
 def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Titled", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
@@ -335,7 +335,7 @@ def test_a_panel_titles_itself_and_the_figure_titles_the_first(tmp_path: Path) -
 
 
 def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Two sources", authors=["Test"])
     project.add_dataset(csv_dataset(id="one", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
@@ -359,7 +359,7 @@ def test_a_panel_plots_another_dataset_when_it_names_one(tmp_path: Path) -> None
 
 
 def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Marked", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0]}))
@@ -379,7 +379,7 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
 
 
 def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Own x", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "u": [5.0, 6.0], "b": [2.0, 1.0]}))
@@ -418,7 +418,8 @@ def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
 
 
 def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
-    from limelight.writer import Panel, panel_axes_id
+    from limelight import Panel
+    from pfig.mpl._values import panel_axes_id
 
     project = LimelightProject(title="Aim", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
@@ -460,7 +461,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
 
 
 def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     project = LimelightProject(title="Named axes", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
@@ -505,7 +506,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import numpy as np
 
     from pfig.mpl.drawing import render_figure_view
-    from limelight.writer import Panel, hdf_column
+    from limelight import Panel, hdf_column
 
     h5 = tmp_path / "series.h5"
     with h5py.File(h5, "w") as handle:
@@ -540,7 +541,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
 
 @pytest.mark.parametrize("content", ["panels and a table", "a table and a map", "nothing"])
 def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
-    from limelight.writer import Panel
+    from limelight import Panel
 
     table = pfig.Table(data='src')
     figure = {

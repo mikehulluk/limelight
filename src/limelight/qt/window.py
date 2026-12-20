@@ -52,9 +52,7 @@ from ..pdf_export import (
     write_story_pdf,
 )
 from ..reader import LimelightPackage, open_limelight
-from ..runtime import (
-    LimelightRuntime,
-)
+from ..runtime import LimelightRuntime
 from ..settings import load_settings
 from .common import application_icon, register_document_fonts
 from .document_info import show_document_information

@@ -16,7 +16,7 @@ from limelight import csv_dataset, Figure as BuiltFigure
 from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import LimelightProject, shade, ViewBuilder
+from limelight import LimelightProject, shade, ViewBuilder
 
 
 def _package_with_rect(tmp_path: Path, **rect: object) -> Path:

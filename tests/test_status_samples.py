@@ -29,7 +29,7 @@ from limelight.errors import LimelightError
 from limelight.reader import open_limelight  # noqa: E402
 from limelight.checks import check_figures, verify_datasets  # noqa: E402
 from seriessource import StatusCode  # noqa: E402
-from limelight.writer import LimelightProject, Panel, hdf_column  # noqa: E402
+from limelight import LimelightProject, Panel, hdf_column  # noqa: E402
 
 N = 20_000
 VALID_CODE, BAD_READ, NOT_SCHEDULED, ROW_GAP = 0, 1, 2, 3

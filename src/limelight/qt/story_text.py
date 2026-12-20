@@ -20,9 +20,7 @@ from PySide6.QtCore import (
     QUrl,
     Signal,
 )
-from PySide6.QtGui import (
-    QDesktopServices,
-)
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QSizePolicy,
     QTextBrowser,
@@ -40,9 +38,7 @@ from ..runtime import (
     story_typography_css,
 )
 from ..story_markdown import StoryMarkdownRenderer
-from ..typography import (
-    MATHS_FONTS,
-)
+from ..typography import MATHS_FONTS
 from .common import STORY_ZOOM_KEYS, zoom_direction_of_wheel
 
 try:

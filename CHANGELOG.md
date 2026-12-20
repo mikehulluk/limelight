@@ -17,6 +17,16 @@ Modules are named for what they hold. A report script that imports from
   `limelight.gui_cli`, which starts the app.
 - `limelight.semantic` → `limelight.checks` (`check_package`,
   `check_story`, `check_figures`, `verify_datasets`).
+- `limelight.writer` is split by what it holds, and gone: `limelight.project`
+  (`LimelightProject`, and the package layout: `dataset_path`,
+  `write_datasets`, `STORY_PATH`), `limelight.builders` (`Panel`,
+  `Figure`, `FigureContext`, `inferred_x_axis`, `map_files`) and
+  `limelight.assets` (the story's images, `ImageAsset`, `ResolvedStory`,
+  `resolve_story(markdown, StoryImages(...), figures=, views=, signers=)`;
+  `BundledFontFace` and `bundled_font`). `SourceProvenance` →
+  `limelight.datasets`. The names `limelight.writer` re-exported
+  (`column`, `csv_dataset`, `ViewBuilder`, `vline`, `ControlParameter`,
+  ...) are all `from limelight import ...`, as before.
 - `limelight.qt_app` and `limelight.qt_downloads` → the package
   `limelight.qt`, a module for each part of the app: `qt.app`
   (`run_qt_app`, `prompt_for_package_path`), `qt.window`

@@ -222,3 +222,12 @@ __all__ = [
     "column", "column_cells", "column_of", "csv_dataset", "hdf_column", "hdf_dataset", "load_spec", "python_values",
     "read_dataset", "read_table", "save_dataset", "write_dataset",
 ]
+
+
+@dataclass(frozen=True)
+class SourceProvenance:
+    """Where a dataset came from, as its recording's `provenance` says."""
+
+    origin: str | None = None
+    release_date: str | None = None
+    url: str | None = None

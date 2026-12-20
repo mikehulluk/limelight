@@ -28,7 +28,7 @@ from limelight.runtime import LimelightRuntime
 from pfig.mpl import CaptureWarning as MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import Panel
+from limelight import Panel
 from conftest import view_of
 
 

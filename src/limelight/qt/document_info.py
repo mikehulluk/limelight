@@ -5,9 +5,7 @@ from __future__ import annotations
 import html
 from typing import Any, Mapping
 
-from PySide6.QtCore import (
-    Qt,
-)
+from PySide6.QtCore import Qt
 from PySide6.QtGui import (
     QFontDatabase,
     QFontInfo,
@@ -27,9 +25,7 @@ from PySide6.QtWidgets import (
 
 from ..manifest import FORMAT_VERSION as MANIFEST_FORMAT_VERSION
 from ..metadata import metadata_entries
-from ..runtime import (
-    LimelightRuntime,
-)
+from ..runtime import LimelightRuntime
 from ..typography import (
     MATHS_FONTS,
     ResolvedFont,

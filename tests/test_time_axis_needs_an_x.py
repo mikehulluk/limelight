@@ -15,7 +15,7 @@ import seriessource as ss
 
 from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 
 
 def _package(tmp_path: Path, *, line_x: str = "", **x) -> LimelightProject:

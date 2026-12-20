@@ -13,7 +13,7 @@ from limelight.manifest import loads
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 
 
 @pytest.mark.parametrize(

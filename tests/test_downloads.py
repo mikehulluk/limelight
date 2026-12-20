@@ -25,7 +25,7 @@ from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.checks import check_figures, verify_datasets
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
-from limelight.writer import hdf_column, LimelightProject
+from limelight import hdf_column, LimelightProject
 
 URL = "https://data.example.org/recordings/rec.h5"
 

@@ -18,7 +18,7 @@ from limelight.signing import (
     verify_document_signature,
     verify_manifest_signatures,
 )
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 
 
 def test_sign_and_verify_round_trip() -> None:

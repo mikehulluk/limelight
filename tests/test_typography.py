@@ -33,7 +33,7 @@ from limelight.typography import (
     syntax_overrides_from_settings,
     verify_fonts,
 )
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 
 UBUNTU = FONTS_DIR / "ubuntu"
 

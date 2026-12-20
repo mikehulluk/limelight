@@ -15,7 +15,7 @@ import pfig
 from limelight import csv_dataset, Figure
 from limelight.runtime import LimelightRuntime, figure_view_caption_markup
 from limelight.reader import open_limelight
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 from conftest import view_of
 
 

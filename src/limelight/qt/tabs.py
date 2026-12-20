@@ -33,9 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..errors import LimelightError
-from ..runtime import (
-    figure_label,
-)
+from ..runtime import figure_label
 from .figures import FigureViewWindow, InteractiveFigureViewPanel
 from .story import StoryBlockPanel
 from .tables import TableViewWindow, is_table_view_figure, populate_table_widget

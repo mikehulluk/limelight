@@ -41,9 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..errors import LimelightError
-from ..runtime import (
-    LimelightRuntime,
-)
+from ..runtime import LimelightRuntime
 from .common import application_icon, qfont_for
 
 logger = logging.getLogger(__name__)

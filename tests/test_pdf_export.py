@@ -501,7 +501,7 @@ def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     pytest.importorskip("typst")
     from limelight.qt import window as qt_module
     from limelight.reader import open_limelight
-    from limelight.writer import LimelightProject
+    from limelight import LimelightProject
 
     project = LimelightProject(title="Window", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [1.0, 2.0, 3.0], "y": [1.0, 4.0, 9.0]}))

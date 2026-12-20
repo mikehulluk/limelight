@@ -20,16 +20,7 @@ from limelight.datasets import column_of
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.checks import check_figures, verify_datasets
-from limelight.writer import (
-    LimelightProject,
-    SourceProvenance,
-    column,
-    csv_dataset,
-    hdf_column,
-    hdf_dataset,
-    read_dataset,
-    write_dataset,
-)
+from limelight import LimelightProject, SourceProvenance, column, csv_dataset, hdf_column, hdf_dataset, read_dataset, write_dataset
 
 from conftest import edit_manifest
 

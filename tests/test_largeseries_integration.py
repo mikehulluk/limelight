@@ -19,7 +19,7 @@ from limelight import csv_dataset, Figure, hdf_dataset, checks
 from limelight.datasets import MAX_ARTIST_ROWS
 from limelight.errors import LimelightError
 from limelight.reader import LimelightPackage
-from limelight.writer import hdf_column, LimelightProject
+from limelight import hdf_column, LimelightProject
 
 
 def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> Path:

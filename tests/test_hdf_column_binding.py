@@ -17,7 +17,7 @@ from limelight import Figure, hdf_dataset
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.checks import check_figures, verify_datasets
-from limelight.writer import hdf_column, LimelightProject
+from limelight import hdf_column, LimelightProject
 
 
 def _wide_file(path: Path, rows: int = 10_000, cols: int = 3) -> Path:

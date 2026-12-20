@@ -15,7 +15,7 @@ from pathlib import Path
 import pfig
 
 from limelight.build import step
-from limelight.writer import LimelightProject, PageGeometry
+from limelight import LimelightProject, PageGeometry
 
 HERE = Path(__file__).resolve().parent
 STORY = HERE / "story" / "index.md"

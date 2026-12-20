@@ -14,7 +14,7 @@ import pytest
 
 from limelight import csv_dataset, Figure
 from limelight.reader import open_limelight
-from limelight.writer import ControlParameter, LimelightProject
+from limelight import ControlParameter, LimelightProject
 from conftest import view_of
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

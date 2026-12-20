@@ -149,7 +149,7 @@ def compare(
 
     import pfig.mpl
 
-    from .writer import LimelightProject
+    from .project import LimelightProject
 
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)

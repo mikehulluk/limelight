@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from limelight.reader import open_limelight
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 

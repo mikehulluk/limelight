@@ -14,14 +14,10 @@ from PySide6.QtGui import (
     QFont,
     QIcon,
 )
-from PySide6.QtWidgets import (
-    QLabel,
-)
+from PySide6.QtWidgets import QLabel
 
 from ..figure_render import configure_figure_typography
-from ..runtime import (
-    LimelightRuntime,
-)
+from ..runtime import LimelightRuntime
 from ..typography import (
     ResolvedFont,
     TextStyle,

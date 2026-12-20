@@ -22,7 +22,7 @@ from limelight.runtime import LimelightRuntime
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
 from conftest import package_figure
-from limelight.writer import LimelightProject, Panel
+from limelight import LimelightProject, Panel
 
 EVENTS = ["pay", "interest"]
 

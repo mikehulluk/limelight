@@ -20,7 +20,7 @@ from limelight.runtime import LimelightRuntime
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import column, LimelightProject
+from limelight import column, LimelightProject
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 

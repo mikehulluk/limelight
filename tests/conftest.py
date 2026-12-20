@@ -12,7 +12,7 @@ against the test CA, so the code under test speaks real TLS to real names.
 """
 
 from __future__ import annotations
-from limelight.writer import ViewBuilder
+from limelight import ViewBuilder
 
 import datetime
 import functools

@@ -228,7 +228,7 @@ def test_window_has_the_help_action_and_reports_up_to_date(qt_app, tmp_path: Pat
 
     from limelight.qt.window import LimelightWindow
     from limelight.reader import open_limelight
-    from limelight.writer import LimelightProject
+    from limelight import LimelightProject
 
     project = LimelightProject(title="Up to date", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [1.0], "y": [2.0]}))

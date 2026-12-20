@@ -14,7 +14,7 @@ from limelight.reader import open_limelight
 from limelight.checks import check_figures
 from limelight.signing import generate_ed25519_keypair, verify_manifest_signatures
 from limelight.story_markdown import CrossReferenceError
-from limelight.writer import Figure, LimelightProject, csv_dataset
+from limelight import Figure, LimelightProject, csv_dataset
 
 from conftest import edit_manifest
 

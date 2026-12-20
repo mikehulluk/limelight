@@ -13,7 +13,7 @@ from limelight.runtime import LimelightRuntime, figure_controls
 from limelight.errors import LimelightError
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import ControlParameter, LimelightProject, Panel
+from limelight import ControlParameter, LimelightProject, Panel
 
 
 def _project() -> LimelightProject:

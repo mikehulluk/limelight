@@ -8,12 +8,8 @@ import pytest
 
 import limelight
 from limelight.typography import Typography
-from limelight.writer import (
-    DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI,
-    FigureContext,
-    LimelightProject,
-    PageGeometry,
-)
+from limelight import FigureContext, LimelightProject, PageGeometry
+from limelight.builders import DEFAULT_FIGURE_CONTEXT_PREVIEW_DPI
 
 
 def test_the_default_is_an_a4_page_the_built_in_typography_and_150_dpi() -> None:

@@ -15,7 +15,7 @@ from limelight.pdf_export import (
     printed_page,
 )
 from limelight.reader import open_limelight
-from limelight.writer import LimelightProject
+from limelight import LimelightProject
 
 
 def test_a_measured_page_keeps_its_millimetres() -> None:

@@ -25,7 +25,7 @@ from limelight.bundle import bundle
 from limelight.figure_package import FigurePackageError, read_figure_package
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
-from limelight.writer import FigureContext, hdf_column, hdf_dataset, LimelightProject, PageGeometry
+from limelight import FigureContext, hdf_column, hdf_dataset, LimelightProject, PageGeometry
 
 N = 1000
 
@@ -418,7 +418,7 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
 
 def test_a_panel_draws_its_artists_in_the_order_the_script_drew_them(tmp_path: Path) -> None:
 
-    from limelight.writer import LimelightProject
+    from limelight import LimelightProject
 
     fig, ax = mpl_subplots()
     ax.scatter([0.0, 1.0], [1.0, 2.0])

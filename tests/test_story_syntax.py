@@ -117,7 +117,7 @@ CODE_TOKENS = [
 
 def _package_with_code(tmp_path: Path) -> Path:
     from limelight.typography import Typography
-    from limelight.writer import LimelightProject
+    from limelight import LimelightProject
 
     project = LimelightProject(title="Code", authors=["Test"], typography=Typography(syntax=DOCUMENT))
     project.add_code_tokens("source", CODE_TOKENS)
@@ -172,7 +172,7 @@ def test_code_tokens_are_written_declared_and_verified(tmp_path: Path) -> None:
 
 
 def test_the_writer_refuses_a_bad_id_a_repeat_or_a_bad_token() -> None:
-    from limelight.writer import LimelightProject
+    from limelight import LimelightProject
 
     project = LimelightProject(title="Code", authors=["Test"])
     project.add_code_tokens("source", CODE_TOKENS)
