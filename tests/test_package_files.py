@@ -5,7 +5,7 @@ block checks); `LL bundle` makes a folder self-contained. A `url` file is
 portable as it is. The `.local` names are gone."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 import os
 import sys
@@ -261,7 +261,7 @@ def test_a_folder_names_a_changed_file_without_copying_it(tmp_path: Path) -> Non
     assert cli.main(["verify", str(package_path)]) == 1
 
 
-def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
+def test_a_figo_verifies_the_copies_it_holds(tmp_path: Path) -> None:
     from limelight import Figure
 
     data = _h5(tmp_path / "data" / "rec.h5")
@@ -269,8 +269,8 @@ def test_a_pfig_verifies_the_copies_it_holds(tmp_path: Path) -> None:
                          x="", artists=["v"])
     _h5(data, offset=1.0)
     with pytest.raises(ValueError):
-        figure.write_pfig(tmp_path / "f.pfig")
-    assert not (tmp_path / "f.pfig").exists()
+        figure.write_figo(tmp_path / "f.figo")
+    assert not (tmp_path / "f.figo").exists()
 
 
 def test_ll_bundle_leaves_url_files_remote(tmp_path: Path) -> None:
@@ -311,7 +311,7 @@ def _figure_package(tmp_path: Path) -> Path:
 
 
     project = _project(_h5(tmp_path / "data" / "rec.h5"))
-    project.add_figure(Figure.line(id='fig', title='Rec', data='rec', x='unused', artists=[pfig.TimeSeries(data='rec', y='v')]))
+    project.add_figure(Figure.line(id='fig', title='Rec', data='rec', x='unused', artists=[figo.TimeSeries(data='rec', y='v')]))
     project.add_view(view_of(project, 'fig', id='view'))
     project.set_story_markdown("# Report\n\n@figure(view)\n", base_dir=tmp_path)
     return project.write(tmp_path / "build" / "report.llf")
@@ -338,13 +338,13 @@ def test_ll_pdf_fails_when_a_file_has_changed(tmp_path: Path, capsys: pytest.Cap
 def test_a_package_is_written_beside_its_place_and_then_takes_it(tmp_path: Path) -> None:
     from limelight.package_io import replacing
 
-    target = tmp_path / "a.pfigf"
+    target = tmp_path / "a.figof"
     target.mkdir()
     (target / "old").write_text("kept")
     with pytest.raises(RuntimeError), replacing(target, folder=True, overwrite=True) as staged:
         (staged / "new").write_text("half written")
         raise RuntimeError("stopped part way")
-    assert [item.name for item in tmp_path.iterdir()] == ["a.pfigf"] and (target / "old").exists()
+    assert [item.name for item in tmp_path.iterdir()] == ["a.figof"] and (target / "old").exists()
     with replacing(target, folder=True, overwrite=True) as staged:
         (staged / "new").write_text("whole")
     assert sorted(item.name for item in target.iterdir()) == ["new"]

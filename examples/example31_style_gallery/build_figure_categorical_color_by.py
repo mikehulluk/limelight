@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from common import dataset_path
 
-import pfig
+import figo
 
 from limelight import Figure
 from limelight.build import step
@@ -22,7 +22,7 @@ def main() -> None:
         data="depth-measurements",
         x="depth-m",
         artists=[
-            pfig.Scatter(
+            figo.Scatter(
                 data="depth-measurements",
                 y="temperature-c",
                 label="Measurements",
@@ -34,11 +34,11 @@ def main() -> None:
             "Each point's color encodes its region as a category, with one legend entry per region "
             "and a non-default triangle marker."
         ),
-        x_axis=pfig.ContinuousAxis(label="Depth", unit="m"),
-        y_axis=pfig.ContinuousAxis(label="Temperature", unit="C"),
+        x_axis=figo.ContinuousAxis(label="Depth", unit="m"),
+        y_axis=figo.ContinuousAxis(label="Temperature", unit="C"),
         datasets=[dataset_path("depth-measurements")],
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

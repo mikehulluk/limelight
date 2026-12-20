@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
-import pfig
+import figo
 import pytest
 
 from matplotlib.collections import PathCollection
@@ -24,8 +24,8 @@ from limelight.checks import check_figures
 from limelight import hline, hspan, LimelightProject, Panel, vline
 
 
-def _render(tmp_path: Path, *, lines=(), scatters=(), decorations=()) -> tuple[Figure, pfig.Figure]:
-    from pfig.mpl.drawing import render_figure_view
+def _render(tmp_path: Path, *, lines=(), scatters=(), decorations=()) -> tuple[Figure, figo.Figure]:
+    from figo.mpl.drawing import render_figure_view
 
     project = LimelightProject(title="Styles", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0, 3.0], "y": [1.0, 3.0, 2.0, 4.0]}))
@@ -75,11 +75,11 @@ def test_a_vertical_line_takes_its_colour(tmp_path: Path) -> None:
     assert list(drawn.get_xdata()) == [1.5, 1.5]
     assert drawn.get_color() == "#00ff00"
     [decorator] = model.panels[0].decorations
-    assert isinstance(decorator, pfig.XSpan) and decorator.label == "mark"
+    assert isinstance(decorator, figo.XSpan) and decorator.label == "mark"
 
 
 def test_a_filled_line_shades_down_to_its_baseline_and_carries_the_legend_label(tmp_path: Path) -> None:
-    figure, _ = _render(tmp_path, lines=[pfig.Line(data=None, y='y', label='Y', draw_style='stepsPost', fill=pfig.Fill(color='#336699', alpha=0.5, baseline=0.5))])
+    figure, _ = _render(tmp_path, lines=[figo.Line(data=None, y='y', label='Y', draw_style='stepsPost', fill=figo.Fill(color='#336699', alpha=0.5, baseline=0.5))])
     [axes] = figure.axes
     [fill] = axes.collections
     vertices = np.concatenate([path.vertices for path in fill.get_paths()])
@@ -92,7 +92,7 @@ def test_a_filled_line_shades_down_to_its_baseline_and_carries_the_legend_label(
 
 
 def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Path) -> None:
-    figure, _ = _render(tmp_path, scatters=[pfig.Scatter(data=None, y='y'), pfig.Scatter(data=None, y='y', edge_width=0.0, edge_color='black')])
+    figure, _ = _render(tmp_path, scatters=[figo.Scatter(data=None, y='y'), figo.Scatter(data=None, y='y', edge_width=0.0, edge_color='black')])
     [axes] = figure.axes
     default, plain = [collection for collection in axes.collections if isinstance(collection, PathCollection)]
     assert tuple(default.get_edgecolor()[0]) == to_rgba("white")
@@ -103,7 +103,7 @@ def test_scatter_edges_default_to_thin_white_and_can_be_turned_off(tmp_path: Pat
 
 def test_a_negative_scatter_edge_width_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="edgeWidth"):
-        _write(tmp_path, scatters=[pfig.Scatter(data=None, y='y', edge_width=-1.0)])
+        _write(tmp_path, scatters=[figo.Scatter(data=None, y='y', edge_width=-1.0)])
 
 
 def test_a_horizontal_band_with_a_bad_alpha_is_rejected(tmp_path: Path) -> None:

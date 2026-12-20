@@ -7,7 +7,7 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
-import pfig
+import figo
 import pytest
 
 from limelight import FrontMatter, LimelightProject
@@ -24,7 +24,7 @@ def _project(tmp_path: Path) -> LimelightProject:
                                front_matter=FrontMatter(cover_page=True, cover_label="Draft"))
     project.add_metadata("run", 12)
     (tmp_path / "rig.png").write_bytes(_png())
-    project.add_image(id='rig', source_path=tmp_path / 'rig.png', display_width=pfig.Percent(value=60))
+    project.add_image(id='rig', source_path=tmp_path / 'rig.png', display_width=figo.Percent(value=60))
     project.set_story_markdown("# Story\n\n![The rig](rig.png)\n", base_dir=tmp_path)
     return project
 
@@ -53,7 +53,7 @@ def test_the_manifest_reads_back_as_it_was_written(tmp_path: Path) -> None:
     assert manifest.subtitle == "é "
     assert manifest.front_matter == FrontMatter(cover_page=True, cover_label="Draft")
     (asset,) = manifest.assets
-    assert asset.display_width == pfig.Percent(value=60)
+    assert asset.display_width == figo.Percent(value=60)
     assert loads(dumps(manifest)) == manifest
 
 

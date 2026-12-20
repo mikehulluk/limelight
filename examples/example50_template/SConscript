@@ -3,5 +3,5 @@
 Import("env")
 
 logs = env.Scan("logs.sstemplate", "logs")
-figure = env.Step("build_figure_force.py", "_build/figures/force.pfig", ["common.py", logs])
+figure = env.Step("build_figure_force.py", "_build/figures/force.figo", ["common.py", logs])
 env.Report("example50-template", ["common.py", "story.md", logs, figure])

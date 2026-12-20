@@ -16,8 +16,8 @@ RAW_PHOTO = "raw/photo.png"
 PHOTO_DATASET = "_build/data/photo.ssrec"
 SIGNAL_FILE = "_build/data/signal.h5"
 SIGNAL_DATASET = "_build/data/signal.ssrec"
-PHOTO_PACKAGE = "_build/figures/photo.pfig"
-SPECTROGRAM_PACKAGE = "_build/figures/spectrogram.pfig"
+PHOTO_PACKAGE = "_build/figures/photo.figo"
+SPECTROGRAM_PACKAGE = "_build/figures/spectrogram.figo"
 FIGURE_PACKAGES = [PHOTO_PACKAGE, SPECTROGRAM_PACKAGE]
 
 # The signal: SAMPLE_RATE samples a second for SECONDS, from START.

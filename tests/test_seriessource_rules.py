@@ -4,7 +4,7 @@ not join the one before, and a figure that cannot be drawn says so in its
 place, naming its dataset."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 import os
 from pathlib import Path
@@ -62,11 +62,11 @@ def test_a_figure_that_cannot_be_drawn_names_its_dataset(tmp_path: Path) -> None
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure as MplFigure
 
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(read_dataset(write_dataset(csv_dataset(id="d", columns={"y": [1.0, 2.0, 3.0]}), tmp_path / "d.ssrec")))
-    project.add_figure(Figure.line(id='f', title='f', data='d', x='unused', artists=[pfig.TimeSeries(data='d', y='y')]))
+    project.add_figure(Figure.line(id='f', title='f', data='d', x='unused', artists=[figo.TimeSeries(data='d', y='y')]))
     folder = project.write(tmp_path / "pkg.llf")
     csv = tmp_path / "d.csv"
     csv.write_text(csv.read_text().replace("2.0", "7.0"))

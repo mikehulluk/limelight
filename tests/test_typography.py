@@ -438,11 +438,11 @@ def test_a_builtin_font_the_typography_names_may_still_be_declared_once(tmp_path
         project.add_builtin_font("dejavu-sans")
 
 
-def test_write_pfig_previews_with_a_context_naming_another_builtin_font(tmp_path: Path) -> None:
+def test_write_figo_previews_with_a_context_naming_another_builtin_font(tmp_path: Path) -> None:
     from limelight import FigureContext, mpl_subplots
 
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
-    written = fig.write_pfig(tmp_path / "line.pfig", preview=FigureContext(typography=_dejavu_body()).preview())
+    written = fig.write_figo(tmp_path / "line.figo", preview=FigureContext(typography=_dejavu_body()).preview())
     assert written.is_file()

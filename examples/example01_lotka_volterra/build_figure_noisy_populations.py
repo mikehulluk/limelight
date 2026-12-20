@@ -20,7 +20,7 @@ def main() -> None:
     )
     end = float(simulation("noisy-population-simulation")["time"][-1])
     fig.view("noisy-populations-all").xlim(0.0, end)
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

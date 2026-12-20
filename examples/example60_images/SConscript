@@ -5,7 +5,7 @@ Import("env")
 
 data = env.Data("build_data.py", ["photo", "signal"], ["common.py", "raw/photo.png"], csv=False,
                 also=["_build/data/signal.h5"])
-photo = env.Step("build_figure_photo.py", "_build/figures/photo.pfig", ["common.py", data["photo"]])
-spectrogram = env.Step("build_figure_spectrogram.py", "_build/figures/spectrogram.pfig",
+photo = env.Step("build_figure_photo.py", "_build/figures/photo.figo", ["common.py", data["photo"]])
+spectrogram = env.Step("build_figure_spectrogram.py", "_build/figures/spectrogram.figo",
                        ["common.py", data["signal"]])
 env.Report("example60-images", ["common.py", "story.md", data["signal"], photo, spectrogram])

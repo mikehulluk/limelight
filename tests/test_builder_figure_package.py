@@ -8,7 +8,7 @@ from pathlib import Path
 
 import matplotlib
 import numpy as np
-import pfig
+import figo
 import pytest
 
 matplotlib.use("Agg")
@@ -47,7 +47,7 @@ MARKS = csv_dataset(
 
 
 def _figure(waves: Path, *extra: object) -> Figure:
-    return Figure(id='waves-figure', title='Waves', panels=[Panel(artists=[pfig.Line(data=None, y='y', label='Wave'), pfig.Scatter(data='marks', y='y', x='time', label='Marks')], data='waves', x='time')], datasets=[waves, MARKS, *extra])
+    return Figure(id='waves-figure', title='Waves', panels=[Panel(artists=[figo.Line(data=None, y='y', label='Wave'), figo.Scatter(data='marks', y='y', x='time', label='Marks')], data='waves', x='time')], datasets=[waves, MARKS, *extra])
 
 
 def _report(tmp_path: Path, waves: Path, figure: Path) -> LimelightProject:
@@ -62,7 +62,7 @@ def test_a_builder_figure_refers_to_the_dataset_it_read_and_carries_its_own_data
     waves = _waves(tmp_path)
     fig = _figure(waves)
     fig.view("waves-zoom").xlim(2.0, 4.0)
-    figure = fig.write_pfig(tmp_path / 'waves.pfigf')
+    figure = fig.write_figo(tmp_path / 'waves.figof')
     document = json.loads((figure / "spec.json").read_text())
     assert [(item["kind"], item["id"]) for item in document["datasets"]] == [("referenced", "waves"), ("held", "marks")]
     assert (figure / "preview.png").read_bytes().startswith(b"\x89PNG")
@@ -88,14 +88,14 @@ def test_a_builder_figure_refers_to_the_dataset_it_read_and_carries_its_own_data
 
 def test_the_same_figure_writes_the_same_bytes(tmp_path: Path) -> None:
     waves = _waves(tmp_path)
-    first = _figure(waves).write_pfig(tmp_path / "a.pfig")
-    second = _figure(waves).write_pfig(tmp_path / "b.pfig")
+    first = _figure(waves).write_figo(tmp_path / "a.figo")
+    second = _figure(waves).write_figo(tmp_path / "b.figo")
     assert first.read_bytes() == second.read_bytes()
 
 
 def test_a_report_without_the_dataset_package_or_with_other_data_is_refused(tmp_path: Path) -> None:
     waves = _waves(tmp_path)
-    figure = _figure(waves).write_pfig(tmp_path / "waves.pfigf")
+    figure = _figure(waves).write_figo(tmp_path / "waves.figof")
 
     bare = LimelightProject(title="report", authors=["tests"])
     with pytest.raises(FigurePackageError, match="add it first"):
@@ -121,7 +121,7 @@ def test_a_figures_views_are_its_own_and_named(tmp_path: Path) -> None:
 
 def test_only_the_datasets_the_figure_draws_from_are_packed(tmp_path: Path) -> None:
     elsewhere = csv_dataset(id="elsewhere", columns={"v": column([1.0], dtype="double")})
-    figure = _figure(_waves(tmp_path), elsewhere).write_pfig(tmp_path / "waves.pfigf")
+    figure = _figure(_waves(tmp_path), elsewhere).write_figo(tmp_path / "waves.figof")
     document = json.loads((figure / "spec.json").read_text())
     assert [item["id"] for item in document["datasets"] if item["kind"] == "held"] == ["marks"]
 
@@ -134,7 +134,7 @@ def test_a_map_names_its_dataset_in_an_action(tmp_path: Path) -> None:
     ))
     # Its name ends another's, which the map does not use.
     project.add_dataset(csv_dataset(id="aces", columns={"v": column([1.0], dtype="double")}))
-    figure = Figure(id='places-map', title='Places', map=pfig.Map(points=[pfig.MapPoints(data='places', longitude='lon', latitude='lat')]))
+    figure = Figure(id='places-map', title='Places', map=figo.Map(points=[figo.MapPoints(data='places', longitude='lon', latitude='lat')]))
     project.add_figure(figure)
     document = project.figure_documents()["places-map"]
     assert [dataset.id for dataset in document.datasets] == ["places"]
@@ -154,4 +154,4 @@ def test_a_line_figure_takes_its_x_axis_from_the_datasets_index(tmp_path: Path) 
     package = read_dataset(_waves(tmp_path))
     report = LimelightProject(title="report", authors=["tests"])
     spec = report.add_figure(Figure.line(id="line", title="Line", data=package, x="time", artists=["y"]))
-    assert isinstance(spec.panels[0].x, pfig.ContinuousAxis) and spec.panels[0].artists[0].data == "waves"
+    assert isinstance(spec.panels[0].x, figo.ContinuousAxis) and spec.panels[0].artists[0].data == "waves"

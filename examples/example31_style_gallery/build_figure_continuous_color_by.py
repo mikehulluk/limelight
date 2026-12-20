@@ -28,7 +28,7 @@ def main() -> None:
             "and its size encodes sample volume (with a size legend)."
         ),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

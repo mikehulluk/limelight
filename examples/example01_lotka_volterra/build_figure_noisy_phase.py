@@ -27,7 +27,7 @@ def main() -> None:
         ),
     )
     fig.view("noisy-phase-plot-all")
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

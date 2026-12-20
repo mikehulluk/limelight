@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pfig
+import figo
 
 from limelight.build import step
 from limelight import LimelightProject, PageGeometry
@@ -38,7 +38,7 @@ def build_project() -> LimelightProject:
         source_path=STORY.parent / "images" / "bench-rig.jpg",
         # Drawn at 90mm wherever it appears, without every reference repeating
         # the number. Unrelated to max_width, which is about stored quality.
-        display_width=pfig.Millimetres(value=90),
+        display_width=figo.Millimetres(value=90),
     )
 
     project.set_story_markdown_file(STORY)

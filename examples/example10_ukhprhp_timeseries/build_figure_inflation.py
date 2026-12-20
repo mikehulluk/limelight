@@ -27,7 +27,7 @@ def main() -> None:
             "observation is blank in the source and is stored as null."
         ),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

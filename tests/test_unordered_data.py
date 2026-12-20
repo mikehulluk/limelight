@@ -2,10 +2,10 @@
 of points, a summary - is a table without x (doc/seriessource.md, 7.2). A
 figure still draws any column along any other: a line follows the rows in
 order (a phase plot), a scatter places each row, whatever the table's x,
-built with `Figure`, captured from matplotlib, or carried in a `.pfig`."""
+built with `Figure`, captured from matplotlib, or carried in a `.figo`."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 import math
 from pathlib import Path
@@ -66,7 +66,7 @@ def test_a_phase_plot_follows_the_rows_of_a_table_without_x(tmp_path: Path) -> N
 
 def test_a_scatter_puts_any_column_on_either_axis(tmp_path: Path) -> None:
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id='f', title='f', data=_orbit(), x='a', artists=[pfig.Scatter(data=None, y='a', x='b')]))
+    project.add_figure(Figure.line(id='f', title='f', data=_orbit(), x='a', artists=[figo.Scatter(data=None, y='a', x='b')]))
     [scatter] = _points(project, tmp_path / "pkg.llf", "f")
     assert scatter == _zipped(B, A)
 
@@ -74,7 +74,7 @@ def test_a_scatter_puts_any_column_on_either_axis(tmp_path: Path) -> None:
 def test_a_table_with_x_may_be_drawn_along_another_column(tmp_path: Path) -> None:
     # The x column is a line's default x, never its only one.
     project = LimelightProject(title="t", authors=["Test"])
-    project.add_figure(Figure.line(id='f', title='f', data=_orbit(x='t'), x='a', artists=['b', pfig.Scatter(data=None, y='t', x='b')]))
+    project.add_figure(Figure.line(id='f', title='f', data=_orbit(x='t'), x='a', artists=['b', figo.Scatter(data=None, y='t', x='b')]))
     line, scatter = _points(project, tmp_path / "pkg.llf", "f")
     assert line == _zipped(A, B)
     assert scatter == _zipped(B, ANGLES)
@@ -105,7 +105,7 @@ def test_a_figure_package_carries_a_phase_plot_of_a_shared_dataset(tmp_path: Pat
     orbit = read_dataset(path)
     fig, ax = mpl_subplots()
     ax.plot(orbit["a"], orbit["b"])
-    package = fig.configure(id="phase", title="Phase").write_pfig(tmp_path / "phase.pfig")
+    package = fig.configure(id="phase", title="Phase").write_figo(tmp_path / "phase.figo")
     project = LimelightProject(title="t", authors=["Test"])
     project.add_dataset(path)
     project.add_figure_package(package)

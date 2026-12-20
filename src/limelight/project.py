@@ -10,8 +10,8 @@ from tempfile import TemporaryDirectory
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
-import pfig
-from pfig.mpl.build import (
+import figo
+from figo.mpl.build import (
     ControlParameter,
     FigureParts,
     ViewBuilder,
@@ -36,7 +36,7 @@ from .typography import (
 )
 
 if TYPE_CHECKING:
-    from pfig.mpl import CapturingFigure
+    from figo.mpl import CapturingFigure
 
 
 # Where a package holds its story.
@@ -108,17 +108,17 @@ class LimelightProject:
         self.updated = updated
         self.document_version = document_version
         self.front_matter = front_matter
-        # The control parameters, pfig's model, by id.
-        self._control_parameters: dict[str, pfig.Parameter] = {}
+        # The control parameters, figo's model, by id.
+        self._control_parameters: dict[str, figo.Parameter] = {}
         self._metadata: list[MetadataEntry] = []
         # Datasets by id, in the order added.
         self._datasets: dict[str, Dataset] = {}
-        # The figures, pfig's model, each built (or read from a figure
+        # The figures, figo's model, each built (or read from a figure
         # package) as it is added; with the files each figure's map draws.
-        self._figures: list[pfig.Figure] = []
+        self._figures: list[figo.Figure] = []
         self._figure_files: dict[str, dict[str, bytes]] = {}
-        # The views, pfig's model, each with the id of the figure it is of.
-        self._figure_views: list[tuple[str, pfig.View]] = []
+        # The views, figo's model, each with the id of the figure it is of.
+        self._figure_views: list[tuple[str, figo.View]] = []
         self._story_markdown: str | None = None
         self._story_base_dir: Path | None = None
         self._story_signers: list[tuple[str, bytes]] = []
@@ -136,18 +136,18 @@ class LimelightProject:
         return tuple(self._datasets.values())
 
     @property
-    def figures(self) -> tuple[pfig.Figure, ...]:
-        """The figures, pfig's model, in the order added."""
+    def figures(self) -> tuple[figo.Figure, ...]:
+        """The figures, figo's model, in the order added."""
         return tuple(self._figures)
 
     @property
-    def views(self) -> tuple[pfig.View, ...]:
-        """The views of its figures, pfig's model, in the order added."""
+    def views(self) -> tuple[figo.View, ...]:
+        """The views of its figures, figo's model, in the order added."""
         return tuple(view for _, view in self._figure_views)
 
     @property
-    def control_parameters(self) -> tuple[pfig.Parameter, ...]:
-        """The control parameters, pfig's model, in the order added."""
+    def control_parameters(self) -> tuple[figo.Parameter, ...]:
+        """The control parameters, figo's model, in the order added."""
         return tuple(self._control_parameters.values())
 
     @property
@@ -171,7 +171,7 @@ class LimelightProject:
     def story_markdown(self) -> str | None:
         return self._story_markdown
 
-    def add_control_parameter(self, parameter: ControlParameter) -> pfig.Parameter:
+    def add_control_parameter(self, parameter: ControlParameter) -> figo.Parameter:
         """Add a control parameter, made with `ControlParameter.discrete(...)` and the like.
 
         A figure brings the parameters it uses - in a `visible_when=` match,
@@ -185,7 +185,7 @@ class LimelightProject:
         self._add_parameter(model)
         return self._control_parameters[model.id]
 
-    def _add_parameter(self, parameter: pfig.Parameter) -> None:
+    def _add_parameter(self, parameter: figo.Parameter) -> None:
         existing = self._control_parameters.setdefault(parameter.id, parameter)
         if existing != parameter:
             raise ValueError(
@@ -193,10 +193,10 @@ class LimelightProject:
                 f"({existing.label!r}); declare it once and import it where it is used"
             )
 
-    def add_view(self, view: ViewBuilder) -> pfig.View:
+    def add_view(self, view: ViewBuilder) -> figo.View:
         """Add a view of a figure already added - one from a figure package,
         made as `ViewBuilder(figure_id, "id")` - which the story places as
-        `@figure(id)`; return it, pfig's model. A figure's own views
+        `@figure(id)`; return it, figo's model. A figure's own views
         (`fig.view("id")`) come with it."""
         if not isinstance(view, ViewBuilder):
             raise TypeError(f"add_view takes a ViewBuilder, not {type(view).__name__}")
@@ -205,7 +205,7 @@ class LimelightProject:
             raise ValueError(f"view {view.id!r} is of figure {view.figure_id!r}, which this project has not")
         return self._add_view(figure.id, view.build([panel.id for panel in figure.panels]))
 
-    def _add_view(self, figure_id: str, view: pfig.View) -> pfig.View:
+    def _add_view(self, figure_id: str, view: figo.View) -> figo.View:
         if any(existing.id == view.id for _, existing in self._figure_views):
             raise ValueError(f"this project already has a view {view.id!r}")
         self._figure_views.append((figure_id, view))
@@ -260,7 +260,7 @@ class LimelightProject:
         max_width: int | None = None,
         format: str | None = None,
         quality: int | None = None,
-        display_width: "pfig.Millimetres | pfig.Percent | None" = None,
+        display_width: "figo.Millimetres | figo.Percent | None" = None,
     ) -> str:
         """Declare settings for one image and return the reference to write.
 
@@ -270,12 +270,12 @@ class LimelightProject:
         The returned value is the source path as the story should reference it,
         so a generated story can interpolate it directly and go through exactly
         the same discovery pass a hand-written one does. `display_width`
-        is how wide it is drawn: `pfig.Millimetres(value=90)`, or
-        `pfig.Percent(value=60)` of the column.
+        is how wide it is drawn: `figo.Millimetres(value=90)`, or
+        `figo.Percent(value=60)` of the column.
         """
 
-        if display_width is not None and not isinstance(display_width, (pfig.Millimetres, pfig.Percent)):
-            raise TypeError(f"display_width is pfig.Millimetres or pfig.Percent, not {type(display_width).__name__}")
+        if display_width is not None and not isinstance(display_width, (figo.Millimetres, figo.Percent)):
+            raise TypeError(f"display_width is figo.Millimetres or figo.Percent, not {type(display_width).__name__}")
         declared = DeclaredImage(
             id=id,
             source_path=Path(source_path),
@@ -412,14 +412,14 @@ class LimelightProject:
         self._datasets[dataset.id] = dataset
         return dataset
 
-    def add_figure(self, figure: "Figure | CapturingFigure") -> pfig.Figure:
+    def add_figure(self, figure: "Figure | CapturingFigure") -> figo.Figure:
         """Add a figure, with its views and the datasets and control
         parameters it brings: one written with the builders (`Figure`,
-        `Figure.line`), or one captured with matplotlib (`pfig.mpl.subplots`),
+        `Figure.line`), or one captured with matplotlib (`figo.mpl.subplots`),
         once `fig.configure(id=..., title=...)` has named it; return it as
-        the project holds it, pfig's model. A figure package is added with
+        the project holds it, figo's model. A figure package is added with
         `add_figure_package`."""
-        from pfig.mpl import CapturingFigure
+        from figo.mpl import CapturingFigure
 
         if isinstance(figure, Figure):
             parts = figure.to_figure(self._datasets)
@@ -429,7 +429,7 @@ class LimelightProject:
             raise TypeError(f"add_figure takes a Figure or a CapturingFigure, not {type(figure).__name__}")
         return self._add_parts(parts)
 
-    def _add_parts(self, parts: FigureParts) -> pfig.Figure:
+    def _add_parts(self, parts: FigureParts) -> figo.Figure:
         figure = parts.figure
         if any(existing.id == figure.id for existing in self._figures):
             raise ValueError(f"this project already has a figure {figure.id!r}")
@@ -468,9 +468,9 @@ class LimelightProject:
         else:
             self.add_dataset(dataset)
 
-    def add_figure_package(self, path: str | Path) -> pfig.Figure:
-        """Add the figure that a figure package (`.pfig` or `.pfigf`, written
-        by `CapturingFigure.write_pfig` or `Figure.write_pfig`) holds, with
+    def add_figure_package(self, path: str | Path) -> figo.Figure:
+        """Add the figure that a figure package (`.figo` or `.figof`, written
+        by `CapturingFigure.write_figo` or `Figure.write_figo`) holds, with
         its views and datasets.
 
         Only the package's manifest, spec and `.ssrec`s are read now; the
@@ -485,9 +485,9 @@ class LimelightProject:
 
         return add_figure_package(self, path)
 
-    def add_document(self, document: pfig.FigurePackage, held: Iterable[Any] = (),
-                     files: Mapping[str, bytes] = MappingProxyType({})) -> pfig.Figure:
-        """Add a figure's document (`pfig.FigurePackage`, as a figure
+    def add_document(self, document: figo.FigurePackage, held: Iterable[Any] = (),
+                     files: Mapping[str, bytes] = MappingProxyType({})) -> figo.Figure:
+        """Add a figure's document (`figo.FigurePackage`, as a figure
         package holds it): its figure, views and parameters, as they are,
         and the datasets it holds (`held`: `Dataset`s or `RecordingSpec`s);
         `files` are those its map draws, by their path in the package. The
@@ -502,7 +502,7 @@ class LimelightProject:
         given = {dataset.id: dataset for dataset in map(as_dataset, held)}
         held = {dataset_id: dataset.spec for dataset_id, dataset in given.items()}
         for dataset in document.datasets:
-            if isinstance(dataset, pfig.ReferencedDataset):
+            if isinstance(dataset, figo.ReferencedDataset):
                 if dataset.id not in self._datasets:
                     raise ValueError(f"the figure {figure.id!r} plots dataset {dataset.id!r}: add it first, with "
                                      "project.add_dataset(...)")
@@ -516,8 +516,8 @@ class LimelightProject:
         recordings = {**held, **{dataset_id: dataset.spec for dataset_id, dataset in self._datasets.items()
                                  if dataset_id not in held}}
         try:
-            pfig.check(document, list(recordings.values()))
-        except pfig.Error as error:
+            figo.check(document, list(recordings.values()))
+        except figo.Error as error:
             raise ValueError(f"figure {figure.id!r}: {error}") from None
         for parameter in document.parameters:
             existing = self._control_parameters.get(parameter.id)
@@ -529,7 +529,7 @@ class LimelightProject:
         return self._add_parts(FigureParts(
             figure=figure, views=tuple(document.views), parameters=tuple(document.parameters),
             datasets=tuple(given[dataset.id] for dataset in document.datasets
-                           if isinstance(dataset, pfig.HeldDataset)),
+                           if isinstance(dataset, figo.HeldDataset)),
             files=files))
 
     def manifest(self) -> manifest.Manifest:
@@ -618,7 +618,7 @@ class LimelightProject:
                     write_zip(staged, {item.relative_to(folder).as_posix(): item for item in folder.rglob("*") if item.is_file()})
         return target
 
-    def _write_members(self, package_root: Path, documents: Mapping[str, pfig.FigurePackage], *,
+    def _write_members(self, package_root: Path, documents: Mapping[str, figo.FigurePackage], *,
                        bundle: bool) -> Path:
         """Write the package's files, with the figures' `documents`, into the
         new folder `package_root`; `bundle` copies every file in."""
@@ -644,22 +644,22 @@ class LimelightProject:
         for figure_id, document in documents.items():
             target = package_root / figure_document_path(figure_id)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(pfig.dumps(document))
+            target.write_bytes(figo.dumps(document))
         story_path = package_root / STORY_PATH
         story_path.parent.mkdir(parents=True, exist_ok=True)
         story_path.write_text(resolved.markdown, encoding="utf-8", newline="\n")
         (package_root / MANIFEST_NAME).write_bytes(manifest.dumps(self.manifest()))
         return package_root
 
-    def figure_documents(self) -> dict[str, pfig.FigurePackage]:
+    def figure_documents(self) -> dict[str, figo.FigurePackage]:
         """Each figure's document, by figure id: the figure package
-        (`pfig.FigurePackage`) the project holds as `figures/<id>.json`,
+        (`figo.FigurePackage`) the project holds as `figures/<id>.json`,
         with its views (one named after it when it has none) and the control
         parameters it uses, listing the datasets it draws as referenced (the
         project holds them). LimelightError for one the format refuses, or
         two figures with a view of one id. Checking them against the
         datasets is `write`'s."""
-        documents: dict[str, pfig.FigurePackage] = {}
+        documents: dict[str, figo.FigurePackage] = {}
         view_figures: dict[str, str] = {}
         for figure in self._figures:
             views = tuple(view for of, view in self._figure_views if of == figure.id)
@@ -680,7 +680,7 @@ class LimelightProject:
         """The files the maps' layers draw from, by their path in the package."""
         return map_files((figure.id, self._figure_files[figure.id]) for figure in self._figures)
 
-    def _check(self, documents: Mapping[str, pfig.FigurePackage]) -> None:
+    def _check(self, documents: Mapping[str, figo.FigurePackage]) -> None:
         """Refuse what a reader would (`LimelightPackage.checked`), by the
         same check, `checks.check_package`: a figure that does not fit its
         data, a story placing a view there is not."""

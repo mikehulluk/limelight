@@ -60,7 +60,7 @@ def main() -> None:
     )
     fig.view("spectrogram")
     fig.view("spectrogram-burst").xlim("2026-03-01T09:00:16Z", "2026-03-01T09:00:23Z")
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

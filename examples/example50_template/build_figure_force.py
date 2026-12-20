@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from common import LOGS_PACKAGE
 
-import pfig
+import figo
 
 from limelight import Figure
 from limelight.build import step
@@ -23,9 +23,9 @@ def main() -> None:
         x="",
         artists=[("force", "Force")],
         caption="Each run loads the spring and releases it; a run logged since the last build is drawn after the others.",
-        y_axis=pfig.ContinuousAxis(label="Force", unit="N"),
+        y_axis=figo.ContinuousAxis(label="Force", unit="N"),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

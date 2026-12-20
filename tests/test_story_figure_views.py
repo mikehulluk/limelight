@@ -1,7 +1,7 @@
 """A story's `@figure(...)` lines are checked against the figure views when the report is written and verified."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 from pathlib import Path
 
@@ -107,7 +107,7 @@ def test_a_figure_package_written_without_views_brings_one_with_the_figures_id(t
     fig, ax = mpl_subplots()
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
-    package = fig.write_pfig(tmp_path / "line.pfig")
+    package = fig.write_figo(tmp_path / "line.figo")
     assert [(view.id, view.actions) for view in read_figure_package(package).package.views] == [("line", ())]
 
     project = LimelightProject(title="t", authors=["tests"])
@@ -124,7 +124,7 @@ def test_a_figure_package_given_views_holds_only_those(tmp_path: Path) -> None:
     ax.plot([0.0, 1.0], [1.0, 3.0])
     fig.configure(id="line", title="Line")
     fig.view("zoom").xlim(0.0, 0.5)
-    package = fig.write_pfig(tmp_path / 'line.pfig')
+    package = fig.write_figo(tmp_path / 'line.figo')
     assert [view.id for view in read_figure_package(package).package.views] == ["zoom"]
 
 
@@ -142,4 +142,4 @@ def test_add_view_takes_a_view_and_refuses_a_taken_id(tmp_path: Path) -> None:
 def test_a_view_that_adds_an_artist_is_refused() -> None:
     # A view only sets limits and adds decorations: an artist is not an action of one.
     with pytest.raises(TypeError, match="a view only sets limits and adds decorations"):
-        ViewBuilder("f", "v").decorate(pfig.Line(data="d", y="y"))
+        ViewBuilder("f", "v").decorate(figo.Line(data="d", y="y"))

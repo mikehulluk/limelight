@@ -13,5 +13,5 @@ FIGURES = {
 }
 
 data = list(env.Data("build_data.py", DATASETS, ["common.py"]).values())
-figures = [env.Step(script, f"_build/figures/{name}.pfig", ["common.py", data]) for name, script in FIGURES.items()]
+figures = [env.Step(script, f"_build/figures/{name}.figo", ["common.py", data]) for name, script in FIGURES.items()]
 env.Report("example31-style-gallery", ["common.py", "story.md", data, figures])

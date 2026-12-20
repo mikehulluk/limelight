@@ -287,7 +287,7 @@ def view_of(project, ref: str, *, id: str):
 
 
 def package_figures(folder) -> dict[str, Any]:
-    """The figures of the package at `folder`, pfig's model (`pfig.FigurePackage`), by id."""
+    """The figures of the package at `folder`, figo's model (`figo.FigurePackage`), by id."""
     from limelight.reader import open_limelight
 
     with open_limelight(folder) as package:
@@ -295,7 +295,7 @@ def package_figures(folder) -> dict[str, Any]:
 
 
 def package_figure(folder, figure_id: str | None = None) -> Any:
-    """One figure of the package at `folder` (its only one, unless `figure_id` says which), a `pfig.Figure`."""
+    """One figure of the package at `folder` (its only one, unless `figure_id` says which), a `figo.Figure`."""
     figures = package_figures(folder)
     if figure_id is None:
         [package] = figures.values()
@@ -305,7 +305,7 @@ def package_figure(folder, figure_id: str | None = None) -> Any:
 
 def edit_figure_document(folder, figure_id, edit) -> None:
     """Edits figure `figure_id`'s document in the package folder by hand:
-    `edit` is given the document as JSON (pfig's `spec.json`) to change in place."""
+    `edit` is given the document as JSON (figo's `spec.json`) to change in place."""
     import json
     from pathlib import Path
 

@@ -27,4 +27,4 @@ def dataset_path(dataset_id: str) -> str:
 
 
 def figure_package(figure_id: str) -> str:
-    return f"{FIGURES}/{figure_id}.pfig"
+    return f"{FIGURES}/{figure_id}.figo"

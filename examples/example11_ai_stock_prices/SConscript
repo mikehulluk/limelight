@@ -12,7 +12,7 @@ FIGURES = {
 
 data = list(env.Data("build_data.py", DATASETS, ["prices.py", "common.py", RAW]).values())
 figures = [
-    env.Step(script, f"_build/figures/{name}.pfig", ["prices.py", "common.py", data])
+    env.Step(script, f"_build/figures/{name}.figo", ["prices.py", "common.py", data])
     for name, script in FIGURES.items()
 ]
 env.Report("example11-ai-stock-prices", ["prices.py", "common.py", RAW, data, figures])

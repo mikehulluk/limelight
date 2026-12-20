@@ -20,8 +20,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, Mapping, Sequence
 
-import pfig
-from pfig.mpl.source import (
+import figo
+from figo.mpl.source import (
     figure_aspect,
     figure_width_px,
     table_view_cell_styles,
@@ -584,7 +584,7 @@ def _figure_image_typst(
     runtime: LimelightRuntime,
     figure_options: FigurePdfOptions,
     state: Any,
-    figure_model: pfig.Figure,
+    figure_model: figo.Figure,
     page: PrintedPage,
     root: Path,
 ) -> tuple[str, str]:
@@ -636,7 +636,7 @@ def _cell_typst(value: str) -> str:
     return " \\ ".join(typst_text(line) for line in value.split("\n"))
 
 
-def _table_view_typst(runtime: LimelightRuntime, table_view_spec: pfig.Table) -> str:
+def _table_view_typst(runtime: LimelightRuntime, table_view_spec: figo.Table) -> str:
     preview = runtime.table_view_preview(table_view_spec)
 
     alignments = ", ".join(

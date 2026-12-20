@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
-import pfig
+import figo
 
 from . import manifest
 from .errors import LimelightError
@@ -91,7 +91,7 @@ class DeclaredImage:
     max_width: int | None
     format: str | None
     quality: int | None
-    display_width: "pfig.Millimetres | pfig.Percent | None"
+    display_width: "figo.Millimetres | figo.Percent | None"
 
 
 @dataclass(frozen=True)
@@ -145,8 +145,8 @@ class StoryImages:
     prefix: str
 
 
-def resolve_story(authored: str, images: "StoryImages", *, figures: Sequence[pfig.Figure],
-                  views: Sequence[tuple[str, pfig.View]], signers: Sequence[tuple[str, bytes]]) -> ResolvedStory:
+def resolve_story(authored: str, images: "StoryImages", *, figures: Sequence[figo.Figure],
+                  views: Sequence[tuple[str, figo.View]], signers: Sequence[tuple[str, bytes]]) -> ResolvedStory:
     """Package a story, `authored`: convert its images (`images`), rewrite
     their paths, number its `figures`' views (each `(figure id, view)` of
     `views`, and one named after a figure with none) and its images, resolve

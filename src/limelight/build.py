@@ -7,7 +7,7 @@ the build gives it::
     def main() -> None:
         out = step(__file__)
         ...
-        print(fig.write_pfig(out))
+        print(fig.write_figo(out))
 
 A step works from its own folder, so the paths it reads - and the local paths
 its packages record - are relative to that folder, which can then be moved or

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from common import COUNTRIES, dataset_path
 
-import pfig
+import figo
 
 from limelight import Figure, LimelightProject, PageGeometry
 from limelight.build import step
@@ -29,14 +29,14 @@ def main() -> None:
         id="wiki-place-points",
         title="Wiki place coordinates",
         caption="Map of wiki place coordinates, colored by country.",
-        map=pfig.Map(
+        map=figo.Map(
             title="Wiki places",
             caption="Geographic point layer for the wiki places dataset.",
             # The layer's file is the GeoJSON on disk; the report holds it as maps/<its name>.
-            layers=[pfig.GeoJsonLayer(file=COUNTRIES, label="Countries", fill="#eeeeee", stroke="#8a8a8a", alpha=0.85)],
-            limits=pfig.MapLimits(longitude_lower=-6.0, longitude_upper=2.0, latitude_lower=49.0, latitude_upper=57.5),
+            layers=[figo.GeoJsonLayer(file=COUNTRIES, label="Countries", fill="#eeeeee", stroke="#8a8a8a", alpha=0.85)],
+            limits=figo.MapLimits(longitude_lower=-6.0, longitude_upper=2.0, latitude_lower=49.0, latitude_upper=57.5),
             points=[
-                pfig.MapPoints(
+                figo.MapPoints(
                     data="wiki-places",
                     longitude="longitude",
                     latitude="latitude",

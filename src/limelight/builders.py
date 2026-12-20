@@ -1,5 +1,5 @@
-"""Building a figure in Python: `Panel` and `Figure`, which make pfig's model, and the `FigureContext` a
-figure package's preview is drawn in. A captured matplotlib figure (`pfig.mpl`) needs neither."""
+"""Building a figure in Python: `Panel` and `Figure`, which make figo's model, and the `FigureContext` a
+figure package's preview is drawn in. A captured matplotlib figure (`figo.mpl`) needs neither."""
 
 from __future__ import annotations
 
@@ -8,10 +8,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence
 
-import pfig
+import figo
 import seriessource as ss
-from pfig.mpl._values import axis_range, ordered, panel_axes_id, plain
-from pfig.mpl.build import (
+from figo.mpl._values import axis_range, ordered, panel_axes_id, plain
+from figo.mpl.build import (
     ControlParameter,
     FigureParts,
     ViewBuilder,
@@ -24,7 +24,7 @@ from .geometry import PageGeometry
 from .typography import Typography
 
 if TYPE_CHECKING:
-    from pfig.mpl import Preview
+    from figo.mpl import Preview
 
     from .project import LimelightProject
 
@@ -68,11 +68,11 @@ class FigureContext:
 
     def preview(self) -> "Preview":
         """How a figure package's preview is drawn in this context
-        (`pfig.mpl.Preview`): to the page's printed column, in its
+        (`figo.mpl.Preview`): to the page's printed column, in its
         typography's type (its fonts registered with matplotlib now), at
         `preview_dpi`, stamped DRAFT when `draft_watermark`. What
-        `fig.write_pfig(path, preview=...)` takes."""
-        from pfig.mpl import Preview
+        `fig.write_figo(path, preview=...)` takes."""
+        from figo.mpl import Preview
 
         from .figure_render import configure_figure_typography
         from .manifest import BuiltinSource, Font
@@ -97,29 +97,29 @@ Frame = tuple[float, float, float, float]
 """A panel's exact place in its figure: (left, bottom, width, height), each a
 fraction of the figure, as matplotlib's `add_axes` takes them."""
 
-# What a panel draws, in its order: pfig's artists.
-Artist = pfig.Line | pfig.Scatter | pfig.Stem | pfig.TimeSeries | pfig.Image
+# What a panel draws, in its order: figo's artists.
+Artist = figo.Line | figo.Scatter | figo.Stem | figo.TimeSeries | figo.Image
 
 
-def _with_limits(axis: pfig.Axis, limits: tuple[Any, Any] | None, name: str) -> pfig.Axis:
+def _with_limits(axis: figo.Axis, limits: tuple[Any, Any] | None, name: str) -> figo.Axis:
     if limits is None:
         return axis
-    if isinstance(axis, pfig.DiscreteAxis):
+    if isinstance(axis, figo.DiscreteAxis):
         raise ValueError(f"a discrete axis takes no limits: {name}lim= is for a number line or a time axis")
     return replace(axis, limits=ordered(axis_range(name, *limits)))
 
 
 @dataclass(kw_only=True)
 class Panel:
-    """One panel of a figure, built into pfig's `Panel`.
+    """One panel of a figure, built into figo's `Panel`.
 
-    `artists` are pfig's (`pfig.Line`, `pfig.Scatter`, `pfig.Stem`,
-    `pfig.TimeSeries`, `pfig.Image`), drawn in the order given, or a line's
+    `artists` are figo's (`figo.Line`, `figo.Scatter`, `figo.Stem`,
+    `figo.TimeSeries`, `figo.Image`), drawn in the order given, or a line's
     shorthand: a column's name, or a (column, label) pair. `data` and `x`
     are the dataset and the x column for an artist that names neither (its
     `data=None`, its `x=None`), so a panel says them once.
 
-    `x_axis` and `y_axis` are pfig's axes; a panel given no `x_axis` gets
+    `x_axis` and `y_axis` are figo's axes; a panel given no `x_axis` gets
     one from its x column when its figure is added (a time axis for moments
     and days, a number line for anything else), and one given no `y_axis` a
     number line labelled "Value". `xlim` and `ylim` show (lower, upper) on
@@ -136,8 +136,8 @@ class Panel:
     artists: Sequence["str | tuple[str, str] | Artist"] = ()
     data: str | None = None
     x: str | None = None
-    x_axis: pfig.Axis | None = None
-    y_axis: pfig.Axis | None = None
+    x_axis: figo.Axis | None = None
+    y_axis: figo.Axis | None = None
     xlim: tuple[Any, Any] | None = None
     ylim: tuple[Any, Any] | None = None
     decorations: Sequence[Any] = ()
@@ -145,21 +145,21 @@ class Panel:
     caption: str | None = None
     id: str | None = None
     height: float | None = None
-    frame: "Frame | pfig.Frame | None" = None
+    frame: "Frame | figo.Frame | None" = None
     # False leaves the panel's legend out; unset, it has one whenever an
     # artist on it is labelled.
     legend: bool | None = None
 
     def bound_artists(self) -> list[Any]:
-        """Its artists as pfig's, each with the panel's `data` and `x` where it names none."""
+        """Its artists as figo's, each with the panel's `data` and `x` where it names none."""
         artists = []
         for item in self.artists:
             if isinstance(item, tuple):
-                item = pfig.Line(data=self.data, y=item[0], label=item[1], x=self.x or None)
+                item = figo.Line(data=self.data, y=item[0], label=item[1], x=self.x or None)
             elif isinstance(item, str):
-                item = pfig.Line(data=self.data, y=item, label=item, x=self.x or None)
-            elif not isinstance(item, (pfig.Line, pfig.Scatter, pfig.Stem, pfig.TimeSeries, pfig.Image)):
-                raise TypeError(f"a panel's artist is pfig's Line, Scatter, Stem, TimeSeries or Image (or a line's "
+                item = figo.Line(data=self.data, y=item, label=item, x=self.x or None)
+            elif not isinstance(item, (figo.Line, figo.Scatter, figo.Stem, figo.TimeSeries, figo.Image)):
+                raise TypeError(f"a panel's artist is figo's Line, Scatter, Stem, TimeSeries or Image (or a line's "
                                 f"column name), not {type(item).__name__}")
             changes: dict[str, Any] = {}
             if item.data is None:
@@ -169,16 +169,16 @@ class Panel:
             artists.append(replace(item, **changes) if changes else item)
         return artists
 
-    def build(self, panel_id: str, *, x_axis: pfig.Axis | None = None) -> pfig.Panel:
-        """The panel as pfig's model, called `panel_id` unless it names its
+    def build(self, panel_id: str, *, x_axis: figo.Axis | None = None) -> figo.Panel:
+        """The panel as figo's model, called `panel_id` unless it names its
         own `id`; `x_axis` is the one inferred for it when it gives none."""
         frame = self.frame
-        if frame is not None and not isinstance(frame, pfig.Frame):
+        if frame is not None and not isinstance(frame, figo.Frame):
             left, bottom, width, height = (plain(item) for item in frame)
-            frame = pfig.Frame(left=left, bottom=bottom, width=width, height=height)
-        x = self.x_axis or x_axis or pfig.ContinuousAxis(label=self.x)
-        y = self.y_axis or pfig.ContinuousAxis(label="Value")
-        return pfig.Panel(
+            frame = figo.Frame(left=left, bottom=bottom, width=width, height=height)
+        x = self.x_axis or x_axis or figo.ContinuousAxis(label=self.x)
+        y = self.y_axis or figo.ContinuousAxis(label="Value")
+        return figo.Panel(
             id=self.id or panel_id, x=_with_limits(x, self.xlim, "x"), y=_with_limits(y, self.ylim, "y"),
             artists=self.bound_artists(), decorations=list(self.decorations), title=self.title,
             caption=self.caption, legend=self.legend, height=plain(self.height), frame=frame)
@@ -196,23 +196,23 @@ def _places_time(spec: ss.RecordingSpec, x: str | None, y: str) -> bool:
         return False
 
 
-def inferred_x_axis(panel: Panel, datasets: Mapping[str, Dataset]) -> pfig.Axis:
+def inferred_x_axis(panel: Panel, datasets: Mapping[str, Dataset]) -> figo.Axis:
     """The x axis of a panel given none, from what its first artist's x
     column places: a time axis for moments and days, a number line for
     anything else (elapsed time included). The column is the artist's x,
     or for none its table's x, in its dataset; a dataset not in `datasets`
     gets a number line, which writing then checks."""
     # An image is placed by its own coordinates, not a column.
-    artists = [artist for artist in panel.bound_artists() if not isinstance(artist, pfig.Image)]
+    artists = [artist for artist in panel.bound_artists() if not isinstance(artist, figo.Image)]
     if artists:
         first = artists[0]
         dataset = datasets.get(first.data) if first.data is not None else None
         if dataset is not None and _places_time(dataset.spec, getattr(first, "x", None), first.y):
-            return pfig.TimeAxis(label=panel.x)
-    return pfig.ContinuousAxis(label=panel.x)
+            return figo.TimeAxis(label=panel.x)
+    return figo.ContinuousAxis(label=panel.x)
 
 
-def _map_with_files(figure_id: str, map_: pfig.Map | None, *, read: bool = True) -> tuple[pfig.Map | None, dict[str, bytes]]:
+def _map_with_files(figure_id: str, map_: figo.Map | None, *, read: bool = True) -> tuple[figo.Map | None, dict[str, bytes]]:
     """The map with each layer's `file`, a `.geojson` file on disk, named as
     a package holds it (`maps/<its name>`), and, with `read`, those files."""
     if map_ is None:
@@ -234,29 +234,29 @@ def _map_with_files(figure_id: str, map_: pfig.Map | None, *, read: bool = True)
 
 
 class Figure:
-    """A figure written with pfig's model - panels, a table or a map, and
+    """A figure written with figo's model - panels, a table or a map, and
     forms - made without a project, as a captured figure is.
 
-    `panels` are `Panel`s; `table` a `pfig.Table`; `map` a `pfig.Map`, each
+    `panels` are `Panel`s; `table` a `figo.Table`; `map` a `figo.Map`, each
     of whose layers names its `.geojson` file on disk (read when the figure
     is added or written, and held as `maps/<its name>`); `size` a
-    `pfig.Size`; `forms` `pfig.Form`s, whose controls are made by
+    `figo.Size`; `forms` `figo.Form`s, whose controls are made by
     `parameter.dropdown()` and `.slider()`. A figure is panels, one table or
     one map.
 
     `datasets` are what it draws from: datasets shared between build steps
     (an `.ssrec` path, or one read with `read_dataset`), which the figure
     refers to, and datasets of its own (`csv_dataset`, `hdf_dataset`). A
-    figure step writes it as a figure package, `fig.write_pfig(path)`; a
+    figure step writes it as a figure package, `fig.write_figo(path)`; a
     report adds it with `project.add_figure(fig)`, which adds its datasets
     and views too.
 
         summary = read_dataset("_build/data/summary.ssrec")
-        fig = Figure(id="summary", title="Summary", table=pfig.Table(data=summary.id), datasets=[summary])
-        fig.write_pfig("_build/figures/summary.pfig")
+        fig = Figure(id="summary", title="Summary", table=figo.Table(data=summary.id), datasets=[summary])
+        fig.write_figo("_build/figures/summary.figo")
 
     `Figure.line(...)` is the figure of one panel, said on the call. What
-    pfig's format refuses is refused here (ValueError).
+    figo's format refuses is refused here (ValueError).
     """
 
     def __init__(
@@ -265,11 +265,11 @@ class Figure:
         id: str,
         title: str,
         panels: Sequence[Panel] = (),
-        table: pfig.Table | None = None,
-        map: pfig.Map | None = None,
+        table: figo.Table | None = None,
+        map: figo.Map | None = None,
         caption: str | None = None,
-        size: pfig.Size | None = None,
-        forms: Sequence[pfig.Form] = (),
+        size: figo.Size | None = None,
+        forms: Sequence[figo.Form] = (),
         datasets: Sequence[Any] = (),
     ) -> None:
         for panel in panels:
@@ -299,13 +299,13 @@ class Figure:
         x: str,
         artists: Sequence["str | tuple[str, str] | Artist"] = (),
         caption: str | None = None,
-        x_axis: pfig.Axis | None = None,
-        y_axis: pfig.Axis | None = None,
+        x_axis: figo.Axis | None = None,
+        y_axis: figo.Axis | None = None,
         xlim: tuple[Any, Any] | None = None,
         ylim: tuple[Any, Any] | None = None,
         decorations: Sequence[Any] = (),
-        forms: Sequence[pfig.Form] = (),
-        size: pfig.Size | None = None,
+        forms: Sequence[figo.Form] = (),
+        size: figo.Size | None = None,
         datasets: Sequence[Any] = (),
     ) -> "Figure":
         """A figure of one panel, drawn from one dataset: `data` is its id, or
@@ -332,20 +332,20 @@ class Figure:
         return view
 
     def build(self, datasets: Mapping[str, Dataset], *,
-              read: bool = True) -> tuple[pfig.Figure, dict[str, ControlParameter], dict[str, bytes]]:
-        """The figure as pfig's model, with each panel's x axis inferred from
+              read: bool = True) -> tuple[figo.Figure, dict[str, ControlParameter], dict[str, bytes]]:
+        """The figure as figo's model, with each panel's x axis inferred from
         `datasets` where it gives none; the parameters its controls and
         matches carry; and the files its map draws (read when `read`)."""
         parameters: dict[str, ControlParameter] = {}
         map_, map_files = _map_with_files(self.id, self.map, read=read)
         panels = [panel.build(panel_id, x_axis=inferred_x_axis(panel, datasets))
                   for panel, panel_id in zip(self.panels, self.panel_ids())]
-        figure = pfig.Figure(id=self.id, title=self.title, caption=self.caption, size=self.size, panels=panels,
+        figure = figo.Figure(id=self.id, title=self.title, caption=self.caption, size=self.size, panels=panels,
                              table=self.table, map=map_, forms=self.forms)
         figure = lowered(figure, parameters)
         try:
-            pfig.validate(figure)
-        except pfig.Error as error:
+            figo.validate(figure)
+        except figo.Error as error:
             raise ValueError(f"figure {self.id!r}: {error}") from None
         return figure, parameters, map_files
 
@@ -361,10 +361,10 @@ class Figure:
             datasets=tuple(dataset for dataset in self.datasets if dataset.path is None),
             shared=tuple(dataset for dataset in self.datasets if dataset.path is not None), files=files)
 
-    def write_pfig(self, path: str | Path, *, preview: "Preview | None" = None) -> Path:
-        """Write this figure as a figure package (`.pfig` or `.pfigf`),
+    def write_figo(self, path: str | Path, *, preview: "Preview | None" = None) -> Path:
+        """Write this figure as a figure package (`.figo` or `.figof`),
         replacing what is there; return `path`. As a captured figure is
-        written (`pfig.mpl.write.write_pfig`).
+        written (`figo.mpl.write.write_figo`).
 
         The package holds the figure, its views (with none, one plain view
         with the figure's id), its own datasets, and a reference to each
@@ -373,9 +373,9 @@ class Figure:
         drawn as `preview` says: `FigureContext().preview()`, the default
         page and typography, when None.
         """
-        from pfig.mpl.write import write_pfig
+        from figo.mpl.write import write_figo
 
-        return write_pfig(self.to_figure(), path, preview=preview if preview is not None else FigureContext().preview())
+        return write_figo(self.to_figure(), path, preview=preview if preview is not None else FigureContext().preview())
 
 
 def map_files(figures: Iterable[tuple[str, Mapping[str, bytes]]]) -> dict[str, bytes]:

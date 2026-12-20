@@ -1,9 +1,9 @@
 """The checks of a project as a whole: what writing it, `LL verify` and
 opening it all refuse (`check_package`).
 
-A project's figures are pfig's documents (`figures/<id>.json`, read by
-`LimelightPackage.figures`): their rules are the `.pfig` format's, and each
-is `pfig.check`ed against the project's datasets here, with what holds
+A project's figures are figo's documents (`figures/<id>.json`, read by
+`LimelightPackage.figures`): their rules are the `.figo` format's, and each
+is `figo.check`ed against the project's datasets here, with what holds
 across figures (one view of each id, one parameter of each id). The story
 is checked against the figures' views and the declared assets. What the
 manifest alone says (metadata, assets, the story's settings, fonts) is
@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import pfig
+import figo
 import seriessource as ss
 
 from .errors import LimelightError
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from .manifest import Manifest
 
 
-def check_package(manifest: "Manifest", figures: dict[str, pfig.FigurePackage], datasets: dict[str, Any],
+def check_package(manifest: "Manifest", figures: dict[str, figo.FigurePackage], datasets: dict[str, Any],
                   story: str) -> None:
     """A project whole: its `figures` against its `datasets`
     (`check_figures`) and its `story`, the Markdown, against both
@@ -35,7 +35,7 @@ def check_package(manifest: "Manifest", figures: dict[str, pfig.FigurePackage], 
     check_story(story, manifest, figures)
 
 
-def check_story(story: str, manifest: "Manifest", figures: dict[str, pfig.FigurePackage]) -> None:
+def check_story(story: str, manifest: "Manifest", figures: dict[str, figo.FigurePackage]) -> None:
     """The story's Markdown against what the package holds: each
     `@figure(...)` names a view of one of the `figures` (a figure with no
     views of its own has one named after it), and each image is an asset
@@ -69,18 +69,18 @@ def verify_datasets(datasets: dict[str, Any]) -> list[str]:
     return unchecked
 
 
-def check_figures(figures: dict[str, pfig.FigurePackage], datasets: dict[str, Any]) -> None:
+def check_figures(figures: dict[str, figo.FigurePackage], datasets: dict[str, Any]) -> None:
     """Each of the `figures` (as `LimelightPackage.figures()` reads them)
     against the `datasets` (seriessource `RecordingSpec`s by id, as
-    `LimelightPackage.datasets()` loads them), by pfig's rules; across
+    `LimelightPackage.datasets()` loads them), by figo's rules; across
     figures, one view of each id (the story names a view by it) and one
     parameter of each id (every figure that uses it shares its value)."""
     views: dict[str, str] = {}
-    parameters: dict[str, tuple[str, pfig.Parameter]] = {}
+    parameters: dict[str, tuple[str, figo.Parameter]] = {}
     for figure_id, package in figures.items():
         try:
-            pfig.check(package, list(datasets.values()))
-        except pfig.Error as error:
+            figo.check(package, list(datasets.values()))
+        except figo.Error as error:
             raise LimelightError(f"figure {figure_id!r}: {error}") from None
         for view in package.views:
             if view.id in views:

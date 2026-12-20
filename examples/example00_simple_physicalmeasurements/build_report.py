@@ -2,7 +2,7 @@
 written in one step with limelight's API.
 
 The data is two datasets made in memory (`csv_dataset`), the figure is built
-in Python (`Figure` and `Panel`, pfig's model) with one view and a dropdown,
+in Python (`Figure` and `Panel`, figo's model) with one view and a dropdown,
 and the project gathers them with the story and writes the bundle. The
 build proofs it with `LL pdf`. A report whose figures and data take longer
 to make builds them a step at a time: see example40.
@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-import pfig
+import figo
 
 from limelight import (
     ControlParameter,
@@ -85,23 +85,23 @@ def voltage_figure() -> Figure:
         title="Mean voltage over time",
         caption="Daily averaging removes individual sensor jitter while preserving the discharge trend.",
         # Drawn at two thirds of the column, a little squarer than the default.
-        size=pfig.Size(width=pfig.Percent(value=66), aspect=0.7),
+        size=figo.Size(width=figo.Percent(value=66), aspect=0.7),
         panels=[
             Panel(
                 id="voltage-plot",
                 data=DAILY.id,
                 artists=[("mean-voltage", "Mean voltage")],
-                x_axis=pfig.TimeAxis(label="Day", share_group="time", calendar="day"),
-                y_axis=pfig.ContinuousAxis(label="Mean voltage", unit="V"),
+                x_axis=figo.TimeAxis(label="Day", share_group="time", calendar="day"),
+                y_axis=figo.ContinuousAxis(label="Mean voltage", unit="V"),
             )
         ],
-        forms=[pfig.Form(controls=[SENSOR_SITE.dropdown()])],
+        forms=[figo.Form(controls=[SENSOR_SITE.dropdown()])],
         datasets=[DAILY],
     )
     # The view the story places: the collection period, shaded.
-    period = pfig.TimeRange(start="2026-08-01T00:00:00Z", end="2026-08-04T00:00:00Z")
+    period = figo.TimeRange(start="2026-08-01T00:00:00Z", end="2026-08-04T00:00:00Z")
     fig.view("figure-view-0").xlim(period.start, period.end).decorate(
-        pfig.XSpan(range=period, label="Collection period"))
+        figo.XSpan(range=period, label="Collection period"))
     return fig
 
 

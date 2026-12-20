@@ -36,7 +36,7 @@ def test_the_scons_steps_pass_each_script_its_target() -> None:
 
     env = environment.Base()
     limelight.scons.generate(env, out="#_build")
-    [figure] = env.Step("build_figure.py", "_build/figures/f.pfig")
+    [figure] = env.Step("build_figure.py", "_build/figures/f.figo")
     assert str(figure.get_executor()) == "$RUN ${SOURCES[0]} ${TARGET.abspath}"
     data = env.Data("build_data.py", ["a"])
     assert data["a"].path == "_build/data/a.ssrec"

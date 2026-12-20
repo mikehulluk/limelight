@@ -26,7 +26,7 @@ def main() -> None:
 
     fig.view("trace-day")
     fig.view("trace-morning").xlim(6 * 3600, 12 * 3600)
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

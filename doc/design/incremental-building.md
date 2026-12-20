@@ -4,8 +4,8 @@ Status: **built.** A report with several data-driven figures is built a step
 at a time: the data once, each figure as its own figure package, then the
 report, which gathers them. This records how, and why. Datasets are
 seriessource recordings (`.ssrec`, `~/dev/lightspeed/doc/seriessource.md`
-§15) and figure packages are pfig's (`.pfig`,
-`lightspeed/pfig/doc/pfig-format.md`). The README's "Building a report with
+§15) and figure packages are figo's (`.figo`,
+`lightspeed/figo/doc/figo-format.md`). The README's "Building a report with
 SCons" is the short version; `capturing-figure-best-practices.md` is how to
 write a figure's script.
 
@@ -34,7 +34,7 @@ gathers those files cheaply, and the data is written once and referred to.
 | Step | Writes | Reads |
 |---|---|---|
 | data | `_build/data/<id>.ssrec` (`write_dataset`), with its files | the raw sources |
-| figure | `_build/figures/<id>.pfig` (`fig.write_pfig`) | the datasets it plots (`read_dataset`) |
+| figure | `_build/figures/<id>.figo` (`fig.write_figo`) | the datasets it plots (`read_dataset`) |
 | report | `<name>.limelight` (`project.write`) | the datasets, the figure packages, the story |
 | proof | `<name>.pdf` (`LL pdf`) | the report |
 
@@ -45,7 +45,7 @@ recordings record, are relative to that folder, and returns the path:
 ```python
 out = step(__file__)
 ...
-fig.write_pfig(out)
+fig.write_figo(out)
 ```
 
 A writer replaces what is at its path, and only once it has written the
@@ -54,7 +54,7 @@ file in place.
 
 ## Figure packages
 
-A figure package is one figure, compiled: pfig's document (the figure, its
+A figure package is one figure, compiled: figo's document (the figure, its
 views and the control parameters it uses), the data of its own datasets, and
 a preview. `project.add_figure_package(path)` adds the figure with its views
 and parameters, without matplotlib and without running the figure's script
@@ -64,7 +64,7 @@ again.
   another step wrote (`read_dataset`) records it by id and `dataSha256`. The
   report adds the dataset once (`project.add_dataset`), before the packages
   that plot it, and adding a package checks its figure against it
-  (`pfig.check`). A figure's own data (a `CapturingDataset`, a
+  (`figo.check`). A figure's own data (a `CapturingDataset`, a
   `csv_dataset` given to a `Figure`) travels in its package.
 - **Views travel with the figure**, and the story places them by id,
   `@figure(view-id)`; a figure with no views has one named after it. A view
@@ -74,8 +74,8 @@ again.
 - **Parameters travel too.** A parameter is declared once, in a module the
   figure scripts and the report both import; adding a package adds its
   parameters, and refuses a different parameter under an id already taken.
-- **The preview is a draft.** `write_pfig` draws a preview into the package,
-  stamped DRAFT, so a `.pfig` can be looked at without Limelight; nothing
+- **The preview is a draft.** `write_figo` draws a preview into the package,
+  stamped DRAFT, so a `.figo` can be looked at without Limelight; nothing
   reads it back. The report draws its figures from their documents and
   data, as `LL pdf` and the app do, and `add_figure_package` does not carry
   the preview into the report.
@@ -89,12 +89,12 @@ stamp it DRAFT (always, unless `dataclasses.replace(context,
 draft_watermark=False)` says otherwise):
 
 ```python
-fig.write_pfig(out, preview=FigureContext(page=PAGE, typography=TYPE).preview())
+fig.write_figo(out, preview=FigureContext(page=PAGE, typography=TYPE).preview())
 ```
 
 It is plain data, so a report that wants its previews to match its page
 declares one in a module every figure script imports. A figure's `size`
-(`pfig.Size(width=..., aspect=...)`) is separate: it is how the figure is
+(`figo.Size(width=..., aspect=...)`) is separate: it is how the figure is
 drawn in the story, not the preview.
 
 ## Bundles
@@ -140,15 +140,15 @@ It gives the environment four steps:
 ```python
 readings = env.Data("build_data.py", ["readings"], ["common.py", "raw/readings.csv"], csv=False,
                     also=["_build/data/series.h5"])["readings"]
-trace = env.Step("build_figure_trace.py", "_build/figures/trace.pfig", ["common.py", readings])
-scatter = env.Step("build_figure_scatter.py", "_build/figures/scatter.pfig", ["common.py", readings])
+trace = env.Step("build_figure_trace.py", "_build/figures/trace.figo", ["common.py", readings])
+scatter = env.Step("build_figure_scatter.py", "_build/figures/scatter.figo", ["common.py", readings])
 env.Report("example40-incremental", ["common.py", "story.md", readings, trace, scatter])
 ```
 
 SCons compares contents, so a step reruns only when what it reads has
 changed bytes: a figure script edited without changing what it draws reruns
 that step alone, and the report only if the package came out different.
-Every step also depends on the installed limelight, seriessource, pfig and
+Every step also depends on the installed limelight, seriessource, figo and
 lightspeed (and `uv.lock`), so changing any of them rebuilds the report.
 Every output is a file, never a folder, since a build tool tracks files.
 

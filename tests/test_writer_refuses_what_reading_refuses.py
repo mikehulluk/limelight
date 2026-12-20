@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import pfig
+import figo
 import pytest
 
 from limelight import cli, csv_dataset, Figure, LimelightProject, mpl_subplots, Panel
@@ -29,12 +29,12 @@ def test_a_figure_drawing_a_column_its_dataset_has_not_is_refused_before_writing
     assert not (tmp_path / name).exists()
 
 
-def test_write_pfig_refuses_it_as_pfig_does(tmp_path: Path) -> None:
+def test_write_figo_refuses_it_as_figo_does(tmp_path: Path) -> None:
     dataset = csv_dataset(id="d", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
     figure = Figure.line(id="f", title="F", data=dataset, x="x", artists=["nope"])
-    with pytest.raises(pfig.DataError, match="no column 'nope'"):
-        figure.write_pfig(tmp_path / "f.pfig")
-    assert not (tmp_path / "f.pfig").exists()
+    with pytest.raises(figo.DataError, match="no column 'nope'"):
+        figure.write_figo(tmp_path / "f.figo")
+    assert not (tmp_path / "f.figo").exists()
 
 
 def test_a_captured_figure_still_writes(tmp_path: Path) -> None:
@@ -55,7 +55,7 @@ def _times() -> Any:
     return csv_dataset(id="ts", columns={"t": times, "y": [1.0, 2.0], "z": [5.0, 6.0]}, x="t")
 
 
-@pytest.mark.parametrize("x, axis", [("t", pfig.TimeAxis), ("z", pfig.ContinuousAxis)])
+@pytest.mark.parametrize("x, axis", [("t", figo.TimeAxis), ("z", figo.ContinuousAxis)])
 def test_a_panel_given_no_x_axis_takes_it_from_its_x_column_whoever_built_it(tmp_path: Path, x: str, axis) -> None:
     line = LimelightProject(title="t", authors=["tests"]).add_figure(
         Figure.line(id="f", title="F", data=_times(), x=x, artists=["y"]))
@@ -69,13 +69,13 @@ def test_a_panel_given_no_x_axis_takes_it_from_its_x_column_whoever_built_it(tmp
 
 def test_every_panel_of_a_figure_takes_its_own_x_axis() -> None:
     plain = csv_dataset(id="n", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]})
-    model = LimelightProject(title='t', authors=['tests']).add_figure(Figure(id='f', title='F', datasets=[_times(), plain], panels=[Panel(data='ts', x='t', artists=['y']), Panel(data='n', x='x', artists=['y']), Panel(artists=[pfig.TimeSeries(data='ts', y='y')])]))
-    assert [type(panel.x) for panel in model.panels] == [pfig.TimeAxis, pfig.ContinuousAxis, pfig.TimeAxis]
+    model = LimelightProject(title='t', authors=['tests']).add_figure(Figure(id='f', title='F', datasets=[_times(), plain], panels=[Panel(data='ts', x='t', artists=['y']), Panel(data='n', x='x', artists=['y']), Panel(artists=[figo.TimeSeries(data='ts', y='y')])]))
+    assert [type(panel.x) for panel in model.panels] == [figo.TimeAxis, figo.ContinuousAxis, figo.TimeAxis]
 
 
 def test_a_panel_given_an_x_axis_keeps_it() -> None:
-    model = LimelightProject(title='t', authors=['tests']).add_figure(Figure(id='f', title='F', datasets=[_times()], panels=[Panel(data='ts', x='z', artists=['y'], x_axis=pfig.ContinuousAxis(label='Z', unit='m'))]))
-    assert model.panels[0].x == pfig.ContinuousAxis(label="Z", unit="m")
+    model = LimelightProject(title='t', authors=['tests']).add_figure(Figure(id='f', title='F', datasets=[_times()], panels=[Panel(data='ts', x='z', artists=['y'], x_axis=figo.ContinuousAxis(label='Z', unit='m'))]))
+    assert model.panels[0].x == figo.ContinuousAxis(label="Z", unit="m")
 
 
 # --- the story: one check, for writing, verify and opening -------------------
@@ -108,7 +108,7 @@ def test_a_story_image_that_is_not_a_declared_asset_is_refused_by_verify_and_ope
 
 
 def test_a_story_places_a_figure_with_no_views_by_the_figures_id(tmp_path: Path) -> None:
-    # Its document holds one plain view named after it, as write_pfig's does.
+    # Its document holds one plain view named after it, as write_figo's does.
     package = _story_report(tmp_path, "@figure(f)\n")
     assert cli.main(["verify", str(package)]) == 0
     with open_limelight(package) as opened:

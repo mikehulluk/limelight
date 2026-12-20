@@ -11,5 +11,5 @@ source = env.Command(SOURCE, ["generate_series.py", "common.py", "#uv.lock"], "$
 env.Precious(source)
 env.NoClean(source)
 series = env.Data("build_data.py", ["bigseries"], ["common.py", source], csv=False)["bigseries"]
-figure = env.Step("build_figure_largedataset.py", "_build/figures/largedataset.pfig", ["common.py", series])
+figure = env.Step("build_figure_largedataset.py", "_build/figures/largedataset.figo", ["common.py", series])
 env.Report("example30-largedataset", ["common.py", "story.md", series, figure])

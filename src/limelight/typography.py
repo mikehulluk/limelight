@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping
 from .errors import LimelightError
 
 if TYPE_CHECKING:
-    from pfig.mpl import FigureText
+    from figo.mpl import FigureText
 
     from matplotlib.font_manager import FontProperties
 
@@ -640,11 +640,11 @@ def _instance_variable_font(source: Path, weight: int) -> Path:
 
 
 def figure_text(typography: Typography, fonts: Mapping[str, ResolvedFont]) -> "FigureText":
-    """The typography as matplotlib takes it (`pfig.mpl.FigureText`): a
+    """The typography as matplotlib takes it (`figo.mpl.FigureText`): a
     FontProperties per kind of figure text, handed to every drawing function
     rather than set through rcParams, which are process-wide."""
 
-    from pfig.mpl import FigureText
+    from figo.mpl import FigureText
 
     return FigureText(
         axis_label_pad_pt=typography.axis_label_pad_pt,

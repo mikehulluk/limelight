@@ -12,4 +12,4 @@ HERE = Path(__file__).resolve().parent
 
 TEMPLATE = "logs.sstemplate"
 LOGS_PACKAGE = "_build/data/logs.ssrec"
-FIGURE_PACKAGE = "_build/figures/force.pfig"
+FIGURE_PACKAGE = "_build/figures/force.figo"

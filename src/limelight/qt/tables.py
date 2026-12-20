@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Sequence
 
-import pfig
+import figo
 import seriessource as ss
-from pfig.mpl.source import (
+from figo.mpl.source import (
     TablePreview,
     table_view_cell_styles,
     table_view_column_alignment,
@@ -233,7 +233,7 @@ def _table_palette(base: QPalette) -> QPalette:
 def populate_table_widget(
     table: QTableWidget,
     preview: TablePreview,
-    table_view_spec: pfig.Table | None = None,
+    table_view_spec: figo.Table | None = None,
     *,
     runtime: LimelightRuntime | None = None,
     zoom: float = 1.0,
@@ -296,7 +296,7 @@ def populate_table_widget(
     table._ll_column_sizer = _TableColumnSizer(table, widths, zoom)
 
 
-def is_table_view_figure(figure_model: pfig.Figure) -> bool:
+def is_table_view_figure(figure_model: figo.Figure) -> bool:
     return figure_model.table is not None
 
 

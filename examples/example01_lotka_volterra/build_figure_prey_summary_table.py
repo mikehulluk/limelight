@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from common import dataset_path
 
-import pfig
+import figo
 
 from limelight import Figure
 from limelight.build import step
@@ -16,16 +16,16 @@ def main() -> None:
         id="prey-summary-table",
         title="Prey population summary statistics",
         caption="Min/max/mean/sd of the prey population, computed at example-build time.",
-        table=pfig.Table(
+        table=figo.Table(
             data="prey-summary-stats",
-            column_formats=[pfig.ColumnFormat(column="prey", format=".2f")],
+            column_formats=[figo.ColumnFormat(column="prey", format=".2f")],
             header_style=["bold"],
-            cell_styles=[pfig.CellStyle(styles=["italic"], column=0)],
+            cell_styles=[figo.CellStyle(styles=["italic"], column=0)],
         ),
         datasets=[dataset_path("prey-summary-stats")],
     )
     fig.view("prey-summary-table")
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

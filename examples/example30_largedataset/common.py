@@ -14,4 +14,4 @@ HERE = Path(__file__).resolve().parent
 # Generated once, outside _build, so `scons -c` leaves it.
 SERIES = "_generated/bigseries.h5"
 SERIES_PACKAGE = "_build/data/bigseries.ssrec"
-FIGURE_PACKAGE = "_build/figures/largedataset.pfig"
+FIGURE_PACKAGE = "_build/figures/largedataset.figo"

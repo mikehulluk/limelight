@@ -6,11 +6,11 @@ import logging
 from typing import Any, Callable, Sequence
 
 import numpy as np
-import pfig
+import figo
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
 from matplotlib.figure import Figure as MatplotlibFigure
-from pfig.mpl.drawing import HOVER_PIXEL_THRESHOLD_SQ, HoverPoint, format_hover_x, render_figure_view
-from pfig.mpl.source import (
+from figo.mpl.drawing import HOVER_PIXEL_THRESHOLD_SQ, HoverPoint, format_hover_x, render_figure_view
+from figo.mpl.source import (
     figure_aspect,
     figure_width_px,
 )
@@ -137,7 +137,7 @@ class FigureViewWindow(QMainWindow):
         self.figure_view_panel.redraw()
 
 
-def _figure_natural_size_px(runtime: LimelightRuntime, figure_model: pfig.Figure | None) -> tuple[int, int]:
+def _figure_natural_size_px(runtime: LimelightRuntime, figure_model: figo.Figure | None) -> tuple[int, int]:
     """The pixels a figure is drawn at on a story column at screen resolution."""
     column = runtime.page_geometry.content_width_px(CSS_PIXELS_PER_INCH) or int(7.2 * CSS_PIXELS_PER_INCH)
     width = figure_width_px(figure_model, column, CSS_PIXELS_PER_INCH)
@@ -329,7 +329,7 @@ class InteractiveFigureViewPanel(QWidget):
         self._hover_points = []
         QToolTip.hideText()
 
-    def _show_controls(self, form_specs: Sequence[pfig.Form]) -> None:
+    def _show_controls(self, form_specs: Sequence[figo.Form]) -> None:
         self._clear_controls()
 
         rendered_any = False
@@ -349,7 +349,7 @@ class InteractiveFigureViewPanel(QWidget):
             self.controls_layout.addStretch(1)
         self.controls_container.setVisible(rendered_any)
 
-    def _show_control(self, control: pfig.Control) -> bool:
+    def _show_control(self, control: figo.Control) -> bool:
         parameter_id = control.parameter
         parameter = self.runtime.control_parameters.get(parameter_id)
         if parameter is None:

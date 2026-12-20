@@ -48,7 +48,7 @@ def main() -> None:
     for frequency_hz in COMPONENT_FREQUENCIES_HZ:
         for panel in (1, 2):
             view.vline(frequency_hz, label=f"{frequency_hz:g} Hz", panel=panel)
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

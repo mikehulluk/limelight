@@ -27,7 +27,7 @@ The `gui` extra is Qt (PySide6), which only the desktop app and `LL pdf`
 need, and Typst, which `LL pdf` sets the story's PDF with; a program that
 only builds or reads packages leaves it out.
 
-A package's manifest, `project.json`, is JSON designed as pfig's and
+A package's manifest, `project.json`, is JSON designed as figo's and
 seriessource's documents are: headed `"limelight": 1`, closed, strictly
 read, every refusal naming its place. `doc/design/project-format.md` is its
 specification; `limelight.manifest` its model.
@@ -39,7 +39,7 @@ see `packaging/README.md`.
 
 A report is a `LimelightProject`: datasets, figures, a story in Markdown that
 places them, and settings. A figure drawn with matplotlib is captured as it
-is drawn (`mpl_subplots`, pfig.mpl's), and the story places it by its id:
+is drawn (`mpl_subplots`, figo.mpl's), and the story places it by its id:
 
 ```python
 import numpy as np
@@ -69,7 +69,7 @@ LL verify minimal.limelight     # check it as the app does
 LL pdf minimal.limelight        # set its story as minimal.pdf
 ```
 
-A figure can also be built in Python from pfig's model (`Figure` and
+A figure can also be built in Python from figo's model (`Figure` and
 `Panel`), with views (`fig.view("id").xlim(...)`) and controls
 (`ControlParameter`); `examples/example00_simple_physicalmeasurements/` is
 a report written that way in one script. Data a figure shares with others is
@@ -124,7 +124,7 @@ env.SConscript("report/SConscript", exports="env")
 # report/SConscript
 Import("env")
 data = env.Data("build_data.py", ["readings"], ["raw/readings.csv"])
-trace = env.Step("build_figure_trace.py", "_build/figures/trace.pfig", [data["readings"]])
+trace = env.Step("build_figure_trace.py", "_build/figures/trace.figo", [data["readings"]])
 env.Report("my-report", [data["readings"], trace])
 ```
 
@@ -144,7 +144,7 @@ readings = read_dataset("_build/data/readings.ssrec")
 fig, ax = mpl_subplots()
 ax.series(readings, "temperature")
 fig.configure(id="trace", title="Temperature")
-fig.write_pfig(out)
+fig.write_figo(out)
 ```
 
 and the report adds what the other steps made:
@@ -157,14 +157,14 @@ from limelight.build import step
 out = step(__file__)
 project = LimelightProject(title="Readings", authors=["Me"])
 project.add_dataset("_build/data/readings.ssrec")
-project.add_figure_package("_build/figures/trace.pfig")
+project.add_figure_package("_build/figures/trace.figo")
 project.set_story_markdown_file("story.md")
 project.write(out)
 ```
 
 A figure package refers to the datasets it plots by id and digest, so the
 data is held once, by the report. Every step also depends on the installed
-limelight, seriessource, pfig and lightspeed, so upgrading one rebuilds
+limelight, seriessource, figo and lightspeed, so upgrading one rebuilds
 everything. `doc/design/incremental-building.md` is the design, and
 `doc/design/capturing-figure-best-practices.md` how to write a figure's
 script.

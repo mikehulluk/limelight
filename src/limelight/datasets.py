@@ -7,7 +7,7 @@ reads, checks, writes, bundles and downloads them.
 
 The dataset itself (`Dataset`), reading and writing one
 (`read_dataset`, `write_dataset`) and reading its tables (`read_table`)
-are `pfig.mpl.data`'s, which capture and drawing share; this module adds
+are `figo.mpl.data`'s, which capture and drawing share; this module adds
 what a report makes: datasets signed by limelight's signers (`csv_dataset`),
 HDF5 files described where they are (`hdf_dataset`), and a package's own
 reading and saving, whose refusals are LimelightErrors.
@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 import seriessource as ss
-from pfig.mpl import data as _data
-from pfig.mpl.data import (  # noqa: F401 - limelight's datasets are pfig.mpl's
+from figo.mpl import data as _data
+from figo.mpl.data import (  # noqa: F401 - limelight's datasets are figo.mpl's
     MAX_ARTIST_ROWS,
     ColumnValues,
     CsvColumn,
@@ -68,7 +68,7 @@ def csv_dataset(
     provenance: Any = None,
     signers: Sequence[tuple[str, bytes]] = (),
 ) -> Dataset:
-    """`pfig.mpl.data.csv_dataset`, signed by each of `signers` ((signer,
+    """`figo.mpl.data.csv_dataset`, signed by each of `signers` ((signer,
     private key) pairs): columns held in memory, written now as a CSV and
     checked. `project.add_dataset(...)` adds it, a `Figure` that draws from
     it names it in `datasets=`, and `write_dataset(...)` saves it for other
@@ -202,7 +202,7 @@ def hdf_dataset(
 
 def save_dataset(spec: ss.RecordingSpec, folder: str | os.PathLike[str], stem: str, *,
                  bundle: bool) -> ss.RecordingSpec:
-    """`pfig.mpl.data.save_dataset`, a refusal a LimelightError."""
+    """`figo.mpl.data.save_dataset`, a refusal a LimelightError."""
     try:
         return _data.save_dataset(spec, folder, stem, bundle=bundle)
     except ValueError as error:
@@ -210,7 +210,7 @@ def save_dataset(spec: ss.RecordingSpec, folder: str | os.PathLike[str], stem: s
 
 
 def load_spec(path: Path, *, confine: bool | str, what: str) -> ss.RecordingSpec:
-    """A package's `.ssrec` (`pfig.mpl.data.load_spec`), a refusal a LimelightError."""
+    """A package's `.ssrec` (`figo.mpl.data.load_spec`), a refusal a LimelightError."""
     try:
         return _data.load_spec(path, confine=confine, what=what)
     except ValueError as error:

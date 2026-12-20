@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from common import dataset_path
 
-import pfig
+import figo
 
 from limelight import Figure
 from limelight.build import step
@@ -27,8 +27,8 @@ def main() -> None:
             "The x-axis comes from the dataset's regular calendar Index (one row per month of "
             "2024), not from an explicit x column."
         ),
-        x_axis=pfig.TimeAxis(label="Month", calendar="day"),
-        y_axis=pfig.ContinuousAxis(label="Revenue", unit="USD"),
+        x_axis=figo.TimeAxis(label="Month", calendar="day"),
+        y_axis=figo.ContinuousAxis(label="Revenue", unit="USD"),
         datasets=[dataset_path("monthly-revenue")],
     )
     (
@@ -37,7 +37,7 @@ def main() -> None:
         .vspan("2024-04-01", "2024-06-30", label="Q2")
         .shade(x=("2024-07-01", "2024-09-30"), y=(150.0, 170.0), label="Q3 target", color="#2a9d8f", alpha=0.25)
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

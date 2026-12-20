@@ -32,7 +32,7 @@ FOLDER_SUFFIXES: tuple[str, ...] = (".llf",)
 # Every name a package may have, for file dialogs.
 PACKAGE_SUFFIXES: tuple[str, ...] = (*ZIP_SUFFIXES, *FOLDER_SUFFIXES)
 
-# Where a project holds each figure's document (pfig's `spec.json`).
+# Where a project holds each figure's document (figo's `spec.json`).
 FIGURES_FOLDER = "figures"
 
 
@@ -159,10 +159,10 @@ class LimelightPackage:
         return self._datasets
 
     def figures(self) -> dict[str, Any]:
-        """Its figures, pfig's model (`pfig.FigurePackage`, a figure with its
+        """Its figures, figo's model (`figo.FigurePackage`, a figure with its
         views and the parameters it uses) by id, in the order the manifest
         names them: each `figures/<id>.json`, a figure package's document
-        (pfig's `spec.json`), read (once) by `pfig.loads`, which checks it
+        (figo's `spec.json`), read (once) by `figo.loads`, which checks it
         against the format. A document that is not one, or not named after
         its figure, makes the package invalid (`LimelightError`). Checking
         them against the datasets is `checked`'s."""
@@ -171,15 +171,15 @@ class LimelightPackage:
         return self._figures
 
     def _load_figures(self, manifest: "Manifest") -> dict[str, Any]:
-        import pfig
+        import figo
 
         found: dict[str, Any] = {}
         for relative in manifest.figures:
             try:
-                package = pfig.loads(self.read_bytes(relative))
+                package = figo.loads(self.read_bytes(relative))
             except FileNotFoundError:
                 raise LimelightError(f"figure {relative}: the package has no such file") from None
-            except pfig.Error as error:
+            except figo.Error as error:
                 raise LimelightError(f"figure {relative}: {error}") from None
             figure_id = package.figure.id
             if relative != figure_document_path(figure_id):

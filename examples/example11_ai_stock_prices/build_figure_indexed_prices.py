@@ -24,7 +24,7 @@ def main() -> None:
         title="Growth since the first day",
         caption="Each close divided by the company's first close, times 100, on a log scale.",
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

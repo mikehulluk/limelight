@@ -9,7 +9,7 @@ seriessource's and lightspeed's, and tested there; here is what limelight
 does with it: the dataset it writes, verify, the figure, the table and CSV."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 import csv
 import os
@@ -136,7 +136,7 @@ def test_verify_fails_on_a_code_the_dataset_does_not_declare(tmp_path: Path) -> 
 def runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache-home"))
     project = _project(_recording(tmp_path / "rec.h5"))
-    project.add_figure(Figure(id='both', title='Two channels', panels=[Panel(artists=[pfig.TimeSeries(data='rec', y='ch0', label='A'), pfig.TimeSeries(data='rec', y='ch1', label='B')], data='rec', x_axis=pfig.ContinuousAxis(label='Sample'), y_axis=pfig.ContinuousAxis(label='Value'))]))
+    project.add_figure(Figure(id='both', title='Two channels', panels=[Panel(artists=[figo.TimeSeries(data='rec', y='ch0', label='A'), figo.TimeSeries(data='rec', y='ch1', label='B')], data='rec', x_axis=figo.ContinuousAxis(label='Sample'), y_axis=figo.ContinuousAxis(label='Value'))]))
     project.write(tmp_path / "pkg.llf")
     package = open_limelight(tmp_path / "pkg.llf")
     runtime = LimelightRuntime(package, package.manifest())
@@ -148,7 +148,7 @@ def test_a_panel_names_each_kind_of_absence_once(runtime) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure
 
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     figure = Figure(figsize=(6, 3))
     render_figure_view(runtime, figure, figure="both")

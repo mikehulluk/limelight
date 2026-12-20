@@ -4,12 +4,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
 
-import pfig
+import figo
 import pytest
 
 from conftest import view_of
 from limelight import csv_dataset, Figure
-from pfig.mpl.source import TablePreview
+from figo.mpl.source import TablePreview
 
 from limelight.runtime import TimingProbe
 from limelight.geometry import PageGeometry, StorySpacing
@@ -43,7 +43,7 @@ class FakeRuntime:
         self,
         *,
         story_blocks: Sequence[Any],
-        figure_models: dict[str, pfig.Figure] | None = None,
+        figure_models: dict[str, figo.Figure] | None = None,
         project_title: str = "Test Project",
         table_preview: TablePreview | None = None,
         page_geometry: PageGeometry | None = None,
@@ -76,7 +76,7 @@ class FakeRuntime:
             )
         return None
 
-    def figure_model(self, figure_id: str | None) -> pfig.Figure | None:
+    def figure_model(self, figure_id: str | None) -> figo.Figure | None:
         return self.figure_models.get(figure_id)
 
     def figure_view_heading(self, figure_id: str, *, number: int | None = None) -> str:
@@ -105,15 +105,15 @@ class FakeRuntime:
     def image_display_width(self, src: str) -> str | None:
         return None
 
-    def table_view_preview(self, table_view_spec: pfig.Table) -> TablePreview:
+    def table_view_preview(self, table_view_spec: figo.Table) -> TablePreview:
         assert self._table_preview is not None
         return self._table_preview
 
 
 
-def plot_figure(figure_id: str, *, caption: str | None = None, aspect: float | None = None) -> pfig.Figure:
-    return pfig.Figure(id=figure_id, title="Populations over time", caption=caption,
-                       size=None if aspect is None else pfig.Size(aspect=aspect))
+def plot_figure(figure_id: str, *, caption: str | None = None, aspect: float | None = None) -> figo.Figure:
+    return figo.Figure(id=figure_id, title="Populations over time", caption=caption,
+                       size=None if aspect is None else figo.Size(aspect=aspect))
 
 
 # The figures drawn for real, for the tests that want them.
@@ -258,11 +258,11 @@ def test_figure_without_a_caption_is_captioned_with_its_title(tmp_path):
 
 
 def test_table_view_figures_render_as_typst_tables(tmp_path):
-    figure_model = pfig.Figure(
+    figure_model = figo.Figure(
         id="summary",
         title="Prey summary",
         caption="Computed at build time.",
-        table=pfig.Table(data="prey", header_style=["bold"], cell_styles=[pfig.CellStyle(styles=["italic"], column=0)]),
+        table=figo.Table(data="prey", header_style=["bold"], cell_styles=[figo.CellStyle(styles=["italic"], column=0)]),
     )
     preview = TablePreview(
         title="Prey summary",

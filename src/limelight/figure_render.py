@@ -1,7 +1,7 @@
-"""Drawing a package's figures in its own type: the drawing itself is pfig.mpl's.
+"""Drawing a package's figures in its own type: the drawing itself is figo.mpl's.
 
 The viewer, the story's static figures and the PDF all draw through
-`pfig.mpl.drawing.render_figure_view`, with the package's `LimelightRuntime`
+`figo.mpl.drawing.render_figure_view`, with the package's `LimelightRuntime`
 as its `Source`; what is limelight's is the type. `configure_figure_typography`
 registers the fonts limelight ships and sets matplotlib's baseline under them,
 once; `static_figure_view` registers a document's own fonts before it draws a
@@ -16,7 +16,7 @@ from typing import Any
 
 import matplotlib
 from matplotlib.figure import Figure as MatplotlibFigure
-from pfig.mpl.drawing import new_figure, render_figure_view
+from figo.mpl.drawing import new_figure, render_figure_view
 
 from .runtime import CSS_PIXELS_PER_INCH, LimelightRuntime
 from .typography import Typography, default_fonts, register_fonts_with_matplotlib
@@ -74,7 +74,7 @@ def static_figure_view(
 ) -> MatplotlibFigure:
     """A view of a figure, by id (``view``), or a figure as written, by id
     (``figure``), drawn on a figure of its own, ``width`` by ``height``
-    pixels at ``layout_dpi``. Give exactly one: pfig.mpl looks the view up
+    pixels at ``layout_dpi``. Give exactly one: figo.mpl looks the view up
     in ``runtime.views``. ``parameter_values`` are the control parameters'
     values it is drawn with (the runtime's current ones when None); a view
     fixes none."""

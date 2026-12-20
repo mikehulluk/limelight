@@ -30,7 +30,7 @@ def main() -> None:
         title="A photograph",
         caption="A greyscale PNG drawn with imshow: row 0 at the top, one cell a pixel.",
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

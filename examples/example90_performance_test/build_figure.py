@@ -26,7 +26,7 @@ def main() -> None:
     figure = figure_id(figure_number)
     fig.view(chapter_view_id(figure))
     fig.view(detail_view_id(figure))
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

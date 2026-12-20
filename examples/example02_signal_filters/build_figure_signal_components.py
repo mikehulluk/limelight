@@ -9,7 +9,7 @@ from __future__ import annotations
 from common import dataset_path
 from signals import REFERENCE_LINE_ALPHA
 
-import pfig
+import figo
 
 from limelight import mpl_subplots, read_dataset
 from limelight.build import step
@@ -31,12 +31,12 @@ def main() -> None:
         title="Three sinusoidal components",
         caption="The input is the sum of low-, mid-, and high-frequency sinusoids.",
         forms=[
-            pfig.Form(
+            figo.Form(
                 controls=[REFERENCE_LINE_ALPHA.slider(label="Reference line opacity")]
             )
         ],
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

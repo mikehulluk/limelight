@@ -5,7 +5,7 @@ exist is decided while the window is built.
 """
 
 from __future__ import annotations
-import pfig
+import figo
 
 import os
 from pathlib import Path
@@ -66,7 +66,7 @@ def test_a_package_with_parameters_and_a_story_shows_every_tab(qt_app, tmp_path:
     project = LimelightProject(title="Everything", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
     # A parameter is a figure's: one no figure's form sets is not part of the package.
-    project.add_figure(Figure.line(id='fig', title='Fig', data='src', x='x', artists=['y'], forms=[pfig.Form(controls=[pfig.Slider(parameter='gain')])]))
+    project.add_figure(Figure.line(id='fig', title='Fig', data='src', x='x', artists=['y'], forms=[figo.Form(controls=[figo.Slider(parameter='gain')])]))
     project.add_control_parameter(ControlParameter.float(id="gain", label="Gain", default=1.0, min=0.0, max=2.0))
     project.set_story_markdown("# A story\n\nWith a paragraph.\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")
@@ -87,7 +87,7 @@ def _package_with_a_table(tmp_path: Path, *, with_plot: bool) -> Path:
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 2.0, 4.0]}))
     if with_plot:
         project.add_figure(Figure.line(id="fig", title="Fig", data="src", x="x", artists=["y"]))
-    project.add_figure(Figure(id='tbl', title='Values', caption='Every value.', table=pfig.Table(data='src', columns=['x', 'y'])))
+    project.add_figure(Figure(id='tbl', title='Values', caption='Every value.', table=figo.Table(data='src', columns=['x', 'y'])))
     project.add_view(view_of(project, 'tbl', id='tbl-view'))
     project.set_story_markdown("# Story\n\n@figure(tbl-view)\n", base_dir=tmp_path)
     project.write(tmp_path / "pkg.llf")
@@ -243,8 +243,8 @@ def test_story_and_popped_out_figures_draw_their_view_by_id(qt_app, tmp_path: Pa
         "x": column([0.0, 1.0, 2.0, 3.0], dtype="double"), "y": column([0.0, 1.0, 4.0, 9.0], dtype="double"),
         "z": column([1.0, 2.0, 3.0, 4.0], dtype="double")}))
     project.add_figure(Figure.line(id="fig", title="Fig", data="d", x="x", artists=[
-        "y", pfig.Line(data=None, y="z", label="z", visible_when=scenario.when("b"))],
-        forms=[pfig.Form(controls=[scenario.dropdown()])]))
+        "y", figo.Line(data=None, y="z", label="z", visible_when=scenario.when("b"))],
+        forms=[figo.Form(controls=[scenario.dropdown()])]))
     project.add_view(view_of(project, "fig", id="zoom").xlim(0.5, 1.5))
     project.add_view(view_of(project, "fig", id="whole"))
     project.set_story_markdown("# Story\n\n@figure(zoom)\n\n@figure(whole)\n", base_dir=tmp_path)

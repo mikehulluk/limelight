@@ -2,12 +2,12 @@
 model, as plain frozen dataclasses, and its codec.
 
 The manifest says what a project is: its title and authors, its metadata,
-the datasets (`.ssrec`s) and figures (pfig documents) it holds, the story's
+the datasets (`.ssrec`s) and figures (figo documents) it holds, the story's
 images and code tokens, its fonts, and the story's page, spacing,
 typography and signatures. It is read once, into `Manifest`, and every
 renderer reads that.
 
-Its rules are pfig's and seriessource's: camelCase fields, a `kind` on an
+Its rules are figo's and seriessource's: camelCase fields, a `kind` on an
 object that is one of several kinds, closed objects (an unknown field is
 refused), an optional field left out (never `null`), strict text
 (`ss.read_json`) and a version header, `"limelight": 1`. A field whose type
@@ -35,7 +35,7 @@ import typing
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal, Union
 
-import pfig
+import figo
 import seriessource as ss
 
 from .geometry import PageGeometry, StorySpacing
@@ -117,13 +117,13 @@ class MetadataEntry:
 class ImageAsset:
     """One bundled story image: `path` in the package, in `format` (the
     reader-safe encoding); `display_width` how wide to draw it when the
-    story does not say (pfig's widths); `svg_path` the SVG it was drawn
+    story does not say (figo's widths); `svg_path` the SVG it was drawn
     from, which the PDF places, for an image from one."""
 
     id: str
     path: str
     format: Literal["png", "jpeg"]
-    display_width: pfig.Millimetres | pfig.Percent | None = None
+    display_width: figo.Millimetres | figo.Percent | None = None
     svg_path: str | None = None
 
 
@@ -524,7 +524,7 @@ class _Rules:
             width = asset.display_width
             if width is not None:
                 _positive(width.value, _join(where, "displayWidth.value"))
-                if isinstance(width, pfig.Percent) and width.value > 100:
+                if isinstance(width, figo.Percent) and width.value > 100:
                     raise ManifestError(_join(where, "displayWidth.value"), f"{width.value!r} must be at most 100")
             if asset.svg_path is not None:
                 if not asset.svg_path.lower().endswith(".svg"):

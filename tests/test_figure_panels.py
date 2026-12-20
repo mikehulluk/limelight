@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pfig
+import figo
 import pytest
 
 from matplotlib.figure import Figure
@@ -46,8 +46,8 @@ def _two_panel_package(tmp_path: Path, *, zoom_on_panel: int | None = None) -> P
     return folder
 
 
-def _render(package_dir: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
-    from pfig.mpl.drawing import render_figure_view
+def _render(package_dir: Path, figure_id: str) -> tuple[Figure, figo.Figure]:
+    from figo.mpl.drawing import render_figure_view
 
     with open_limelight(package_dir) as package:
         manifest = package.manifest()
@@ -109,7 +109,7 @@ def _three_panel_package(tmp_path: Path) -> Path:
         id="src",
         columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     ))
-    project.add_figure(BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=[('b', 'B')], data='src', x='t', y_axis=pfig.ContinuousAxis(label='B value')), Panel(artists=[('c', 'C')], data='src', x='t', id='custom-third')]))
+    project.add_figure(BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=[('b', 'B')], data='src', x='t', y_axis=figo.ContinuousAxis(label='B value')), Panel(artists=[('c', 'C')], data='src', x='t', id='custom-third')]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -157,7 +157,7 @@ def test_panels_render_in_the_order_they_are_given(tmp_path: Path) -> None:
 
 
 def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     folder = _three_panel_package(tmp_path)
 
@@ -179,11 +179,11 @@ def test_panels_only_share_x_within_their_share_group(tmp_path: Path) -> None:
 
 
 def test_figure_aspect_grows_with_each_panel() -> None:
-    from pfig.mpl.source import figure_aspect
+    from figo.mpl.source import figure_aspect
 
-    def spec(n: int) -> pfig.Figure:
-        axis = pfig.ContinuousAxis()
-        return pfig.Figure(id="f", title="f", panels=[pfig.Panel(id=f"p{i}", x=axis, y=axis) for i in range(n)])
+    def spec(n: int) -> figo.Figure:
+        axis = figo.ContinuousAxis()
+        return figo.Figure(id="f", title="f", panels=[figo.Panel(id=f"p{i}", x=axis, y=axis) for i in range(n)])
 
     assert figure_aspect(None) == 0.58
     assert figure_aspect(spec(1)) == 0.58
@@ -235,7 +235,7 @@ def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
     )
     figure, model = _render(folder, "fig")
 
-    assert model.panels[1].frame == pfig.Frame(left=0.6, bottom=0.15, width=0.35, height=0.75)
+    assert model.panels[1].frame == figo.Frame(left=0.6, bottom=0.15, width=0.35, height=0.75)
     left, right = figure.axes
     assert left.get_position().bounds == pytest.approx((0.1, 0.15, 0.35, 0.75))
     assert right.get_position().bounds == pytest.approx((0.6, 0.15, 0.35, 0.75))
@@ -246,18 +246,18 @@ def test_frames_place_panels_exactly_and_side_by_side(tmp_path: Path) -> None:
 
 
 def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
-    from pfig.mpl.source import figure_aspect, figure_width_px
+    from figo.mpl.source import figure_aspect, figure_width_px
 
 
-    folder = _sized_package(tmp_path, size=pfig.Size(width=pfig.Percent(value=50), aspect=1.25))
+    folder = _sized_package(tmp_path, size=figo.Size(width=figo.Percent(value=50), aspect=1.25))
     with open_limelight(folder) as package:
         check_figures(package.figures(), package.datasets())
     figure_model = package_figure(folder)
-    assert figure_model.size == pfig.Size(width=pfig.Percent(value=50.0), aspect=1.25)
+    assert figure_model.size == figo.Size(width=figo.Percent(value=50.0), aspect=1.25)
     assert figure_aspect(figure_model) == 1.25
     assert figure_width_px(figure_model, 800, 96.0) == 400
 
-    folder = _sized_package(tmp_path / 'mm', size=pfig.Size(width=pfig.Millimetres(value=50.8)))
+    folder = _sized_package(tmp_path / 'mm', size=figo.Size(width=figo.Millimetres(value=50.8)))
     figure_model = package_figure(folder)
     assert figure_width_px(figure_model, 800, 96.0) == 192  # 2 inches at 96 dpi
     assert figure_width_px(figure_model, 800, 192.0) == 384  # and at a zoomed resolution
@@ -268,8 +268,8 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("figure_kwargs", "message"),
     [
-        ({"size": "pfig.Size(width=pfig.Percent(value=120))"}, r"size\.width\.value: 120 must be at most 100"),
-        ({"size": "pfig.Size(aspect=0)"}, r"size\.aspect: 0 must be greater than 0"),
+        ({"size": "figo.Size(width=figo.Percent(value=120))"}, r"size\.width\.value: 120 must be at most 100"),
+        ({"size": "figo.Size(aspect=0)"}, r"size\.aspect: 0 must be greater than 0"),
         ({"panels": '[Panel(artists=["a"], data="src", x="t", height=-1.0)]'}, r"panels\[0\]\.height: -1\.0 must be greater than 0"),
         (
             {"panels": '[Panel(artists=["a"], data="src", x="t", frame=(0.5, 0.5, 0.6, 0.4))]'},
@@ -284,7 +284,7 @@ def test_figure_size_sets_width_and_aspect(tmp_path: Path) -> None:
 def test_bad_sizes_are_rejected(tmp_path: Path, figure_kwargs: dict, message: str) -> None:
     from limelight import Panel
 
-    names = {"pfig": pfig, "Panel": Panel}
+    names = {"figo": figo, "Panel": Panel}
     kwargs = {key: (eval(value, names) if isinstance(value, str) else value) for key, value in figure_kwargs.items()}
     with pytest.raises(ValueError, match=message):
         _sized_package(tmp_path, **kwargs)
@@ -301,7 +301,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
         id="src",
         columns={"t": [0.0, 1.0, 2.0], "a": [1.0, 2.0, 3.0], "b": [3.0, 2.0, 1.0], "c": [0.0, 1.0, 0.0]},
     ))
-    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=[pfig.Scatter(data=None, y='b', label='B')], data='src', x='t'), Panel(artists=[pfig.Stem(data=None, y='c', label='C')], data='src', x='t')]))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t'), Panel(artists=[figo.Scatter(data=None, y='b', label='B')], data='src', x='t'), Panel(artists=[figo.Stem(data=None, y='c', label='C')], data='src', x='t')]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -310,7 +310,7 @@ def test_a_panel_carries_every_kind_of_artist_not_just_lines(tmp_path: Path) -> 
     scatter_panel, stem_panel = model.panels[1:]
     assert [(artist.x, artist.y) for artist in scatter_panel.artists] == [("t", "b")]
     # A stem with no baseline stands on 0.
-    assert [(type(artist), artist.baseline) for artist in stem_panel.artists] == [(pfig.Stem, None)]
+    assert [(type(artist), artist.baseline) for artist in stem_panel.artists] == [(figo.Stem, None)]
     # All three drew something.
     assert all(axes.collections or axes.lines for axes in figure.axes)
 
@@ -375,8 +375,8 @@ def test_a_panel_carries_its_own_limits_and_decorators(tmp_path: Path) -> None:
 
     # The line, then the limits and the rectangle the panel itself carries.
     panel = model.panels[1]
-    assert len(panel.artists) == 1 and panel.y.limits == pfig.NumberRange(lower=0.0, upper=10.0)
-    assert [type(decoration) for decoration in panel.decorations] == [pfig.Rect]
+    assert len(panel.artists) == 1 and panel.y.limits == figo.NumberRange(lower=0.0, upper=10.0)
+    assert [type(decoration) for decoration in panel.decorations] == [figo.Rect]
     bottom = figure.axes[1]
     assert bottom.get_ylim() == (0.0, 10.0)
     assert bottom.patches
@@ -387,7 +387,7 @@ def test_a_panel_with_its_own_x_axis_stands_apart_from_the_stack(tmp_path: Path)
 
     project = LimelightProject(title="Own x", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "u": [5.0, 6.0], "b": [2.0, 1.0]}))
-    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t', x_axis=pfig.ContinuousAxis(label='t', share_group='together')), Panel(artists=['b'], data='src', x='u', x_axis=pfig.ContinuousAxis(label='Its own x', share_group='apart'))]))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t', x_axis=figo.ContinuousAxis(label='t', share_group='together')), Panel(artists=['b'], data='src', x='u', x_axis=figo.ContinuousAxis(label='Its own x', share_group='apart'))]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -423,7 +423,7 @@ def test_one_line_figure_is_one_panel(tmp_path: Path) -> None:
 
 def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     from limelight import Panel
-    from pfig.mpl._values import panel_axes_id
+    from figo.mpl._values import panel_axes_id
 
     project = LimelightProject(title="Aim", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0], "b": [2.0, 1.0], "c": [0.0, 1.0]}))
@@ -451,7 +451,7 @@ def test_a_view_action_can_aim_at_any_panel(tmp_path: Path) -> None:
     assert [action.panel for action in figure_view.actions] == ["fig-plot2", "named"]
 
     # And the limits land on those panels when the figure is drawn.
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
@@ -467,7 +467,7 @@ def test_a_panel_can_name_its_axes(tmp_path: Path) -> None:
 
     project = LimelightProject(title="Named axes", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"t": [0.0, 1.0], "a": [1.0, 2.0]}))
-    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t', x_axis=pfig.ContinuousAxis(label='t'), y_axis=pfig.ContinuousAxis(label='A'))]))
+    project.add_figure(BuiltFigure(id='fig', title='Fig', panels=[Panel(artists=['a'], data='src', x='t', x_axis=figo.ContinuousAxis(label='t'), y_axis=figo.ContinuousAxis(label='A'))]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
 
@@ -483,18 +483,18 @@ def test_a_view_window_on_any_linked_panel_sets_the_shared_x_axis(tmp_path: Path
     """Only the bottom of stacked panels labels the shared x-axis, but a view
     limiting x on any of them - the top one, as fig.view().xlim() does by
     default - is the window of all of them."""
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
 
     package_dir = _two_panel_package(tmp_path, zoom_on_panel=panel)
     view_actions = ViewBuilder('bode', 'zoom').xlim(2.0, 50.0, panel=panel).build(["bode-plot", "bode-plot2"]).actions
-    assert view_actions == (pfig.SetLimits(panel=f"bode-plot{'' if panel == 1 else panel}", axis="x",
-                                           range=pfig.NumberRange(lower=2.0, upper=50.0)),)
+    assert view_actions == (figo.SetLimits(panel=f"bode-plot{'' if panel == 1 else panel}", axis="x",
+                                           range=figo.NumberRange(lower=2.0, upper=50.0)),)
     with open_limelight(package_dir) as package:
         manifest = package.manifest()
         assert {panel.id for panel in package.figures()["bode"].figure.panels} >= {a.panel for a in view_actions}
         runtime = LimelightRuntime(package, manifest)
-        assert runtime.views["zoom"] == ("bode", pfig.View(id="zoom", actions=view_actions))
+        assert runtime.views["zoom"] == ("bode", figo.View(id="zoom", actions=view_actions))
         figure = Figure()
         render_figure_view(runtime, figure, view="zoom")
 
@@ -508,7 +508,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     import h5py
     import numpy as np
 
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
     from limelight import Panel, hdf_column
 
     h5 = tmp_path / "series.h5"
@@ -519,7 +519,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
     project.add_dataset(hdf_dataset(
         id="big", hdf5_path=h5, columns=[hdf_column("a", "/a"), hdf_column("b", "/b")]
     ))
-    built = BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=[pfig.TimeSeries(data='big', y='a')], data='big', x='unused'), Panel(artists=[pfig.TimeSeries(data='big', y='b')], data='big', x='unused')])
+    built = BuiltFigure(id='stack', title='Stack', panels=[Panel(artists=[figo.TimeSeries(data='big', y='a')], data='big', x='unused'), Panel(artists=[figo.TimeSeries(data='big', y='b')], data='big', x='unused')])
     built.view("window").xlim(1000, 2000)
     project.add_figure(built)
     package_dir = project.write(tmp_path / "pkg.llf")
@@ -529,7 +529,7 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
         top_id = package.figures()["stack"].figure.panels[0].id
         runtime = LimelightRuntime(package, manifest)
         assert runtime.views["window"][1].actions == (
-            pfig.SetLimits(panel=top_id, axis="x", range=pfig.NumberRange(lower=1000, upper=2000)),)
+            figo.SetLimits(panel=top_id, axis="x", range=figo.NumberRange(lower=1000, upper=2000)),)
         figure = Figure()
         render_figure_view(runtime, figure, view="window")
         for axes in figure.axes:
@@ -548,12 +548,12 @@ def test_a_view_window_survives_a_large_series_on_a_later_linked_panel(tmp_path:
 def test_a_figure_is_panels_one_table_or_one_map(content: str) -> None:
     from limelight import Panel
 
-    table = pfig.Table(data='src')
+    table = figo.Table(data='src')
     figure = {
         "panels and a table": lambda: BuiltFigure(id="f", title="F", panels=[Panel(artists=["a"], data="src", x="t")],
                                                   table=table),
         "a table and a map": lambda: BuiltFigure(id='f', title='F', table=table,
-                                                 map=pfig.Map(points=[pfig.MapPoints(data='src', longitude='t', latitude='a')])),
+                                                 map=figo.Map(points=[figo.MapPoints(data='src', longitude='t', latitude='a')])),
         "nothing": lambda: BuiltFigure(id="f", title="F"),
     }[content]
     with pytest.raises(ValueError, match="a figure is one thing"):

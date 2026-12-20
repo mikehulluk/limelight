@@ -2,7 +2,7 @@
 target's place only once written whole.
 
 A project bundle (`bundle.py`) and a project written as a zip use these.
-Figure packages are pfig's, which writes its own (`pfig.write`, `pfig.mpl.write`).
+Figure packages are figo's, which writes its own (`figo.write`, `figo.mpl.write`).
 """
 
 from __future__ import annotations

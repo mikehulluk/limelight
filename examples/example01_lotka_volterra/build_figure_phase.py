@@ -21,7 +21,7 @@ def main() -> None:
     fig.view("phase-cycle").xlim(0.0, max(run["prey"]) * 1.05).ylim(0.0, max(run["predator"]) * 1.05)
     fig.view("phase-plot-all")
     fig.view("phase-season-5-extrema").shade(x=s.prey_range, y=s.predator_range, label="Season 5 extrema")
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

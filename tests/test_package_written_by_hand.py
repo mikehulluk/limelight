@@ -1,5 +1,5 @@
 """A package written without limelight's writer: the recordings by
-seriessource, the figure's document by pfig and `project.json` from
+seriessource, the figure's document by figo and `project.json` from
 limelight's model of it (`limelight.manifest`). It is the one package that
 does not follow `LimelightProject` when the format moves, so the format is
 checked end to end on its own: what is written by hand opens and checks.
@@ -11,7 +11,7 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-import pfig
+import figo
 import seriessource as ss
 
 from limelight import manifest
@@ -34,40 +34,40 @@ DAILY_SUMMARY = {
     "mean-temperature": [21.55, 22.10, 22.65, 23.10],
 }
 
-# The figure, with its one view and the parameter its form sets: pfig's
+# The figure, with its one view and the parameter its form sets: figo's
 # model, written as the figure's document. Its datasets are the project's,
 # referred to by id (`figure_document`).
-COLLECTION_PERIOD = pfig.TimeRange(start="2026-08-01T00:00:00Z", end="2026-08-04T00:00:00Z")
-FIGURE = pfig.Figure(
+COLLECTION_PERIOD = figo.TimeRange(start="2026-08-01T00:00:00Z", end="2026-08-04T00:00:00Z")
+FIGURE = figo.Figure(
     id="voltage-over-time",
     title="Mean voltage over time",
     caption="Daily averaging removes individual sensor jitter while preserving the discharge trend.",
     # Drawn at two thirds of the column, a little squarer than the default;
     # the size a figure is drawn at is the figure's to say.
-    size=pfig.Size(width=pfig.Percent(value=66), aspect=0.7),
+    size=figo.Size(width=figo.Percent(value=66), aspect=0.7),
     panels=[
-        pfig.Panel(
+        figo.Panel(
             id="voltage-plot",
-            x=pfig.TimeAxis(label="Day", share_group="time", calendar="day"),
-            y=pfig.ContinuousAxis(label="Mean voltage", unit="V"),
-            artists=[pfig.Line(data="daily-summary", y="mean-voltage", label="Mean voltage")],
+            x=figo.TimeAxis(label="Day", share_group="time", calendar="day"),
+            y=figo.ContinuousAxis(label="Mean voltage", unit="V"),
+            artists=[figo.Line(data="daily-summary", y="mean-voltage", label="Mean voltage")],
         )
     ],
-    forms=[pfig.Form(controls=[pfig.Dropdown(parameter="sensor-site")])],
+    forms=[figo.Form(controls=[figo.Dropdown(parameter="sensor-site")])],
 )
 VIEWS = [
-    pfig.View(id="figure-view-0", actions=[
-        pfig.SetLimits(panel="voltage-plot", axis="x", range=COLLECTION_PERIOD),
-        pfig.AddDecoration(panel="voltage-plot",
-                           decoration=pfig.XSpan(range=COLLECTION_PERIOD, label="Collection period")),
+    figo.View(id="figure-view-0", actions=[
+        figo.SetLimits(panel="voltage-plot", axis="x", range=COLLECTION_PERIOD),
+        figo.AddDecoration(panel="voltage-plot",
+                           decoration=figo.XSpan(range=COLLECTION_PERIOD, label="Collection period")),
     ])
 ]
 PARAMETERS = [
-    pfig.DiscreteParameter(
+    figo.DiscreteParameter(
         id="sensor-site",
         label="Sensor site",
-        options=[pfig.Option(value="workbench", label="Workbench"),
-                 pfig.Option(value="window-sill", label="Window sill")],
+        options=[figo.Option(value="workbench", label="Workbench"),
+                 figo.Option(value="window-sill", label="Window sill")],
         default="workbench",
     )
 ]
@@ -101,7 +101,7 @@ MANIFEST = manifest.Manifest(
         manifest.MetadataEntry(name="pipeline", type="version", value="1.4.0"),
     ),
     # Each dataset is a seriessource recording, its spec an .ssrec beside its
-    # CSV, and each figure a figure package's document (pfig's spec.json),
+    # CSV, and each figure a figure package's document (figo's spec.json),
     # both written by this script.
     datasets=("datasets/raw-measurements.ssrec", "datasets/daily-summary.ssrec"),
     figures=(f"figures/{FIGURE.id}.json",),
@@ -141,8 +141,8 @@ def write_recording(path: Path, *, id: str, title: str, x: str | None, columns: 
 def figure_document(package: Path) -> bytes:
     """The figure's document, referring to the dataset it draws, which the package holds."""
     spec = load_spec(package / "datasets" / "daily-summary.ssrec", confine="checked", what="daily-summary")
-    return pfig.dumps(pfig.FigurePackage(figure=FIGURE, views=VIEWS, parameters=PARAMETERS,
-                                         datasets=[pfig.ReferencedDataset.of(spec)]))
+    return figo.dumps(figo.FigurePackage(figure=FIGURE, views=VIEWS, parameters=PARAMETERS,
+                                         datasets=[figo.ReferencedDataset.of(spec)]))
 
 
 def write_package(output: Path) -> Path:

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from common import HIGHLIGHT_REGION, dataset_path
 
-import pfig
+import figo
 
 from limelight import mpl_subplots, read_dataset
 from limelight.build import step
@@ -33,14 +33,14 @@ def main() -> None:
             "with an explicit named color, an explicit hex color, and the default color cycle."
         ),
         forms=[
-            pfig.Form(
+            figo.Form(
                 controls=[HIGHLIGHT_REGION.dropdown()],
                 title="Controls",
                 caption="Not wired to the plot; demonstrates a titled control panel.",
             )
         ],
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

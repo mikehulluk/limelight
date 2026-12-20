@@ -6,7 +6,7 @@ hosts.json. The protocol (sign-in, redirects, retries, tokens) is
 seriessource's, tested there."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 import hashlib
 import os
@@ -53,7 +53,7 @@ def _package(tmp_path: Path, *, signers=(), name: str = "pkg.llf") -> tuple[Path
     h5 = _h5(tmp_path / "rec.h5")
     project = LimelightProject(title="remote", authors=["Test"])
     project.add_dataset(_dataset(h5, signers=signers))
-    project.add_figure(Figure.line(id='f', title='f', data='rec', x='', artists=[pfig.TimeSeries(data='rec', y='v')]))
+    project.add_figure(Figure.line(id='f', title='f', data='rec', x='', artists=[figo.TimeSeries(data='rec', y='v')]))
     project.write(tmp_path / name)
     return tmp_path / name, h5
 
@@ -129,7 +129,7 @@ def test_a_series_not_downloaded_is_blanked_with_the_download_action(tmp_path: P
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from matplotlib.figure import Figure as MplFigure
 
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     folder, _ = _package(tmp_path)
     ss.downloads.mode("never")

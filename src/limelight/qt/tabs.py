@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 import seriessource as ss
-from pfig.mpl.source import to_float as _to_float
+from figo.mpl.source import to_float as _to_float
 from PySide6.QtCore import (
     QSignalBlocker,
     Qt,

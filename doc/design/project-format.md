@@ -8,8 +8,8 @@ project. A package made by an older Limelight, whose manifest was
 `project.dhall`, is refused: "it was made by an older Limelight; rebuild it
 with this one". Nothing reads it.
 
-The manifest is designed as pfig's documents
-(`lightspeed/pfig/doc/pfig-format.md`) and seriessource's
+The manifest is designed as figo's documents
+(`lightspeed/figo/doc/figo-format.md`) and seriessource's
 (`lightspeed/doc/seriessource.md` 4.1) are, so the three read alike.
 
 ## 1. Rules for every JSON object
@@ -35,7 +35,7 @@ The manifest is designed as pfig's documents
 - **Paths** name files inside the package: relative, written with `/`, with
   no empty, `.` or `..` part. No two of the manifest's paths name one file.
 - **Errors** name the place of what is wrong as a JSON path from the
-  document, as pfig's do: `story.typography.body.weight: 950 is not a
+  document, as figo's do: `story.typography.body.weight: 950 is not a
   weight between 100 and 900`. They are `limelight.manifest.ManifestError`,
   a `LimelightError`, with `.path` and `.text`.
 
@@ -48,7 +48,7 @@ A project comes as a zip (`.limelight`, always self-contained) or a folder
 |---|---|
 | `project.json` | the manifest (section 3) |
 | `datasets/<id>.ssrec` | each dataset, a seriessource recording, with its files beside it |
-| `figures/<id>.json` | each figure, a pfig document (a `.pfig`'s `spec.json`) |
+| `figures/<id>.json` | each figure, a figo document (a `.figo`'s `spec.json`) |
 | `maps/<name>.geojson` | the GeoJSON files the figures' maps draw |
 | `story/index.md` | the story, Markdown |
 | `story/code/<id>.json` | a labelled code block's tokens |
@@ -101,7 +101,7 @@ A project comes as a zip (`.limelight`, always self-contained) or a folder
 | `frontMatter` | front matter (3.1) | optional | none: no cover and no contents |
 | `metadata` | list of metadata (3.2) | yes, may be empty | each name once |
 | `datasets` | list of paths | yes, may be empty | each `datasets/<id>.ssrec`, a seriessource recording, loaded confined; two with one `id` are refused |
-| `figures` | list of paths | yes, may be empty | each `figures/<id>.json`, a pfig document read by `pfig.loads` and checked against the datasets by `pfig.check`; across figures, a view id and a parameter id each name one thing |
+| `figures` | list of paths | yes, may be empty | each `figures/<id>.json`, a figo document read by `figo.loads` and checked against the datasets by `figo.check`; across figures, a view id and a parameter id each name one thing |
 | `assets` | list of images (3.3) | yes, may be empty | each id once |
 | `codeTokens` | list of code tokens (3.4) | yes, may be empty | each id once |
 | `fonts` | list of fonts (3.5) | yes, may be empty | each id once |
@@ -139,7 +139,7 @@ the story; no number is stored.
 | `id` | text | yes | what a cross-reference names |
 | `path` | path | yes | the image in the package |
 | `format` | `"png"` or `"jpeg"` | yes | |
-| `displayWidth` | `{"kind": "mm", "value": > 0}` or `{"kind": "percent", "value": 0 < v ≤ 100}` | optional | pfig's widths; how wide to draw it when the story does not say. None: its natural size, capped to the column |
+| `displayWidth` | `{"kind": "mm", "value": > 0}` or `{"kind": "percent", "value": 0 < v ≤ 100}` | optional | figo's widths; how wide to draw it when the story does not say. None: its natural size, capped to the column |
 | `svgPath` | path ending `.svg` | optional | the SVG it was drawn from, which the PDF places; checked for script and outside references when written and when placed |
 
 ### 3.4 Code tokens
@@ -248,8 +248,8 @@ can override any style by name.
 
 ## 5. Decisions
 
-1. **The header is `"limelight": 1` with `"kind": "project"`.** pfig heads
-   its documents `"pfig": 3`, seriessource `"seriessource": 1`, each with a
+1. **The header is `"limelight": 1` with `"kind": "project"`.** figo heads
+   its documents `"figo": 3`, seriessource `"seriessource": 1`, each with a
    `kind`: the format's name as the key and an integer version is the
    simplest form that says which format and which version before anything
    else is read, and reads alike across the three. The version starts at 1:
@@ -265,7 +265,7 @@ can override any style by name.
    "no measurement", and it is what the model's `None` means.
 4. **No story format field.** Dhall's `format = markdown` had one value; a
    story is Markdown.
-5. **An image's width is pfig's.** `displayWidth` is the same object as a
+5. **An image's width is figo's.** `displayWidth` is the same object as a
    figure's `size.width` (`{"kind": "mm"}` or `{"kind": "percent"}`), not a
    record of a value and a unit.
 6. **A package written by hand builds its manifest in Python**

@@ -1,6 +1,6 @@
 """Large series a captured figure draws, in a report: a dataset two figures
-plot is added once. Capturing large series is pfig.mpl's, tested there
-(pfig/tests/test_mpl_capture_large.py)."""
+plot is added once. Capturing large series is figo.mpl's, tested there
+(figo/tests/test_mpl_capture_large.py)."""
 
 from __future__ import annotations
 

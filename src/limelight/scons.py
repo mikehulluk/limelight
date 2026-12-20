@@ -13,12 +13,12 @@ and in the report's `SConscript`::
 
     Import("env")
     data = env.Data("build_data.py", ["readings"], ["raw/readings.csv"])
-    figure = env.Step("build_figure_trace.py", "_build/figures/trace.pfig", [data["readings"]])
+    figure = env.Step("build_figure_trace.py", "_build/figures/trace.figo", [data["readings"]])
     env.Report("my-report", [data["readings"], figure])
 
 SCons compares contents, not times: a step whose output comes out the same
 bytes as before does not rebuild what uses it. Every step also depends on
-the Python packages the steps run - limelight, seriessource, pfig and
+the Python packages the steps run - limelight, seriessource, figo and
 lightspeed - and on `uv.lock` when there is one, so changing any of them
 rebuilds the report.
 
@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import Any
 
 # The packages every step runs, whose files every step depends on.
-PACKAGES = ("limelight", "seriessource", "pfig", "lightspeed")
+PACKAGES = ("limelight", "seriessource", "figo", "lightspeed")
 
 
 def _package_files(env: Any, name: str) -> list[Any]:

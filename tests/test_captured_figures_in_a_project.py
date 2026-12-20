@@ -1,7 +1,7 @@
 """Captured figures in a report: what `LimelightProject` does with them.
 
 Capturing itself - the calls, the package written, the figure drawn from
-it - is pfig.mpl's, and tested there (pfig/tests/test_mpl_capture.py).
+it - is figo.mpl's, and tested there (figo/tests/test_mpl_capture.py).
 These are the report's side: a project adds a captured figure, its views
 and the datasets it shares with other figures.
 """
@@ -16,10 +16,10 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pfig
+import figo
 import pytest
 from matplotlib.figure import Figure
-from pfig.mpl import CapturingDataset
+from figo.mpl import CapturingDataset
 
 from limelight import LimelightProject, mpl_subplots
 from limelight.reader import open_limelight
@@ -33,8 +33,8 @@ def _close_figures():
     plt.close("all")
 
 
-def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, pfig.Figure]:
-    from pfig.mpl.drawing import render_figure_view
+def _write_and_render(project: LimelightProject, tmp_path: Path, figure_id: str) -> tuple[Figure, figo.Figure]:
+    from figo.mpl.drawing import render_figure_view
 
     folder = tmp_path / "pkg.llf"
     project.write(folder)
@@ -80,8 +80,8 @@ def test_view_builder_clips_regions_to_its_window(tmp_path: Path) -> None:
     model = project.add_view(view)
     assert model.id == "zoom"
     assert [action.panel for action in model.actions] == ["fig-plot", "fig-plot", "fig-plot", "fig-plot2"]
-    assert model.actions[1].decoration.x_range == pfig.NumberRange(lower=0.1, upper=0.2)
-    assert model.actions[2].decoration.x_range == pfig.NumberRange(lower=0.5, upper=0.6)
+    assert model.actions[1].decoration.x_range == figo.NumberRange(lower=0.1, upper=0.2)
+    assert model.actions[2].decoration.x_range == figo.NumberRange(lower=0.5, upper=0.6)
     assert fig.panel_ids() == ["fig-plot", "fig-plot2"]
 
 
@@ -109,10 +109,10 @@ def test_a_shared_dataset_takes_columns_captured_after_it_was_added(tmp_path: Pa
     assert np.allclose(figure.axes[0].get_lines()[0].get_ydata(), t * 3)
 
 
-def test_limelight_mpl_capture_is_pfig_mpl() -> None:
+def test_limelight_mpl_capture_is_figo_mpl() -> None:
     import limelight
-    import pfig.mpl
+    import figo.mpl
 
-    assert limelight.mpl_capture is pfig.mpl
-    assert limelight.mpl_subplots is pfig.mpl.subplots
-    assert limelight.MplCaptureWarning is pfig.mpl.CaptureWarning
+    assert limelight.mpl_capture is figo.mpl
+    assert limelight.mpl_subplots is figo.mpl.subplots
+    assert limelight.MplCaptureWarning is figo.mpl.CaptureWarning

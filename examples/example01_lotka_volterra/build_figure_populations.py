@@ -28,7 +28,7 @@ def main() -> None:
         .vspan(*s.season_5_window, label="Season 5")
         .arrow(s.prey_peak_point, label="Prey peak", color="seagreen", label_offset=(8.0, 10.0))
         .arrow(s.predator_peak_point, label="Predator peak", color="firebrick", label_offset=(8.0, -14.0)))
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

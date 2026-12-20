@@ -25,7 +25,7 @@ FIGURES = {
 
 data = list(env.Data("build_data.py", DATASETS, ["model.py", "common.py"]).values())
 figures = [
-    env.Step(script, f"_build/figures/{name}.pfig", ["figures.py", "model.py", "common.py", data])
+    env.Step(script, f"_build/figures/{name}.figo", ["figures.py", "model.py", "common.py", data])
     for name, script in FIGURES.items()
 ]
 env.Report(

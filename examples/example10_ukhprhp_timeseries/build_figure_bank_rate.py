@@ -27,7 +27,7 @@ def main() -> None:
             "into steps and dots mark the recorded change dates."
         ),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

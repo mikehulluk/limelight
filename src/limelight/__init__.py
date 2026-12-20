@@ -4,14 +4,14 @@ The names here come from their modules: the report (`limelight.project`),
 figures built in Python (`limelight.builders`), what a report packages
 besides (`limelight.assets`) and datasets (`limelight.datasets`). Reading
 a package is `limelight.reader`, signing `limelight.signing`, and the
-manifest's own types `limelight.manifest`. Figure packages are the `.pfig`
-format, the `pfig` package's; a figure's artists, axes, tables, maps,
-sizes and forms are pfig's own classes (`pfig.Line`,
-`pfig.ContinuousAxis`, `pfig.Table`, ...). Capturing a figure from
-matplotlib and drawing one are `pfig.mpl`'s: `mpl_subplots`, `mpl_capture`
+manifest's own types `limelight.manifest`. Figure packages are the `.figo`
+format, the `figo` package's; a figure's artists, axes, tables, maps,
+sizes and forms are figo's own classes (`figo.Line`,
+`figo.ContinuousAxis`, `figo.Table`, ...). Capturing a figure from
+matplotlib and drawing one are `figo.mpl`'s: `mpl_subplots`, `mpl_capture`
 and the `Capturing*` classes here are its own, under the names a report
 script has always used; datasets, views, decorations and control
-parameters are its too (`pfig.mpl.data`, `pfig.mpl.build`).
+parameters are its too (`figo.mpl.data`, `figo.mpl.build`).
 
 Each name is imported when first used, so importing a part of limelight
 that needs no matplotlib (the format, reading a package) does not load it.
@@ -45,29 +45,29 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "Dataset": (".datasets", "Dataset"),
     "read_dataset": (".datasets", "read_dataset"),
     "write_dataset": (".datasets", "write_dataset"),
-    # Figures captured from matplotlib: pfig.mpl's, under limelight's names
-    "mpl_capture": ("pfig.mpl", None),
-    "mpl_subplots": ("pfig.mpl", "subplots"),
-    "CapturingFigure": ("pfig.mpl", "CapturingFigure"),
-    "CapturingAxes": ("pfig.mpl", "CapturingAxes"),
-    "CapturingDataset": ("pfig.mpl", "CapturingDataset"),
-    "MplCaptureWarning": ("pfig.mpl", "CaptureWarning"),
-    # Figures written with the builders: pfig's model, in limelight's panels and figures
+    # Figures captured from matplotlib: figo.mpl's, under limelight's names
+    "mpl_capture": ("figo.mpl", None),
+    "mpl_subplots": ("figo.mpl", "subplots"),
+    "CapturingFigure": ("figo.mpl", "CapturingFigure"),
+    "CapturingAxes": ("figo.mpl", "CapturingAxes"),
+    "CapturingDataset": ("figo.mpl", "CapturingDataset"),
+    "MplCaptureWarning": ("figo.mpl", "CaptureWarning"),
+    # Figures written with the builders: figo's model, in limelight's panels and figures
     "Figure": (".builders", "Figure"),
     "FigureContext": (".builders", "FigureContext"),
     "Panel": (".builders", "Panel"),
-    "ViewBuilder": ("pfig.mpl.build", "ViewBuilder"),
-    "vline": ("pfig.mpl.build", "vline"),
-    "hline": ("pfig.mpl.build", "hline"),
-    "vspan": ("pfig.mpl.build", "vspan"),
-    "hspan": ("pfig.mpl.build", "hspan"),
-    "shade": ("pfig.mpl.build", "shade"),
-    "arrow": ("pfig.mpl.build", "arrow"),
+    "ViewBuilder": ("figo.mpl.build", "ViewBuilder"),
+    "vline": ("figo.mpl.build", "vline"),
+    "hline": ("figo.mpl.build", "hline"),
+    "vspan": ("figo.mpl.build", "vspan"),
+    "hspan": ("figo.mpl.build", "hspan"),
+    "shade": ("figo.mpl.build", "shade"),
+    "arrow": ("figo.mpl.build", "arrow"),
     "read_figure_package": (".figure_package", "read_figure_package"),
     "FigurePackageError": (".figure_package", "FigurePackageError"),
     # Controls
-    "ControlParameter": ("pfig.mpl.build", "ControlParameter"),
-    "TextOption": ("pfig.mpl.build", "TextOption"),
+    "ControlParameter": ("figo.mpl.build", "ControlParameter"),
+    "TextOption": ("figo.mpl.build", "TextOption"),
 }
 
 

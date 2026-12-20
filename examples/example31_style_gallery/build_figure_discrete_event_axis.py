@@ -35,7 +35,7 @@ def main() -> None:
             "a declared category nothing draws keeps its row. The lines draw their markers alone."
         ),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

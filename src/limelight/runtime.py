@@ -14,13 +14,13 @@ from threading import RLock
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
-import pfig
+import figo
 import seriessource as ss
 
 from .geometry import PageGeometry, StorySpacing
-from pfig.mpl.data import column_cells
-from pfig.mpl.source import Source, _blanked, _format_cell
-from pfig.mpl.source import to_float as _to_float
+from figo.mpl.data import column_cells
+from figo.mpl.source import Source, _blanked, _format_cell
+from figo.mpl.source import to_float as _to_float
 from .manifest import CodeTokens, FrontMatter, ImageAsset, Manifest
 from .errors import LimelightError
 from .reader import LimelightPackage
@@ -48,7 +48,7 @@ from .typography import (
 )
 
 if TYPE_CHECKING:
-    from pfig.mpl import FigureText
+    from figo.mpl import FigureText
 
 logger = logging.getLogger(__name__)
 timing_logger = logging.getLogger("limelight.timing")
@@ -119,19 +119,19 @@ class StoryFigureEntry:
         return f"{self.label} {self.number}. {self.caption}"
 
 
-def figure_label(figure: pfig.Figure) -> str:
+def figure_label(figure: figo.Figure) -> str:
     """The word a figure is numbered under: tables have their own count."""
 
     return "Table" if figure.table is not None else "Figure"
 
 
-def figure_list_caption(figure: pfig.Figure) -> str:
+def figure_list_caption(figure: figo.Figure) -> str:
     """What the table of figures calls a figure."""
 
     return figure.caption or figure.title
 
 
-def figure_view_caption_markup(figure: pfig.Figure, number: int | None, *, label_style: str = "") -> str:
+def figure_view_caption_markup(figure: figo.Figure, number: int | None, *, label_style: str = "") -> str:
     """The caption under a figure view: its number, then its caption.
 
     A view with no caption is captioned with its title instead, so the number
@@ -290,7 +290,7 @@ def story_run_edge_css(spacing: StorySpacing) -> str:
 
 class LimelightRuntime(Source):
     """A package's story and figures, as the app, the PDF and the CLI show them: a
-    pfig.mpl `Source` of its figures and datasets, with its manifest, story,
+    figo.mpl `Source` of its figures and datasets, with its manifest, story,
     typography and fonts."""
 
     def __init__(
@@ -306,7 +306,7 @@ class LimelightRuntime(Source):
     @classmethod
     def from_parts(
         cls,
-        figures: dict[str, pfig.FigurePackage],
+        figures: dict[str, figo.FigurePackage],
         datasets: dict[str, ss.RecordingSpec],
         *,
         page: PageGeometry,
@@ -335,7 +335,7 @@ class LimelightRuntime(Source):
         package: LimelightPackage | None,
         manifest: Manifest,
         *,
-        figures: dict[str, pfig.FigurePackage],
+        figures: dict[str, figo.FigurePackage],
         datasets: dict[str, ss.RecordingSpec],
         story_markdown: str,
         files: dict[str, bytes] | None = None,
@@ -429,13 +429,13 @@ class LimelightRuntime(Source):
             raise KeyError(f"Unknown control parameter {control_parameter_id!r}")
 
         normalized_value: str | int | float
-        if isinstance(control_parameter, pfig.DiscreteParameter):
+        if isinstance(control_parameter, figo.DiscreteParameter):
             normalized_value = str(value)
             allowed = {option.value for option in control_parameter.options}
             if normalized_value not in allowed:
                 raise ValueError(f"{normalized_value!r} is not a valid value for control parameter {control_parameter_id!r}")
         else:
-            if isinstance(control_parameter, pfig.IntegerParameter):
+            if isinstance(control_parameter, figo.IntegerParameter):
                 if isinstance(value, bool):
                     raise ValueError(f"{value!r} is not a valid integer for control parameter {control_parameter_id!r}")
                 normalized_value = int(value)
@@ -578,7 +578,7 @@ class LimelightRuntime(Source):
         width = asset.display_width
         if width is None:
             return None
-        suffix = "mm" if isinstance(width, pfig.Millimetres) else "%"
+        suffix = "mm" if isinstance(width, figo.Millimetres) else "%"
         return f"{width.value:g}{suffix}"
 
     def image_bytes(self, src: str) -> bytes | None:
@@ -696,7 +696,7 @@ class LimelightRuntime(Source):
             ),
         )
 
-    def figure_view_by_id(self, figure_view_id: str) -> tuple[str, pfig.View]:
+    def figure_view_by_id(self, figure_view_id: str) -> tuple[str, figo.View]:
         """A view, with the id of the figure it is of."""
         found = self.views.get(figure_view_id)
         if found is None:
@@ -720,6 +720,6 @@ def _is_story_figure_block(block: Any) -> bool:
     return isinstance(block, dict) and "figureView" in block
 
 
-def figure_controls(figure: pfig.Figure) -> tuple[pfig.Form, ...]:
+def figure_controls(figure: figo.Figure) -> tuple[figo.Form, ...]:
     """A figure's forms of controls, in order."""
     return figure.forms

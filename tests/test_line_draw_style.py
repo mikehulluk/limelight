@@ -7,7 +7,7 @@ flattened manifest, the package checks and the matplotlib renderer.
 """
 
 from __future__ import annotations
-import pfig
+import figo
 
 from pathlib import Path
 
@@ -26,7 +26,7 @@ from limelight import LimelightProject
 def _package_with_line(tmp_path: Path, **line: object) -> Path:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0, 3.0], "y": [0.0, 10.0, 5.0, 20.0]}))
-    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[pfig.Line(data=None, y='y', **line)]))
+    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[figo.Line(data=None, y='y', **line)]))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -39,7 +39,7 @@ def _line_artist(folder: Path):
 
 
 def _drawn_line(folder: Path):
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
@@ -53,7 +53,7 @@ def _drawn_line(folder: Path):
 def test_the_writer_builds_both_fields() -> None:
     project = LimelightProject(title="Steps", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
-    [line] = project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[pfig.Line(data=None, y='y', line_width=4.0, draw_style='stepsPre')])).panels[0].artists
+    [line] = project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[figo.Line(data=None, y='y', line_width=4.0, draw_style='stepsPre')])).panels[0].artists
 
     assert (line.line_width, line.draw_style) == (4, "stepsPre")
 
@@ -71,7 +71,7 @@ def test_an_unknown_draw_style_is_refused_by_the_writer() -> None:
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0], "y": [1.0, 2.0]}))
 
     with pytest.raises(ValueError, match="drawStyle: .steps-pre. is not one of"):
-        project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[pfig.Line(data=None, y='y', draw_style='steps-pre')]))
+        project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=[figo.Line(data=None, y='y', draw_style='steps-pre')]))
 
 
 def test_both_fields_round_trip_and_validate(tmp_path: Path) -> None:
@@ -98,17 +98,17 @@ def test_the_draw_style_reaches_matplotlib(tmp_path: Path, draw_style: str | Non
     assert line.get_drawstyle() == expected
 
 
-def test_the_linewidth_reaches_matplotlib_and_defaults_to_pfigs_one_and_a_half(tmp_path: Path) -> None:
+def test_the_linewidth_reaches_matplotlib_and_defaults_to_figos_one_and_a_half(tmp_path: Path) -> None:
     assert _drawn_line(_package_with_line(tmp_path / "set", line_width=5.0)).get_linewidth() == 5.0
     assert _drawn_line(_package_with_line(tmp_path / "unset")).get_linewidth() == 1.5
 
 
 def test_a_log_y_axis_is_drawn_on_a_log_scale(tmp_path: Path) -> None:
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     project = LimelightProject(title="Log", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [0.0, 1.0, 2.0], "y": [1.0, 10.0, 100.0]}))
-    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=['y'], y_axis=pfig.ContinuousAxis(label='y', scale='log')))
+    project.add_figure(BuiltFigure.line(id='fig', title='Fig', data='src', x='x', artists=['y'], y_axis=figo.ContinuousAxis(label='y', scale='log')))
     project.write(tmp_path / "pkg.llf")
 
     with open_limelight(tmp_path / "pkg.llf") as package:
@@ -132,7 +132,7 @@ def test_a_span_line_defaults_to_the_line_width() -> None:
     matplotlib.use("Agg")
     from matplotlib.figure import Figure as MplFigure
 
-    from pfig.mpl import artists as panel_render
+    from figo.mpl import artists as panel_render
 
     axes = MplFigure().add_subplot()
     assert panel_render.draw_vspan_decorator(axes, (1.0, 1.0)).get_linewidth() == 1.5

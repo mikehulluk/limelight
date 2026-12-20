@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pfig
+import figo
 
 from limelight import csv_dataset, Figure
 from limelight.runtime import LimelightRuntime, figure_view_caption_markup
@@ -97,7 +97,7 @@ def test_the_manifest_stores_no_number(tmp_path: Path) -> None:
 def _story_with_figures_and_tables(tmp_path: Path) -> LimelightProject:
     project = _project()
     for spec_id in ("table-a", "table-b"):
-        project.add_figure(Figure(id=spec_id, title=spec_id, table=pfig.Table(data='src')))
+        project.add_figure(Figure(id=spec_id, title=spec_id, table=figo.Table(data='src')))
     placed = [("view-plot-a", "prey"), ("view-table-a", "table-a"), ("view-plot-b", "predator"), ("view-table-b", "table-b")]
     for view_id, ref in placed:
         project.add_view(view_of(project, ref, id=view_id))
@@ -132,18 +132,18 @@ class _HeadingRuntime:
     figure_views_of = LimelightRuntime.figure_views_of
     figure_view_number = LimelightRuntime.figure_view_number
 
-    def __init__(self, figure_views: list[tuple[str, pfig.View]], numbers: dict[str, int] | None = None) -> None:
-        self.figures = {"prey": _package(pfig.Figure(id="prey", title="Prey over time"))}
+    def __init__(self, figure_views: list[tuple[str, figo.View]], numbers: dict[str, int] | None = None) -> None:
+        self.figures = {"prey": _package(figo.Figure(id="prey", title="Prey over time"))}
         self.views = {view.id: (figure_id, view) for figure_id, view in figure_views}
         self._figure_view_numbers = numbers or {}
 
 
-def _package(figure: pfig.Figure) -> pfig.FigurePackage:
-    return pfig.FigurePackage(figure=figure, views=[pfig.View(id=figure.id)])
+def _package(figure: figo.Figure) -> figo.FigurePackage:
+    return figo.FigurePackage(figure=figure, views=[figo.View(id=figure.id)])
 
 
-def _figure_view(view_id: str, ref: str = "prey") -> tuple[str, pfig.View]:
-    return ref, pfig.View(id=view_id)
+def _figure_view(view_id: str, ref: str = "prey") -> tuple[str, figo.View]:
+    return ref, figo.View(id=view_id)
 
 
 def test_a_spec_with_no_number_is_titled_without_one() -> None:
@@ -171,7 +171,7 @@ def test_views_of_a_spec_come_back_in_the_order_a_reader_meets_them() -> None:
 
 def test_a_table_is_headed_and_captioned_as_a_table() -> None:
     runtime = _HeadingRuntime([])
-    runtime.figures["summary"] = _package(pfig.Figure(id="summary", title="Summary", table=pfig.Table(data="t")))
+    runtime.figures["summary"] = _package(figo.Figure(id="summary", title="Summary", table=figo.Table(data="t")))
 
     assert runtime.figure_view_heading("summary", number=2) == "Table 2. Summary"
     assert runtime.figure_view_heading("prey", number=2) == "Figure 2. Prey over time"

@@ -7,6 +7,15 @@ versions may break things.
 
 ## [Unreleased]
 
+### Changed: the figure-package format is figo
+
+The format, its package and its extension are now figo: `import figo` and
+`figo.mpl`, the dependency `figo[mpl]`, a figure package `.figo` (a zip) or
+`.figof` (a folder), headed `"figo": 3` (still version 3), and a figure
+script's `CapturingFigure.write_figo`. Packages written under the old name
+are refused: rebuild them. Nothing is kept under the old names.
+Before 2026-12-20 the format was named pfig (`pfig`, `pfig.mpl`, `.pfig`, `.pfigf`, `"pfig": 3`, `write_pfig`), as older commits say; pfig is taken on PyPI.
+
 ### Changed: module layout (old → new)
 
 Modules are named for what they hold. A report script that imports from
@@ -47,57 +56,57 @@ Modules are named for what they hold. A report script that imports from
   `show_document_information(parent, runtime)`), `_parameter_signature` →
   `qt.figures.parameter_signature`.
 
-### Changed: capture and drawing are pfig.mpl's (old → new)
+### Changed: capture and drawing are figo.mpl's (old → new)
 
 Capturing a figure from matplotlib and drawing a figure package moved to
-`pfig.mpl`, the `mpl` extra of pfig (lightspeed repository), so a figure
-script needs no limelight to write a `.pfig`. There is one copy of each:
-limelight's are gone, and limelight imports pfig.mpl's.
+`figo.mpl`, the `mpl` extra of figo (lightspeed repository), so a figure
+script needs no limelight to write a `.figo`. There is one copy of each:
+limelight's are gone, and limelight imports figo.mpl's.
 
-- **Capture names stay, as pfig.mpl's own.** `limelight.mpl_subplots`,
+- **Capture names stay, as figo.mpl's own.** `limelight.mpl_subplots`,
   `mpl_capture`, `CapturingFigure`, `CapturingAxes`, `CapturingDataset` and
-  `MplCaptureWarning` are re-exported: `mpl_subplots is pfig.mpl.subplots`,
-  `mpl_capture is pfig.mpl`, `MplCaptureWarning is pfig.mpl.CaptureWarning`.
+  `MplCaptureWarning` are re-exported: `mpl_subplots is figo.mpl.subplots`,
+  `mpl_capture is figo.mpl`, `MplCaptureWarning is figo.mpl.CaptureWarning`.
   A report script needs no change; a figure script may import
-  `pfig.mpl` instead. The module `limelight.mpl_capture` is gone:
-  `from limelight.mpl_capture import X` → `from pfig.mpl import X`
-  (`LARGE_SERIES_POINTS`: `pfig.mpl.capturing`).
-- **Deleted modules** → their pfig.mpl home: `limelight.mpl_capture` →
-  `pfig.mpl.capturing`; `limelight.panel_render` → `pfig.mpl.artists`;
-  `limelight.date_axis` → `pfig.mpl.dates`; `limelight.pfig_values` →
-  `pfig.mpl._values`. `limelight.figure_render` keeps only what is
+  `figo.mpl` instead. The module `limelight.mpl_capture` is gone:
+  `from limelight.mpl_capture import X` → `from figo.mpl import X`
+  (`LARGE_SERIES_POINTS`: `figo.mpl.capturing`).
+- **Deleted modules** → their figo.mpl home: `limelight.mpl_capture` →
+  `figo.mpl.capturing`; `limelight.panel_render` → `figo.mpl.artists`;
+  `limelight.date_axis` → `figo.mpl.dates`; `limelight.figo_values` →
+  `figo.mpl._values`. `limelight.figure_render` keeps only what is
   limelight's (`configure_figure_typography`, `static_figure_view`,
   `render_figure_view_png`, which register a document's fonts);
   `render_figure_view`, `HoverPoint`, `format_hover_x` →
-  `pfig.mpl.drawing`.
-- **The runtime is a pfig.mpl `Source`.** `LimelightRuntime` subclasses
-  `pfig.mpl.Source`, which holds the figures and datasets and reads them
+  `figo.mpl.drawing`.
+- **The runtime is a figo.mpl `Source`.** `LimelightRuntime` subclasses
+  `figo.mpl.Source`, which holds the figures and datasets and reads them
   (`table`, `plot_series`, `table_preview`, `dataset`). `PlotSeries`,
   `CategoryAxis`, `CategoryError`, `TablePreview`, `table_view_*`,
   `figure_aspect`, `figure_width_px`, `axis_label`, `axis_scale` →
-  `pfig.mpl.source` (no longer importable from `limelight.app`).
-- **Datasets, views, decorations and control parameters are pfig.mpl's**,
+  `figo.mpl.source` (no longer importable from `limelight.app`).
+- **Datasets, views, decorations and control parameters are figo.mpl's**,
   still exported by limelight under the same names: `Dataset`,
   `read_dataset`, `write_dataset`, `column`, `read_table` →
-  `pfig.mpl.data`; `ControlParameter`, `TextOption`, `ViewBuilder`,
-  `vline`, `hline`, `vspan`, `hspan`, `shade`, `arrow` → `pfig.mpl.build`.
+  `figo.mpl.data`; `ControlParameter`, `TextOption`, `ViewBuilder`,
+  `vline`, `hline`, `vspan`, `hspan`, `shade`, `arrow` → `figo.mpl.build`.
   `csv_dataset(signers=)` and `hdf_dataset` stay limelight's.
 - **Figure text**: `typography.FigureText` (a class) →
-  `pfig.mpl.FigureText`, made from a document's typography by
+  `figo.mpl.FigureText`, made from a document's typography by
   `typography.figure_text(typography, fonts)` (was
   `FigureText.from_typography(...)`).
-- **Previews**: `fig.write_pfig(path, context=FigureContext(...))` →
-  `fig.write_pfig(path, preview=FigureContext(...).preview())`, for a
+- **Previews**: `fig.write_figo(path, context=FigureContext(...))` →
+  `fig.write_figo(path, preview=FigureContext(...).preview())`, for a
   captured figure and a built `Figure` alike. `FigureContext.preview()`
-  gives the `pfig.mpl.Preview` (column, dpi, the typography's type, DRAFT).
+  gives the `figo.mpl.Preview` (column, dpi, the typography's type, DRAFT).
   With no `preview=`, a built `Figure` is previewed in `FigureContext()`, as
-  before; a captured figure in matplotlib's own type, unstamped (pfig.mpl
+  before; a captured figure in matplotlib's own type, unstamped (figo.mpl
   knows no typography).
-- **Errors**: writing a figure package (`write_pfig`) raises what pfig
-  raises (`pfig.PackageError`, `pfig.DataError`, ...) and a ValueError for
+- **Errors**: writing a figure package (`write_figo`) raises what figo
+  raises (`figo.PackageError`, `figo.DataError`, ...) and a ValueError for
   a figure that does not hang together, no longer `FigurePackageError`
   (which reading a package still raises); `limelight.figure_package.
-  write_figure_package` is gone (`pfig.mpl.write.write_pfig(parts, path)`).
+  write_figure_package` is gone (`figo.mpl.write.write_figo(parts, path)`).
   What drawing or reading a dataset refuses (`read_dataset` of an unchecked
   `.ssrec`, a table or series that cannot be read) is a ValueError, not a
   LimelightError; the app, `LL pdf` and Save to CSV report both.
@@ -113,13 +122,13 @@ itself (`runtime.views`), instead of a figure id and the view's actions,
 which each caller dug out of the view. A figure as written (no view) is
 drawn by its figure id. Give exactly one of `figure=` and `view=`.
 
-- `pfig.mpl.drawing.render_figure_view(source, figure, figure_id,
+- `figo.mpl.drawing.render_figure_view(source, figure, figure_id,
   figure_view_actions=...)` → `render_figure_view(source, fig, *,
   figure=None, view=None, parameter_values=None, zoom_syncs=None,
   hover_sink=None)`. It no longer draws "No figure selected" for a
   `figure_id` of None: the app's figure panel does. An unknown view
   draws "Unknown view: ...", as an unknown figure draws "Unknown figure:
-  ...". `pfig.mpl.draw(view=)` takes a view id only, not a `pfig.View`.
+  ...". `figo.mpl.draw(view=)` takes a view id only, not a `figo.View`.
 - `figure_render.static_figure_view(runtime, figure_id, *,
   figure_view_actions, ...)` → `static_figure_view(runtime, *,
   figure=None, view=None, parameter_values, width, height, layout_dpi)`;
@@ -151,54 +160,54 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
 
 ### Changed: one interface (old → new)
 
-- **Figures are pfig's model.** `Figure` and `Panel` take pfig's classes
+- **Figures are figo's model.** `Figure` and `Panel` take figo's classes
   where limelight had its own copy of each:
   - artists: `LineArtist(array="y", linestyle=, linewidth=, fill_color=,
-    fill_alpha=, fill_baseline=)` → `pfig.Line(data=..., y="y",
-    line_style=, line_width=, fill=pfig.Fill(color=, alpha=, baseline=))`;
+    fill_alpha=, fill_baseline=)` → `figo.Line(data=..., y="y",
+    line_style=, line_width=, fill=figo.Fill(color=, alpha=, baseline=))`;
     `ScatterArtist`, `StemArtist`, `TimeSeriesArtist`, `ImageArtist` →
-    `pfig.Scatter`, `pfig.Stem`, `pfig.TimeSeries`, `pfig.Image` (`array=`
+    `figo.Scatter`, `figo.Stem`, `figo.TimeSeries`, `figo.Image` (`array=`
     → `y=`). An artist given `data=None` or no `x` takes its panel's.
   - axes: `AxisDataType.continuous(...)`, `.time_series(calendar=
-    "CalendarDay")`, `.discrete(...)` → `pfig.ContinuousAxis(...)`,
-    `pfig.TimeAxis(calendar="day")`, `pfig.DiscreteAxis(...)`; scales are
+    "CalendarDay")`, `.discrete(...)` → `figo.ContinuousAxis(...)`,
+    `figo.TimeAxis(calendar="day")`, `figo.DiscreteAxis(...)`; scales are
     `"linear"`/`"log"` (were `"Linear"`/`"Log"`, also in
     `CapturingAxes.x_scale`/`y_scale`).
-  - `Figure(table_views=[TableViewSpec(...)])` → `Figure(table=pfig.Table(
+  - `Figure(table_views=[TableViewSpec(...)])` → `Figure(table=figo.Table(
     ...))`, with `ColumnFormat`, `ColumnWidth.mm/share/auto()`,
-    `CellStyleRule` → `pfig.ColumnFormat`, `pfig.Millimetres/Share/Auto`,
-    `pfig.CellStyle`; styles and alignments are lower case (`"bold"`,
+    `CellStyleRule` → `figo.ColumnFormat`, `figo.Millimetres/Share/Auto`,
+    `figo.CellStyle`; styles and alignments are lower case (`"bold"`,
     `"left"`).
   - `Figure(map_specs=[MapSpec(actions=[map_action_add_geojson_layer(...),
     map_action_set_limits(...), map_action_add_dataset_scatter(...)])])` →
-    `Figure(map=pfig.Map(layers=[pfig.GeoJsonLayer(file=<path>)],
-    limits=pfig.MapLimits(...), points=[pfig.MapPoints(...)]))`. The
+    `Figure(map=figo.Map(layers=[figo.GeoJsonLayer(file=<path>)],
+    limits=figo.MapLimits(...), points=[figo.MapPoints(...)]))`. The
     layer's `.geojson` is read when the figure is added or written (was
     when the action was made).
-  - `FigureSize(width=ImageWidth.percent(60))` → `pfig.Size(width=
-    pfig.Percent(value=60))`; `FormSpec` → `pfig.Form`;
+  - `FigureSize(width=ImageWidth.percent(60))` → `figo.Size(width=
+    figo.Percent(value=60))`; `FormSpec` → `figo.Form`;
     `add_image(display_width=ImageWidth.millimetres(90))` →
-    `display_width=pfig.Millimetres(value=90)`.
+    `display_width=figo.Millimetres(value=90)`.
   - `ControlParameter` stays: `parameter.dropdown()`, `.slider()` and
-    `.when(value)` make what `pfig.Form(controls=[...])` and an artist's
+    `.when(value)` make what `figo.Form(controls=[...])` and an artist's
     `visible_when=` take, and bring the parameter with the figure.
     `DropdownCtrlSpec`/`SliderCtrlSpec`/`TextControlParameterMatch` are
-    gone: by id, `pfig.Dropdown(parameter="id")` and the like.
+    gone: by id, `figo.Dropdown(parameter="id")` and the like.
   - `Panel(actions=[axes_action_set_x_limits(a, b), axes_action_add_*(...)])`
     → `Panel(xlim=(a, b), ylim=..., decorations=[vline(...), shade(...)])`.
     `Figure.line(actions=)` likewise. `Panel` is keyword-only.
-  - A figure is checked as it is made: what pfig refuses is a
+  - A figure is checked as it is made: what figo refuses is a
     `ValueError` from `Figure(...)` (was a `LimelightError` from `write`).
 - **One way to decorate.** `vline`, `hline`, `vspan`, `hspan`, `shade` and
-  `arrow` make pfig's decorations for a panel (`Panel(decorations=)`) and,
+  `arrow` make figo's decorations for a panel (`Panel(decorations=)`) and,
   as methods, for a view; `axes_action_*`, `AxesAction`, `PlotArrow`,
   `FigureViewAction` and `view.annotate(start=...)` → `view.arrow(start,
   end)`. `linewidth=` → `line_width=`. A view's `panel=` is a panel's
   number, from 1, or its id (`CapturingFigure.view_action` is gone).
 - **Views register on their figure.** `fig.view("id")` (was
   `fig.view(id=...)`, returned and passed back) adds the view to `fig`,
-  which carries it into its package or report: `fig.write_pfig(path,
-  views=[...])` → `fig.write_pfig(path)`. `FigureViewBuilder(figure_id,
+  which carries it into its package or report: `fig.write_figo(path,
+  views=[...])` → `fig.write_figo(path)`. `FigureViewBuilder(figure_id,
   id=...)` → `ViewBuilder(figure_id, "id")`, added with
   `project.add_view(view)` (was `add_figure_view`); `project.figure_views`
   → `project.views`.
@@ -223,7 +232,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   arguments follow, `sys.argv[2:]`).
 - **Writers replace what is there.** `project.write(path, overwrite=True)`
   → `project.write(path)`; `write_dataset(..., overwrite=)` and
-  `fig.write_pfig(..., overwrite=)` likewise. `bundle()` and `LL bundle
+  `fig.write_figo(..., overwrite=)` likewise. `bundle()` and `LL bundle
   --overwrite` keep theirs: a bundle is a reader's copy, made by hand.
 - **One name for a figure.** "Figure spec" is gone from the runtime and
   the viewer: `LimelightRuntime.figure_views_for_spec(id)` →
@@ -247,7 +256,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   `limelight.StatusCode` → `seriessource.StatusCode`;
   `limelight.summary_statistics` is gone (example 1 has its own).
   `project.add_control_parameter(p)` returns the parameter as the project
-  holds it, pfig's model, as the other `add_*` methods do (was `p`).
+  holds it, figo's model, as the other `add_*` methods do (was `p`).
 - **One `Font`.** `add_builtin_font`, `add_system_font` and
   `add_bundled_font` return the manifest's `Font` (`limelight.Font` is
   now `limelight.manifest.Font`, its `source` a `BuiltinSource`,
@@ -256,7 +265,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   gone.
 - Gone: `FigureSpec`, `carried_control_parameters`,
   `LimelightProject.figure_document` (`limelight.writer.figure_document`),
-  `pfig_values.CALENDARS`.
+  `figo_values.CALENDARS`.
 
 - **Column, not array**, for a dataset's columns:
   `csv_dataset(arrays={...})` → `csv_dataset(columns={...})`;
@@ -282,7 +291,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   - `metadata.MetadataError` is gone: `ValueError`.
 - **seriessource's new interfaces.** limelight follows seriessource's
   keyword-only constructors, `read`, `recording.column`, `data_sha256`,
-  `load_template`, `downloads.*` and pfig's recordings as a list.
+  `load_template`, `downloads.*` and figo's recordings as a list.
   - `csv_dataset(x=ss.Range(A, B), x_column=ss.Column("t", ...))` →
     `csv_dataset(x=ss.Column("t", ...), step=B, start=A)`; `x=` names a
     column, or is the `ss.Column` of evenly spaced rows. With a duration
@@ -320,7 +329,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
 ### Changed
 
 - **The manifest is JSON: `project.json`**, specified in
-  `doc/design/project-format.md` and designed as pfig's and seriessource's
+  `doc/design/project-format.md` and designed as figo's and seriessource's
   documents are: headed `"limelight": 1` and `"kind": "project"`,
   camelCase, closed (an unknown field is refused), an optional field left
   out and never `null`, read strictly by `ss.read_json`, and every refusal
@@ -328,7 +337,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   between 100 and 900`). The same project writes the same bytes. The
   project's fields (title, authors, ...) are the document's own, a page
   with no width or height is one without the field, and an image's
-  `displayWidth` is pfig's width. A package holding `project.dhall` is
+  `displayWidth` is figo's width. A package holding `project.dhall` is
   refused: rebuild it.
   - The manifest is read once into a typed model, `limelight.manifest`
     (`Manifest`, `Story`, `Font`, `ImageAsset`, `CodeTokens`,
@@ -349,10 +358,10 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   - `LL json` prints the package's `project.json`.
   - `MetadataEntry` and `FrontMatter` are `limelight.manifest`'s (still
     exported by `limelight` and `limelight.writer`).
-- **Capture records pfig's model.** A `CapturingAxes` records each call as
-  pfig's artist or decoration (`pfig.Line`, `pfig.Scatter`, `pfig.YSpan`,
+- **Capture records figo's model.** A `CapturingAxes` records each call as
+  figo's artist or decoration (`figo.Line`, `figo.Scatter`, `figo.YSpan`,
   ...) rather than as the writer's builders, and `to_panel(id=...)`
-  returns a `pfig.Panel`; `recorded_artists(kind)` lists what it recorded,
+  returns a `figo.Panel`; `recorded_artists(kind)` lists what it recorded,
   replacing its `lines`, `scatters` and `stems` lists (`ax.lines` is
   matplotlib's again). The writer's builders (`LineArtist`, `Panel`,
   `Figure.line`, ...) stay, for figures written without matplotlib.
@@ -360,9 +369,9 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   (`~/.config/limelight/`, `%APPDATA%\limelight\`), not the current folder or
   home; and one that cannot be used is refused by the app as by `LL` (the
   app used to log it and carry on).
-- **One figure model, pfig's, end to end.** A project stores each figure
-  as its pfig document, `figures/<id>.json` in the package, the same
-  document as a `.pfig`'s `spec.json`: the figure, its views (one named
+- **One figure model, figo's, end to end.** A project stores each figure
+  as its figo document, `figures/<id>.json` in the package, the same
+  document as a `.figo`'s `spec.json`: the figure, its views (one named
   after the figure when it has none) and the control parameters it uses,
   referring to the project's datasets by id. The manifest names them
   (`"figures": ["figures/<id>.json", ...]`) and has no figure, view or
@@ -370,14 +379,14 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   refused: rebuild it. A control parameter no figure uses is not written.
   `LimelightPackage.figures()` reads the documents;
   `semantic.check_figures(figures, datasets)` checks them.
-- **The writer's figure classes build pfig's model.** Each builder has
-  `build()`, giving pfig's dataclass; `.render()` is gone from them. What a project holds is pfig's model, from the moment it is added:
+- **The writer's figure classes build figo's model.** Each builder has
+  `build()`, giving figo's dataclass; `.render()` is gone from them. What a project holds is figo's model, from the moment it is added:
   - `add_figure(...)` and `add_figure_package(...)` return the
-    `pfig.Figure` (was the writer's `FigureSpec`); `project.figures` are
-    `pfig.Figure`s, `project.figure_views` `pfig.View`s (no `.ref`) and
-    `project.control_parameters` pfig's parameters. `add_figure_view`
-    returns the `pfig.View`.
-  - `AxesAction` holds limits (`axis`, `limits`) or a `decoration`, pfig's
+    `figo.Figure` (was the writer's `FigureSpec`); `project.figures` are
+    `figo.Figure`s, `project.figure_views` `figo.View`s (no `.ref`) and
+    `project.control_parameters` figo's parameters. `add_figure_view`
+    returns the `figo.View`.
+  - `AxesAction` holds limits (`axis`, `limits`) or a `decoration`, figo's
     model (was manifest text); `MapAction` holds its `model`, `ColumnWidth` its
     `model`. `FigureView`, `geojson_layer_action` and
     `FigureSpec._artist_actions` are gone, and so are `MapSpec.frame` and
@@ -391,7 +400,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   `project.add_figure_view(view)`. `fig` is a built or captured figure; for
   a figure added from a package, `FigureViewBuilder(figure_id, id=...)`.
   `figure_view_builder` and `add_figure_view(id=, ref=, actions=)` are
-  gone, and `write_pfig(views=)` takes views made so.
+  gone, and `write_figo(views=)` takes views made so.
 - **One name for capture's subplots: `limelight.mpl_subplots`**
   (`mpl_capture.subplots` is now `mpl_capture.mpl_subplots`, the same
   function).
@@ -418,7 +427,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
 - **A view sets limits and adds decorations, nothing else,** in a project as
   in a figure package: one that adds an artist is refused when its package
   is checked.
-- **A line or span drawn without a width is 1.5 points,** pfig's default
+- **A line or span drawn without a width is 1.5 points,** figo's default
   (a line was 2, a span's marker line 1.7).
 - **`add_figure_package` refuses with one error,** `FigurePackageError`,
   whatever about the package keeps it out (an id already in the project, a
@@ -428,7 +437,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   the path's place only once written whole.
 - **`LL mpl-compare` runs the comparison**; it used to open the app, as
   `LL` did not know the command.
-- **A figure is one thing: panels, one table or one map** (pfig's rule);
+- **A figure is one thing: panels, one table or one map** (figo's rule);
   the writer refuses a figure that mixes them or has two tables or maps.
 - **A map's GeoJSON layers go into figure packages.** A layer's file must be
   a `.geojson` file, read when the layer is made and held at
@@ -473,7 +482,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   its dataset checks, and refuses a file that changed.
 - **Dataset packages are replaced by `.ssrec` files**: `write_dataset` and
   `read_dataset` (`.llds`, `.lldsf`, `.lldsf.local` retired). The `.local`
-  names (`.llf.local`, `.pfigf.local`) are refused: a `.llf` or `.pfigf`
+  names (`.llf.local`, `.figof.local`) are refused: a `.llf` or `.figof`
   folder may name files outside it.
 - **Figure packages are format version 2**: each dataset an `.ssrec`, the
   full `dataSha256`; version 1 is refused with "rebuild". A project from
@@ -553,7 +562,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
 - **Writing a report refuses a figure that does not fit its data**, as
   opening and `LL verify` do: a line of a column the dataset has not, text
   on a continuous axis. It used to be written and then refused by every
-  reader. `project.write`, `figure_documents()` and `write_pfig` check each
+  reader. `project.write`, `figure_documents()` and `write_figo` check each
   figure with the reader's own check (`semantic.check_figures`).
 - **A panel's x axis no longer depends on the constructor.** A panel given
   no `x_axis` gets one from its x column when its figure is added, whether
@@ -576,7 +585,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
 - **`project.typography` set after the project is made** is written: the
   builtin fonts it names are declared when the manifest is made, not when
   the project is. Setting it used to fail at write with "names unknown
-  font", and so did `write_pfig` with a `FigureContext` whose typography
+  font", and so did `write_figo` with a `FigureContext` whose typography
   named another builtin font.
 - **A captured figure's `figsize` is its aspect.** `mpl_subplots(figsize=(w,
   h))`, and `plt.subplots` under `capture()`, record `h / w` as the figure's
@@ -621,9 +630,9 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   `FigureContext.default()` is an A4 page with the built-in typography;
   `FigureContext.from_project(project)` takes a project's own.
 - **Figure packages: one figure, compiled, in a file of its own**, so each
-  figure of a report can be its own build step. `fig.write_pfig(path,
+  figure of a report can be its own build step. `fig.write_figo(path,
   views=..., context=...)` writes a captured figure, the views that go with
-  it and its data as a `.pfig` (zip), `.pfigf` (folder) or `.pfigf.local`
+  it and its data as a `.figo` (zip), `.figof` (folder) or `.figof.local`
   (folder whose HDF5 data stays where it is), with a `preview.png` drawn for
   the context's page, typography and dpi and stamped DRAFT.
   `project.add_figure_package(path)` adds it to a report without the
@@ -647,7 +656,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   its id, index, columns and data only. `LL bundle` bundles a
   `.lldsf.local`. See `doc/design/dataset-packages.md`.
 - **Figures written with the builders are packaged too**: a table or a
-  map, as a `Figure`, is written with `fig.write_pfig(path, views=...)`,
+  map, as a `Figure`, is written with `fig.write_figo(path, views=...)`,
   as a captured figure is, and the report adds it with
   `add_figure_package`. Datasets from dataset packages are referred to,
   the rest carried. Its preview is drawn as `LL pdf` draws the figure, so
@@ -699,7 +708,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
 - **A figure written with the builders is a `Figure`**, made without a
   project: `Figure(id=..., title=..., panels=/table_views=/map_specs=...,
   datasets=[...])`, or `Figure.line(...)` for one panel, naming the dataset
-  packages (or datasets) it draws from. `fig.write_pfig(path)` writes it as a
+  packages (or datasets) it draws from. `fig.write_figo(path)` writes it as a
   figure package, as for a captured figure, and `fig.view(id)` builds its
   views. A figure step no longer makes a throwaway `LimelightProject`.
 - **Datasets are made, then added, like figures.** `hdf_source` is now

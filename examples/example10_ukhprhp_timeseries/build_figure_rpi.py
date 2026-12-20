@@ -25,7 +25,7 @@ def main() -> None:
             "Annual values compare with the prior year; monthly values compare with the same month one year earlier."
         ),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
-"""Image artists (pfig-format.md, 8.3): captured from `imshow` and
-`pcolormesh`, built with `pfig.Image` or `ax.image`, carried through a
+"""Image artists (figo-format.md, 8.3): captured from `imshow` and
+`pcolormesh`, built with `figo.Image` or `ax.image`, carried through a
 figure package, and drawn by the one renderer the viewer and the PDF share."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import numpy as np
-import pfig
+import figo
 import pytest
 
 from limelight.errors import LimelightError
@@ -25,7 +25,7 @@ from matplotlib.image import AxesImage
 
 from limelight import Figure, LimelightProject, mpl_subplots, read_dataset
 from limelight.runtime import LimelightRuntime
-from pfig.mpl import CaptureWarning as MplCaptureWarning
+from figo.mpl import CaptureWarning as MplCaptureWarning
 from limelight.reader import open_limelight
 from limelight.checks import check_figures
 from limelight import Panel
@@ -45,7 +45,7 @@ def _captured(fig):
     return spec, project
 
 
-def _image_reader_of(project: LimelightProject, artist: pfig.Image):
+def _image_reader_of(project: LimelightProject, artist: figo.Image):
     recording = next(dataset for dataset in project.datasets if dataset.id == artist.data).spec
     opened = recording.open()
     return opened, opened.images[artist.image]
@@ -60,7 +60,7 @@ def _recording(tmp_path: Path, values: np.ndarray, **axes) -> Path:
 
 
 def _render(project: LimelightProject, tmp_path: Path, figure_id: str) -> MplFigure:
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     folder = project.write(tmp_path / "report.llf")
     with open_limelight(folder) as package:
@@ -125,7 +125,7 @@ def test_pcolormesh_stores_its_edges_on_a_time_x_axis():
     spec, project = _captured(fig)
     [panel] = spec.panels
     [artist] = panel.artists
-    assert isinstance(panel.x, pfig.TimeAxis)
+    assert isinstance(panel.x, figo.TimeAxis)
     assert (artist.colormap, artist.colorbar) == ("inferno", False)
     opened, reader = _image_reader_of(project, artist)
     with opened:
@@ -151,7 +151,7 @@ def test_a_mesh_that_is_not_a_grid_stays_in_the_preview():
     x, y = np.meshgrid(np.arange(4.0), np.arange(3.0))
     with pytest.warns(MplCaptureWarning, match="2-D mesh"):
         ax.pcolormesh(x + y * 0.1, y, np.ones((2, 3)))
-    assert ax.recorded_artists(pfig.Image) == []
+    assert ax.recorded_artists(figo.Image) == []
 
 
 def test_rgb_and_contours_stay_in_the_preview():
@@ -162,7 +162,7 @@ def test_rgb_and_contours_stay_in_the_preview():
         ax.contour(np.random.default_rng(0).random((5, 5)))
     with pytest.warns(MplCaptureWarning, match="contourf"):
         ax.contourf(np.random.default_rng(0).random((5, 5)))
-    assert ax.recorded_artists(pfig.Image) == []
+    assert ax.recorded_artists(figo.Image) == []
 
 
 def test_a_colormap_the_format_does_not_have_is_refused():
@@ -171,7 +171,7 @@ def test_a_colormap_the_format_does_not_have_is_refused():
         ax.imshow(np.zeros((2, 2)), cmap="jet")
     with pytest.raises(ValueError, match="colormap 'turbo'"):
         ax.pcolormesh(np.zeros((2, 2)), cmap="turbo")
-    assert ax.recorded_artists(pfig.Image) == []
+    assert ax.recorded_artists(figo.Image) == []
 
 
 # --- built, rendered, and through a figure package ------------------------------
@@ -181,7 +181,7 @@ def test_a_built_image_is_drawn_upright_with_its_colour_bar(tmp_path: Path):
     path = _recording(tmp_path, np.arange(12.0).reshape(3, 4), row_axis=ss.ImageAxis(centres=ss.Range(0.0, 1.0)))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
-    project.add_figure(Figure(id='cam', title='Camera', panels=[Panel(artists=[pfig.Image(data='camera', image='frame', colormap='gray', missing_color='red')], x_axis=pfig.ContinuousAxis(), y_axis=pfig.ContinuousAxis(inverted=True))]))
+    project.add_figure(Figure(id='cam', title='Camera', panels=[Panel(artists=[figo.Image(data='camera', image='frame', colormap='gray', missing_color='red')], x_axis=figo.ContinuousAxis(), y_axis=figo.ContinuousAxis(inverted=True))]))
     figure = _render(project, tmp_path, "cam")
     axes, colorbar = figure.axes
     [image] = [child for child in axes.get_children() if isinstance(child, AxesImage)]
@@ -195,7 +195,7 @@ def test_uneven_cells_are_drawn_cell_by_cell(tmp_path: Path):
     path = _recording(tmp_path, np.ones((2, 3)), column_axis=ss.ImageAxis(edges=np.array([0.0, 1.0, 3.0, 7.0])))
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
-    project.add_figure(Figure(id='cam', title='Camera', panels=[Panel(artists=[pfig.Image(data='camera', image='frame', colorbar=False)])]))
+    project.add_figure(Figure(id='cam', title='Camera', panels=[Panel(artists=[figo.Image(data='camera', image='frame', colorbar=False)])]))
     figure = _render(project, tmp_path, "cam")
     [axes] = figure.axes
     assert any(isinstance(child, QuadMesh) for child in axes.get_children())
@@ -210,7 +210,7 @@ def _land(tmp_path: Path, colormap: str) -> LimelightProject:
     out.spec.save(path)
     project = LimelightProject(title="T", authors=["Test"])
     project.add_dataset(read_dataset(path))
-    project.add_figure(Figure(id='land', title='Land', panels=[Panel(artists=[pfig.Image(data='land', image='cover', colormap=colormap)])]))
+    project.add_figure(Figure(id='land', title='Land', panels=[Panel(artists=[figo.Image(data='land', image='cover', colormap=colormap)])]))
     return project
 
 
@@ -230,12 +230,12 @@ def test_a_captured_image_round_trips_through_a_figure_package(tmp_path: Path):
     image = ax.imshow(np.arange(6.0).reshape(2, 3), cmap="cividis")
     fig.colorbar(image, label="Level")
     fig.configure(id="img", title="Image")
-    written = fig.write_pfig(tmp_path / "img.pfig")
+    written = fig.write_figo(tmp_path / "img.figo")
 
-    opened = pfig.open(written)
+    opened = figo.open(written)
     [panel] = opened.package.figure.panels
     [artist] = panel.artists
-    assert isinstance(artist, pfig.Image)
+    assert isinstance(artist, figo.Image)
     assert (artist.colormap, artist.colorbar, artist.color_label) == ("cividis", True, "Level")
     assert panel.y.inverted is True
     assert [recording.images[0].name for recording in opened.held.values()] == [artist.image]

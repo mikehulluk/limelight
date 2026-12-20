@@ -24,7 +24,7 @@ def main() -> None:
             "instead of a numeric coordinate."
         ),
     )
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

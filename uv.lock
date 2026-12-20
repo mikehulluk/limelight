@@ -380,6 +380,43 @@ wheels = [
 ]
 
 [[package]]
+name = "figo"
+version = "0.0.1"
+source = { editable = "../lightspeed/figo" }
+dependencies = [
+    { name = "seriessource" },
+]
+
+[package.optional-dependencies]
+mpl = [
+    { name = "lightspeed-series", extra = ["mpl"] },
+    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "matplotlib", version = "3.11.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "lightspeed-series", extras = ["mpl"], marker = "extra == 'mpl'", editable = "../lightspeed/python" },
+    { name = "matplotlib", marker = "extra == 'mpl'", specifier = ">=3.8" },
+    { name = "numpy", marker = "extra == 'mpl'", specifier = ">=1.26" },
+    { name = "seriessource", editable = "../lightspeed/seriessource" },
+]
+provides-extras = ["mpl"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "h5py", specifier = ">=3.10" },
+    { name = "hypothesis", specifier = ">=6.100" },
+    { name = "lightspeed-series", extras = ["mpl"], editable = "../lightspeed/python" },
+    { name = "matplotlib", specifier = ">=3.8" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "pytest", specifier = ">=8.0" },
+]
+
+[[package]]
 name = "filelock"
 version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -776,6 +813,7 @@ name = "limelight-app"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
+    { name = "figo", extra = ["mpl"] },
     { name = "filelock" },
     { name = "fonttools" },
     { name = "h5py" },
@@ -789,7 +827,6 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
     { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "packaging" },
-    { name = "pfig", extra = ["mpl"] },
     { name = "pillow" },
     { name = "seriessource", extra = ["hdf5", "images", "signin"] },
 ]
@@ -813,6 +850,7 @@ packaging = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=42.0" },
+    { name = "figo", extras = ["mpl"], editable = "../lightspeed/figo" },
     { name = "filelock", specifier = ">=3.12" },
     { name = "fonttools", specifier = ">=4.40" },
     { name = "h5py", specifier = ">=3.10" },
@@ -823,7 +861,6 @@ requires-dist = [
     { name = "mdit-py-plugins", specifier = ">=0.6" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "packaging", specifier = ">=23.0" },
-    { name = "pfig", extras = ["mpl"], editable = "../lightspeed/pfig" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "pyside6", marker = "extra == 'gui'", specifier = ">=6.6" },
     { name = "seriessource", extras = ["hdf5", "images", "signin"], editable = "../lightspeed/seriessource" },
@@ -1310,43 +1347,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/03/4f/2750f7f6f025a1507cd3b7218691671eecfd0bbebebe8b39aa0fe1d360b8/pefile-2024.8.26.tar.gz", hash = "sha256:3ff6c5d8b43e8c37bb6e6dd5085658d658a7a0bdcd20b6a07b1fcfc1c4e9d632", size = 76008, upload-time = "2024-08-26T20:58:38.155Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/16/12b82f791c7f50ddec566873d5bdd245baa1491bac11d15ffb98aecc8f8b/pefile-2024.8.26-py3-none-any.whl", hash = "sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f", size = 74766, upload-time = "2024-08-26T21:01:02.632Z" },
-]
-
-[[package]]
-name = "pfig"
-version = "0.0.1"
-source = { editable = "../lightspeed/pfig" }
-dependencies = [
-    { name = "seriessource" },
-]
-
-[package.optional-dependencies]
-mpl = [
-    { name = "lightspeed-series", extra = ["mpl"] },
-    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "matplotlib", version = "3.11.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.11.*'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "lightspeed-series", extras = ["mpl"], marker = "extra == 'mpl'", editable = "../lightspeed/python" },
-    { name = "matplotlib", marker = "extra == 'mpl'", specifier = ">=3.8" },
-    { name = "numpy", marker = "extra == 'mpl'", specifier = ">=1.26" },
-    { name = "seriessource", editable = "../lightspeed/seriessource" },
-]
-provides-extras = ["mpl"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "h5py", specifier = ">=3.10" },
-    { name = "hypothesis", specifier = ">=6.100" },
-    { name = "lightspeed-series", extras = ["mpl"], editable = "../lightspeed/python" },
-    { name = "matplotlib", specifier = ">=3.8" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "pytest", specifier = ">=8.0" },
 ]
 
 [[package]]

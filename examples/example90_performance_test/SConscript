@@ -9,7 +9,7 @@ data = env.Data("build_data.py", [f"perf-series-{number}" for number in NUMBERS]
 figures = [
     env.Step(
         "build_figure.py",
-        f"_build/figures/performance-figure-{number}.pfig",
+        f"_build/figures/performance-figure-{number}.figo",
         ["perf.py", "common.py", data[f"perf-series-{number}"]],
         args=number,
     )

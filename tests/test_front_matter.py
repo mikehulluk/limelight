@@ -1,7 +1,7 @@
 """The cover, contents and table of figures, from the writer to the PDF and the viewer."""
 
 from __future__ import annotations
-import pfig
+import figo
 
 import re
 import shutil
@@ -145,7 +145,7 @@ def test_the_pdf_lists_each_figure_on_the_page_it_starts(tmp_path: Path) -> None
     rows = column([float(row) for row in range(120)], dtype="double")
     project.add_dataset(csv_dataset(id="d", columns={"x": rows, "y": rows}))
     project.add_figure(Figure.line(id="f", title="F", data="d", x="x", artists=["y"], caption="Short"))
-    project.add_figure(Figure(id='t', title='Long table', caption='Rows', table=pfig.Table(data='d')))
+    project.add_figure(Figure(id='t', title='Long table', caption='Rows', table=figo.Table(data='d')))
     project.add_view(view_of(project, 'f', id='f-view'))
     project.add_view(view_of(project, 't', id='t-view'))
     Image.new("RGB", (300, 150), (200, 50, 50)).save(tmp_path / "rig.png")

@@ -1,8 +1,8 @@
-"""Figure packages: `.pfig` and `.pfigf`, pfig's format (version 3), written and added by limelight."""
+"""Figure packages: `.figo` and `.figof`, figo's format (version 3), written and added by limelight."""
 
 from __future__ import annotations
-import pfig
-from pfig.mpl import capturing
+import figo
+from figo.mpl import capturing
 
 import gc
 import json
@@ -89,9 +89,9 @@ def _files(folder: Path) -> dict[str, bytes]:
 # --- round trips ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["sine.pfigf", "sine.pfig"])
+@pytest.mark.parametrize("name", ["sine.figof", "sine.figo"])
 def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) -> None:
-    package = _small_figure().write_pfig(tmp_path / name)
+    package = _small_figure().write_figo(tmp_path / name)
 
     direct = LimelightProject(title="report", authors=["Test"])
     direct_spec = direct.add_figure(_small_figure())
@@ -107,9 +107,9 @@ def test_a_small_figure_round_trips_into_a_project(tmp_path: Path, name: str) ->
         assert list(archive.figures()) == ["sine"]
 
 
-@pytest.mark.parametrize("name", ["big.pfigf", "big.pfig"])
+@pytest.mark.parametrize("name", ["big.figof", "big.figo"])
 def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: str) -> None:
-    package = _large_figure().write_pfig(tmp_path / name)
+    package = _large_figure().write_figo(tmp_path / name)
     project = _project(package)
     (source,) = project.datasets
     report = project.write(tmp_path / "report.llf")
@@ -122,7 +122,7 @@ def test_a_large_series_figure_round_trips_with_its_hdf5(tmp_path: Path, name: s
 
 
 def test_hdf5_is_stored_uncompressed_in_a_zip(tmp_path: Path) -> None:
-    package = _large_figure().write_pfig(tmp_path / "big.pfig")
+    package = _large_figure().write_figo(tmp_path / "big.figo")
     with zipfile.ZipFile(package) as archive:
         kinds = {info.filename: info.compress_type for info in archive.infolist()}
     assert any(name.endswith(".h5") for name in kinds)
@@ -135,7 +135,7 @@ def test_views_travel_with_their_figure(tmp_path: Path) -> None:
     fig.view("early").xlim(0.0, 2.0)
     fig.view("late").xlim(8.0, 10.0).vspan(8.5, 9.0, label="burst")
     fig.view("whole")
-    package = fig.write_pfig(tmp_path / 'sine.pfigf')
+    package = fig.write_figo(tmp_path / 'sine.figof')
     project = _project(package)
     assert [view.id for view in project.views] == ["early", "late", "whole"]
     project.set_story_markdown("# R\n\n@figure(early)\n\n@figure(late)\n", base_dir=tmp_path)
@@ -159,21 +159,21 @@ def test_a_view_needs_an_id_and_the_figures_own(tmp_path: Path) -> None:
 # --- the same figure, the same bytes ----------------------------------------
 
 
-@pytest.mark.parametrize("suffix", [".pfigf", ".pfig"])
+@pytest.mark.parametrize("suffix", [".figof", ".figo"])
 def test_the_same_figure_writes_the_same_bytes(tmp_path: Path, suffix: str) -> None:
-    first = _small_figure().write_pfig(tmp_path / "a" / f"sine{suffix}")
-    second = _small_figure().write_pfig(tmp_path / "b" / f"sine{suffix}")
-    if suffix == ".pfig":
+    first = _small_figure().write_figo(tmp_path / "a" / f"sine{suffix}")
+    second = _small_figure().write_figo(tmp_path / "b" / f"sine{suffix}")
+    if suffix == ".figo":
         assert first.read_bytes() == second.read_bytes()
     else:
         assert _files(first) == _files(second)
         assert set(_files(first)) == {"spec.json", "preview.png", "datasets/sine-data.ssrec"}
         # A folder names its files where they are: capture's are saved beside it.
-        assert set(_files(tmp_path / "a" / "sine.pfigf-data")) == {"sine-data.csv", "sine-data.ssrec"}
+        assert set(_files(tmp_path / "a" / "sine.figof-data")) == {"sine-data.csv", "sine-data.ssrec"}
 
 
 def test_the_preview_has_no_matplotlib_metadata(tmp_path: Path) -> None:
-    preview = (_small_figure().write_pfig(tmp_path / "a.pfigf") / "preview.png").read_bytes()
+    preview = (_small_figure().write_figo(tmp_path / "a.figof") / "preview.png").read_bytes()
     assert preview.startswith(b"\x89PNG")
     assert b"matplotlib" not in preview.lower() and b"Software" not in preview
 
@@ -182,20 +182,20 @@ def test_the_preview_follows_the_context(tmp_path: Path) -> None:
     from PIL import Image
 
     def size(context: FigureContext | None, name: str) -> tuple[int, int]:
-        package = _small_figure().write_pfig(tmp_path / name, preview=None if context is None else context.preview())
+        package = _small_figure().write_figo(tmp_path / name, preview=None if context is None else context.preview())
         with Image.open(package / "preview.png") as image:
             return image.size
 
-    default = size(None, "default.pfigf")
+    default = size(None, "default.figof")
     # A4 with 15mm margins: a 180mm column at 150dpi.
     assert abs(default[0] - 180 / 25.4 * 150) <= 1
-    narrow = size(FigureContext(page=PageGeometry(width_mm=110.0, margin_lr_mm=15.0), preview_dpi=100), "n.pfigf")
+    narrow = size(FigureContext(page=PageGeometry(width_mm=110.0, margin_lr_mm=15.0), preview_dpi=100), "n.figof")
     assert abs(narrow[0] - 80 / 25.4 * 100) <= 1
 
 
 def test_the_watermark_can_be_turned_off(tmp_path: Path) -> None:
-    stamped = _small_figure().write_pfig(tmp_path / "a.pfigf", preview=FigureContext().preview()) / "preview.png"
-    clean = _small_figure().write_pfig(tmp_path / "b.pfigf", preview=FigureContext(draft_watermark=False).preview()) / "preview.png"
+    stamped = _small_figure().write_figo(tmp_path / "a.figof", preview=FigureContext().preview()) / "preview.png"
+    clean = _small_figure().write_figo(tmp_path / "b.figof", preview=FigureContext(draft_watermark=False).preview()) / "preview.png"
     assert stamped.read_bytes() != clean.read_bytes()
 
 
@@ -203,13 +203,13 @@ def test_writing_a_package_leaves_the_scripts_figure_as_it_was(tmp_path: Path) -
     fig = _small_figure()
     size = tuple(fig.mpl_figure.get_size_inches())
     texts = len(fig.mpl_figure.texts)
-    fig.write_pfig(tmp_path / "a.pfigf")
+    fig.write_figo(tmp_path / "a.figof")
     assert tuple(fig.mpl_figure.get_size_inches()) == size
     assert len(fig.mpl_figure.texts) == texts
 
 
 def test_the_preview_is_not_carried_into_the_project(tmp_path: Path) -> None:
-    report = _project(_small_figure().write_pfig(tmp_path / "a.pfigf")).write(tmp_path / "report.llf")
+    report = _project(_small_figure().write_figo(tmp_path / "a.figof")).write(tmp_path / "report.llf")
     assert not any(item.name == "preview.png" for item in report.rglob("*"))
 
 
@@ -217,28 +217,28 @@ def test_the_preview_is_not_carried_into_the_project(tmp_path: Path) -> None:
 
 
 def test_a_figure_package_has_a_figure_package_name(tmp_path: Path) -> None:
-    with pytest.raises(pfig.PackageError, match="a figure package is named"):
-        _small_figure().write_pfig(tmp_path / "sine.png")
+    with pytest.raises(figo.PackageError, match="a figure package is named"):
+        _small_figure().write_figo(tmp_path / "sine.png")
 
 
 def test_an_existing_package_is_replaced(tmp_path: Path) -> None:
-    _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _small_figure().write_pfig(tmp_path / 'a.pfigf')
+    _small_figure().write_figo(tmp_path / "a.figof")
+    _small_figure().write_figo(tmp_path / 'a.figof')
     assert [item.name for item in tmp_path.iterdir() if item.name.startswith(".")] == []
 
 
 def test_ids_already_in_the_project_are_refused(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    package = _small_figure().write_figo(tmp_path / "a.figof")
     project = _project(package)
     with pytest.raises(FigurePackageError, match="already has a figure 'sine'"):
         project.add_figure_package(package)
-    other = _small_figure("other").configure(dataset_id="sine-data").write_pfig(tmp_path / "b.pfigf")
+    other = _small_figure("other").configure(dataset_id="sine-data").write_figo(tmp_path / "b.figof")
     with pytest.raises(FigurePackageError, match="already has a dataset 'sine-data'"):
         project.add_figure_package(other)
 
 
 def test_a_packaged_dataset_cannot_be_extended(tmp_path: Path) -> None:
-    project = _project(_small_figure().write_pfig(tmp_path / "a.pfigf"))
+    project = _project(_small_figure().write_figo(tmp_path / "a.figof"))
     fig, ax = mpl_subplots()
     ax.plot(np.arange(50.0), np.arange(50.0) ** 2)
     with pytest.raises(ValueError, match="other data called 'sine-data'"):
@@ -254,7 +254,7 @@ def _ssrec_of(package: Path, dataset_id: str) -> Path:
 
 def test_a_folder_package_names_a_scripts_file_where_it_is(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure(str(data)).write_pfig(tmp_path / "_build" / "figures" / "rec.pfigf")
+    package = _local_figure(str(data)).write_figo(tmp_path / "_build" / "figures" / "rec.figof")
     document = json.loads((package / "spec.json").read_text())
     assert [(entry["kind"], entry["id"]) for entry in document["datasets"]] == [("held", "rec-src")]
     [file] = ss.load(_ssrec_of(package, "rec-src")).files()
@@ -263,9 +263,9 @@ def test_a_folder_package_names_a_scripts_file_where_it_is(tmp_path: Path) -> No
     assert list(read_figure_package(package).held) == ["rec-src"]
 
 
-def test_a_pfig_zip_copies_the_data_in(tmp_path: Path) -> None:
+def test_a_figo_zip_copies_the_data_in(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
-    package = _local_figure(str(data)).write_pfig(tmp_path / "rec.pfig")
+    package = _local_figure(str(data)).write_figo(tmp_path / "rec.figo")
     data.unlink()
     report = _project(package).write(tmp_path / "report.limelight")
     manifest = _manifest(report)
@@ -276,8 +276,8 @@ def test_a_pfig_zip_copies_the_data_in(tmp_path: Path) -> None:
 
 def test_a_zip_naming_a_file_outside_it_is_refused(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
-    folder = _local_figure(str(data)).write_pfig(tmp_path / "rec.pfigf")
-    archive = tmp_path / "rec.pfig"
+    folder = _local_figure(str(data)).write_figo(tmp_path / "rec.figof")
+    archive = tmp_path / "rec.figo"
     with zipfile.ZipFile(archive, "w") as handle:
         for item in sorted(folder.rglob("*")):
             if item.is_file():
@@ -291,8 +291,8 @@ def test_a_report_of_folder_figures_bundles_into_one_that_holds_its_data(tmp_pat
     _h5(tmp_path / "data" / "b.h5", offset=1.0)
     figures = tmp_path / "_build" / "figures"
     packages = [
-        _local_figure(str(tmp_path / "data" / "a.h5"), "a").write_pfig(figures / "a.pfigf"),
-        _local_figure(str(tmp_path / "data" / "b.h5"), "b").write_pfig(figures / "b.pfigf"),
+        _local_figure(str(tmp_path / "data" / "a.h5"), "a").write_figo(figures / "a.figof"),
+        _local_figure(str(tmp_path / "data" / "b.h5"), "b").write_figo(figures / "b.figof"),
     ]
     report = _project(*packages).write(tmp_path / "_build" / "report.llf")
     bundled = bundle(report)
@@ -305,7 +305,7 @@ def test_a_report_of_folder_figures_bundles_into_one_that_holds_its_data(tmp_pat
 
 def test_changed_data_fails_verify(tmp_path: Path) -> None:
     data = _h5(tmp_path / "data" / "rec.h5")
-    report = _project(_local_figure(str(data)).write_pfig(tmp_path / "rec.pfigf")).write(tmp_path / "report.llf")
+    report = _project(_local_figure(str(data)).write_figo(tmp_path / "rec.figof")).write(tmp_path / "report.llf")
     pyplot.close("all")  # the preview's series holds the file open
     gc.collect()
     with h5py.File(data, "r+") as handle:
@@ -315,15 +315,15 @@ def test_changed_data_fails_verify(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("version", [1, 2, 4])
 def test_another_version_is_refused_with_rebuild(tmp_path: Path, version: int) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    _rewrite(package, "spec.json", lambda data: data.update(pfig=version))
+    package = _small_figure().write_figo(tmp_path / "a.figof")
+    _rewrite(package, "spec.json", lambda data: data.update(figo=version))
     with pytest.raises(FigurePackageError, match="rebuild"):
         read_figure_package(package)
 
 
 def test_a_version_2_package_is_refused(tmp_path: Path) -> None:
     # Version 2's manifest.json is no entry of a version 3 package, and its spec.json has no header.
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    package = _small_figure().write_figo(tmp_path / "a.figof")
     (package / "spec.json").write_text(json.dumps({"figure": {"type": "FigureSpec", "fields": {}}}))
     (package / "manifest.json").write_text(json.dumps({"format": "limelight-figure-package", "formatVersion": 2}))
     with pytest.raises(FigurePackageError):
@@ -331,9 +331,9 @@ def test_a_version_2_package_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_document_gives_each_datasets_full_data_sha256(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    package = _small_figure().write_figo(tmp_path / "a.figof")
     document = json.loads((package / "spec.json").read_text())
-    assert document["pfig"] == 3
+    assert document["figo"] == 3
     [entry] = document["datasets"]
     assert len(entry["dataSha256"]) == 64
     assert entry["dataSha256"] == read_figure_package(package).held["sine-data"].data_sha256()
@@ -350,8 +350,8 @@ def _rewrite(package: Path, name: str, change) -> None:
 
 
 def test_a_changed_data_file_is_refused_when_read(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
-    csv_file = tmp_path / "a.pfigf-data" / "sine-data.csv"
+    package = _small_figure().write_figo(tmp_path / "a.figof")
+    csv_file = tmp_path / "a.figof-data" / "sine-data.csv"
     csv_file.write_bytes(csv_file.read_bytes().replace(b"0", b"1", 1))
     [spec] = read_figure_package(package).held.values()
     with pytest.raises(ss.SourceChangedError):
@@ -359,7 +359,7 @@ def test_a_changed_data_file_is_refused_when_read(tmp_path: Path) -> None:
 
 
 def test_a_changed_data_file_in_a_zip_is_refused_when_read(tmp_path: Path) -> None:
-    written = _large_figure().write_pfig(tmp_path / "big.pfig")
+    written = _large_figure().write_figo(tmp_path / "big.figo")
     pyplot.close("all")
     gc.collect()
     folder = tmp_path / "extracted"
@@ -369,7 +369,7 @@ def test_a_changed_data_file_in_a_zip_is_refused_when_read(tmp_path: Path) -> No
     with h5py.File(h5, "r+") as handle:
         [name] = [f"{group}/y" for group in handle if isinstance(handle[group], h5py.Group)]
         handle[name][0] = 42.0
-    archive = tmp_path / "changed.pfig"
+    archive = tmp_path / "changed.figo"
     with zipfile.ZipFile(archive, "w") as handle:
         for item in sorted(folder.rglob("*")):
             if item.is_file():
@@ -383,21 +383,21 @@ def test_a_changed_data_file_in_a_zip_is_refused_when_read(tmp_path: Path) -> No
 
 @pytest.mark.parametrize("path", ["../outside.csv", "/etc/passwd", "data/../../x.csv", "C:/x.csv", "data\\x.csv"])
 def test_a_member_path_that_leaves_the_package_is_refused(tmp_path: Path, path: str) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    package = _small_figure().write_figo(tmp_path / "a.figof")
     _rewrite(package, "spec.json", lambda data: data["datasets"][0].update(id=path))
     with pytest.raises(FigurePackageError):
         read_figure_package(package)
 
 
 def test_a_field_the_format_has_not_is_refused_with_its_place(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    package = _small_figure().write_figo(tmp_path / "a.figof")
     _rewrite(package, "spec.json", lambda data: data["figure"].update(sneaky=1))
     with pytest.raises(FigurePackageError, match="figure"):
         read_figure_package(package)
 
 
 def test_an_entry_the_package_does_not_list_is_refused(tmp_path: Path) -> None:
-    package = _small_figure().write_pfig(tmp_path / "a.pfigf")
+    package = _small_figure().write_figo(tmp_path / "a.figof")
     (package / "notes.txt").write_text("hello")
     with pytest.raises(FigurePackageError, match="notes.txt"):
         read_figure_package(package)
@@ -411,7 +411,7 @@ def test_a_packaged_dataset_keeps_its_column_order(tmp_path: Path) -> None:
     fig.configure(id="ordered", title="Ordered")
     direct = LimelightProject(title="report", authors=["Test"])
     direct.add_figure(fig)
-    project = _project(fig.write_pfig(tmp_path / "ordered.pfigf"))
+    project = _project(fig.write_figo(tmp_path / "ordered.figof"))
     assert [dataset.columns for dataset in project.datasets] == [d.columns for d in direct.datasets]
     assert project.datasets[0].columns == ["time", "zeta", "alpha"]
 
@@ -425,10 +425,10 @@ def test_a_panel_draws_its_artists_in_the_order_the_script_drew_them(tmp_path: P
     ax.plot([0.0, 1.0], [2.0, 1.0])
     ax.scatter([0.0, 1.0], [0.0, 3.0])
     fig.configure(id="mixed", title="Mixed")
-    kinds = [pfig.Scatter, pfig.Line, pfig.Scatter]
+    kinds = [figo.Scatter, figo.Line, figo.Scatter]
 
     direct = LimelightProject(title="t", authors=["tests"])
     assert [type(artist) for artist in direct.add_figure(fig).panels[0].artists] == kinds
     packaged = LimelightProject(title="t", authors=["tests"])
-    spec = packaged.add_figure_package(fig.write_pfig(tmp_path / "mixed.pfig"))
+    spec = packaged.add_figure_package(fig.write_figo(tmp_path / "mixed.figo"))
     assert [type(artist) for artist in spec.panels[0].artists] == kinds

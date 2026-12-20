@@ -137,7 +137,7 @@ def compare(
     seed: int = 0,
 ) -> list[FigureComparison]:
     """Runs `source` - a function, or the path of a script - plainly and
-    under `pfig.mpl.capture()`, and compares each figure it makes as
+    under `figo.mpl.capture()`, and compares each figure it makes as
     matplotlib draws it with the same figure as Limelight draws it from the
     captured package. Writes each figure's PNGs to `out_dir/figure-<n>/`, and
     `out_dir/report.md`. pyplot is switched to Agg while it runs (closing
@@ -145,9 +145,9 @@ def compare(
 
     import matplotlib
     import matplotlib.pyplot as plt
-    import pfig
+    import figo
 
-    import pfig.mpl
+    import figo.mpl
 
     from .project import LimelightProject
 
@@ -171,10 +171,10 @@ def compare(
 
         # B -> C: the same script, captured into a package.
         with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always", pfig.mpl.CaptureWarning)
-            with pfig.mpl.capture() as captured:
+            warnings.simplefilter("always", figo.mpl.CaptureWarning)
+            with figo.mpl.capture() as captured:
                 _run(source, seed)
-        messages = [str(warning.message) for warning in caught if issubclass(warning.category, pfig.mpl.CaptureWarning)]
+        messages = [str(warning.message) for warning in caught if issubclass(warning.category, figo.mpl.CaptureWarning)]
         if len(captured) != len(plain):
             raise ValueError(
                 f"the script made {len(plain)} figure(s) but capture() saw {len(captured)}: figures made "
@@ -187,11 +187,11 @@ def compare(
             width, height = figure.mpl_figure.get_size_inches()
             figure.configure(
                 id=figure.id or f"figure-{number}",
-                # A figure has a title (pfig-format.md, 5): the suptitle, else its number.
+                # A figure has a title (figo-format.md, 5): the suptitle, else its number.
                 title=figure.title or (suptitle.get_text() if suptitle is not None else "") or f"Figure {number}",
             )
             if figure.size is None:
-                figure.configure(size=pfig.Size(aspect=float(height / width)))
+                figure.configure(size=figo.Size(aspect=float(height / width)))
             project.add_figure(figure)
         package_dir = Path(tempfile.mkdtemp(prefix="limelight-mpl-compare-")) / "comparison.llf"
         project.write(package_dir)

@@ -13,8 +13,8 @@ from pathlib import Path
 import h5py
 import matplotlib
 import numpy as np
-import pfig
-from pfig.mpl import capturing
+import figo
+from figo.mpl import capturing
 import pytest
 import seriessource as ss
 
@@ -216,7 +216,7 @@ def test_dates_from_a_package_make_a_time_axis(tmp_path: Path) -> None:
     project = _report(days.path)
     panel = project.add_figure(fig.configure(id="daily", title="Daily")).panels[0]
     assert (panel.artists[0].data, panel.artists[0].x) == ("days", "day")
-    assert isinstance(panel.x, pfig.TimeAxis)
+    assert isinstance(panel.x, figo.TimeAxis)
     assert fig.dataset.columns == {}
 
 
@@ -241,13 +241,13 @@ def test_a_figure_drawn_from_other_data_is_stale(tmp_path: Path) -> None:
 # --- figure packages ------------------------------------------------------------
 
 
-@pytest.mark.parametrize("suffix", [".pfigf", ".pfig"])
+@pytest.mark.parametrize("suffix", [".figof", ".figo"])
 def test_a_figure_package_refers_to_its_dataset(tmp_path: Path, suffix: str) -> None:
     simulation = read_dataset(_package(tmp_path))
-    figure_package = _populations(simulation).write_pfig(tmp_path / f"populations{suffix}")
-    if suffix == ".pfigf":
+    figure_package = _populations(simulation).write_figo(tmp_path / f"populations{suffix}")
+    if suffix == ".figof":
         document = _document(figure_package)
-        assert document["pfig"] == 3
+        assert document["figo"] == 3
         assert document["datasets"] == [
             {"kind": "referenced", "id": "simulation", "dataSha256": simulation.data_sha256}
         ]
@@ -261,10 +261,10 @@ def test_a_figure_package_refers_to_its_dataset(tmp_path: Path, suffix: str) -> 
 
 def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    populations = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
+    populations = _populations(simulation).write_figo(tmp_path / "populations.figof")
     fig, ax = mpl_subplots()
     ax.plot(simulation["prey"], simulation["predator"], label="Trajectory")
-    phase = fig.configure(id="phase", title="Phase").write_pfig(tmp_path / "phase.pfigf")
+    phase = fig.configure(id="phase", title="Phase").write_figo(tmp_path / "phase.figof")
 
     project = _report(simulation.path)
     project.add_figure_package(populations)
@@ -276,7 +276,7 @@ def test_two_figure_packages_share_one_dataset(tmp_path: Path) -> None:
 
 def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    figure_package = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
+    figure_package = _populations(simulation).write_figo(tmp_path / "populations.figof")
 
     with pytest.raises(FigurePackageError, match="add it first"):
         LimelightProject(title="r", authors=["a"]).add_figure_package(figure_package)
@@ -293,7 +293,7 @@ def test_adding_a_figure_package_checks_its_references(tmp_path: Path) -> None:
 
 def test_a_retitled_dataset_does_not_make_its_figures_stale(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    figure_package = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
+    figure_package = _populations(simulation).write_figo(tmp_path / "populations.figof")
     retitled = tmp_path / "simulation.ssrec"
     replace(ss.load(retitled), title="A better title").save(retitled, overwrite=True)
     assert read_dataset(retitled).spec.title == "A better title"
@@ -303,7 +303,7 @@ def test_a_retitled_dataset_does_not_make_its_figures_stale(tmp_path: Path) -> N
 
 def test_a_tampered_reference_is_refused(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    figure_package = _populations(simulation).write_pfig(tmp_path / "populations.pfigf")
+    figure_package = _populations(simulation).write_figo(tmp_path / "populations.figof")
     document = _document(figure_package)
     document["datasets"][0]["dataSha256"] = "0" * 64
     (figure_package / "spec.json").write_text(json.dumps(document))
@@ -314,8 +314,8 @@ def test_a_tampered_reference_is_refused(tmp_path: Path) -> None:
 
 def test_the_same_figure_writes_the_same_bytes(tmp_path: Path) -> None:
     simulation = read_dataset(_package(tmp_path))
-    first = _populations(simulation).write_pfig(tmp_path / "a" / "populations.pfig")
-    second = _populations(simulation).write_pfig(tmp_path / "b" / "populations.pfig")
+    first = _populations(simulation).write_figo(tmp_path / "a" / "populations.figo")
+    second = _populations(simulation).write_figo(tmp_path / "b" / "populations.figo")
     with warnings.catch_warnings():
         assert first.read_bytes() == second.read_bytes()
 
@@ -330,7 +330,7 @@ def test_an_hdf_series_goes_through_a_figure_package_as_a_reference(tmp_path: Pa
     fig, ax = mpl_subplots()
     ax.series(recording, "v", label="Recording")
     fig.configure(id="rec", title="Recording")
-    figure_package = fig.write_pfig(tmp_path / "build" / "rec.pfig")
+    figure_package = fig.write_figo(tmp_path / "build" / "rec.figo")
     document = json.loads(zipfile.ZipFile(figure_package).read("spec.json"))
     assert [(item["kind"], item["id"]) for item in document["datasets"]] == [("referenced", "recording")]
 

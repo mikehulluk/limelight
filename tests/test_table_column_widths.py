@@ -5,7 +5,7 @@ app's column sizer, which is built here under Qt's offscreen platform.
 """
 
 from __future__ import annotations
-import pfig
+import figo
 
 import os
 from pathlib import Path
@@ -14,7 +14,7 @@ import pytest
 
 from conftest import edit_figure_document, package_figures
 from limelight import csv_dataset, Figure
-from pfig.mpl.source import table_view_column_formats, table_view_column_width, table_view_row_limit
+from figo.mpl.source import table_view_column_formats, table_view_column_width, table_view_row_limit
 
 from limelight.runtime import LimelightRuntime
 from limelight.errors import LimelightError
@@ -33,7 +33,7 @@ def qt_app():
     return QApplication.instance() or QApplication([])
 
 
-def _package(tmp_path: Path, *column_formats: pfig.ColumnFormat) -> Path:
+def _package(tmp_path: Path, *column_formats: figo.ColumnFormat) -> Path:
     project = LimelightProject(title="Widths", authors=["Test"])
     project.add_dataset(csv_dataset(
         id="events",
@@ -43,7 +43,7 @@ def _package(tmp_path: Path, *column_formats: pfig.ColumnFormat) -> Path:
             "changes": column(["cash: +1.00 → 1.00\ndebt: -2.00 → 8.00", "cash: +1.00 → 2.00"], dtype="text"),
         },
     ))
-    project.add_figure(Figure(id='table', title='Events', table=pfig.Table(data='events', columns=['date', 'event', 'changes'], column_formats=list(column_formats))))
+    project.add_figure(Figure(id='table', title='Events', table=figo.Table(data='events', columns=['date', 'event', 'changes'], column_formats=list(column_formats))))
     folder = tmp_path / "pkg.llf"
     project.write(folder)
     return folder
@@ -84,7 +84,7 @@ def _column_widths(table) -> list[int]:
 
 
 def test_each_kind_of_width_round_trips_and_validates(tmp_path: Path) -> None:
-    manifest, table_view_spec = _manifest_and_spec(_package(tmp_path, pfig.ColumnFormat(column='date', width=pfig.Auto()), pfig.ColumnFormat(column='event', width=pfig.Millimetres(value=30.0)), pfig.ColumnFormat(column='changes', width=pfig.Share(value=2.0))))
+    manifest, table_view_spec = _manifest_and_spec(_package(tmp_path, figo.ColumnFormat(column='date', width=figo.Auto()), figo.ColumnFormat(column='event', width=figo.Millimetres(value=30.0)), figo.ColumnFormat(column='changes', width=figo.Share(value=2.0))))
 
     check_figures(open_limelight(tmp_path / "pkg.llf").figures(), open_limelight(tmp_path / "pkg.llf").datasets())
     assert table_view_column_width(table_view_spec, "date") == ("auto", None)
@@ -93,21 +93,21 @@ def test_each_kind_of_width_round_trips_and_validates(tmp_path: Path) -> None:
 
 
 def test_a_column_with_no_width_is_auto(tmp_path: Path) -> None:
-    _, table_view_spec = _manifest_and_spec(_package(tmp_path, pfig.ColumnFormat(column='date', alignment='center')))
+    _, table_view_spec = _manifest_and_spec(_package(tmp_path, figo.ColumnFormat(column='date', alignment='center')))
 
     assert table_view_column_width(table_view_spec, "date") == ("auto", None)
     assert table_view_column_width(table_view_spec, "event") == ("auto", None)
 
 
-@pytest.mark.parametrize("width", [pfig.Millimetres(value=0.0), pfig.Share(value=-1.0)])
+@pytest.mark.parametrize("width", [figo.Millimetres(value=0.0), figo.Share(value=-1.0)])
 def test_a_non_positive_width_is_refused_by_the_writer(width) -> None:
     with pytest.raises(ValueError, match="must be greater than 0"):
         Figure(id="table", title="Events",
-               table=pfig.Table(data="events", column_formats=[pfig.ColumnFormat(column="changes", width=width)]))
+               table=figo.Table(data="events", column_formats=[figo.ColumnFormat(column="changes", width=width)]))
 
 
 def test_a_non_positive_width_in_a_manifest_is_rejected(tmp_path: Path) -> None:
-    folder = _package(tmp_path, pfig.ColumnFormat(column='event', width=pfig.Millimetres(value=30.0)))
+    folder = _package(tmp_path, figo.ColumnFormat(column='event', width=figo.Millimetres(value=30.0)))
     [figure_id] = package_figures(folder)
 
     def zero_width(document: dict) -> None:
@@ -152,13 +152,13 @@ def test_in_the_app_auto_columns_fit_their_content(qt_app, tmp_path: Path) -> No
 
 
 def test_in_the_app_a_share_column_takes_what_the_others_leave(qt_app, tmp_path: Path) -> None:
-    table = _table_widget(_package(tmp_path, pfig.ColumnFormat(column='changes', width=pfig.Share(value=1.0))), width=1200)
+    table = _table_widget(_package(tmp_path, figo.ColumnFormat(column='changes', width=figo.Share(value=1.0))), width=1200)
 
     assert sum(_column_widths(table)) == pytest.approx(table.viewport().width(), abs=2)
 
 
 def test_in_the_app_a_fixed_column_is_its_width_in_millimetres(qt_app, tmp_path: Path) -> None:
-    table = _table_widget(_package(tmp_path, pfig.ColumnFormat(column='event', width=pfig.Millimetres(value=40.0))), width=1200)
+    table = _table_widget(_package(tmp_path, figo.ColumnFormat(column='event', width=figo.Millimetres(value=40.0))), width=1200)
 
     expected = round(40.0 * table.logicalDpiX() / 25.4)
     assert table.columnWidth(1) == expected
@@ -167,7 +167,7 @@ def test_in_the_app_a_fixed_column_is_its_width_in_millimetres(qt_app, tmp_path:
 def test_in_the_app_columns_are_resized_with_the_view(qt_app, tmp_path: Path) -> None:
     from PySide6.QtWidgets import QApplication
 
-    table = _table_widget(_package(tmp_path, pfig.ColumnFormat(column='changes', width=pfig.Share(value=1.0))), width=1200)
+    table = _table_widget(_package(tmp_path, figo.ColumnFormat(column='changes', width=figo.Share(value=1.0))), width=1200)
     wide = table.columnWidth(2)
     table.resize(700, 300)
     QApplication.processEvents()
@@ -214,7 +214,7 @@ def test_a_short_narrow_table_is_no_bigger_than_its_content(qt_app, tmp_path: Pa
 
 
 def test_a_table_with_a_share_column_may_take_the_whole_width(qt_app, tmp_path: Path) -> None:
-    table = _table_widget(_package(tmp_path, pfig.ColumnFormat(column='changes', width=pfig.Share(value=1.0))), width=1200)
+    table = _table_widget(_package(tmp_path, figo.ColumnFormat(column='changes', width=figo.Share(value=1.0))), width=1200)
 
     assert table.maximumWidth() > 1200
 

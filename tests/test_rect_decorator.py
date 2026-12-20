@@ -1,11 +1,11 @@
-"""The rect decoration: a shaded box bounded on both axes, pfig's `Rect`,
+"""The rect decoration: a shaded box bounded on both axes, figo's `Rect`,
 through the writer and as the reader hands it on."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-import pfig
+import figo
 import pytest
 
 from limelight.errors import LimelightError
@@ -33,7 +33,7 @@ def _package_with_rect(tmp_path: Path, **rect: object) -> Path:
     return folder
 
 
-def _rect(folder: Path) -> pfig.Rect:
+def _rect(folder: Path) -> figo.Rect:
     with open_limelight(folder) as package:
         [view] = package.figures()["fig"].views
     [action] = view.actions
@@ -43,8 +43,8 @@ def _rect(folder: Path) -> pfig.Rect:
 def test_the_writer_makes_a_rect_with_both_ranges() -> None:
     rect = shade(x=(1.0, 2.0), y=(3.0, 4.0), label='box', color='red', alpha=0.5)
 
-    assert rect == pfig.Rect(x_range=pfig.NumberRange(lower=1.0, upper=2.0),
-                                          y_range=pfig.NumberRange(lower=3.0, upper=4.0), label="box", color="red",
+    assert rect == figo.Rect(x_range=figo.NumberRange(lower=1.0, upper=2.0),
+                                          y_range=figo.NumberRange(lower=3.0, upper=4.0), label="box", color="red",
                                           alpha=0.5)
 
 
@@ -52,7 +52,7 @@ def test_date_bounds_become_a_time_range() -> None:
     rect = shade(x=('2024-01-01', '2024-02-01'), y=(0.0, 1.0))
 
     # A day is its start in UTC, as the format writes a time.
-    assert rect.x_range == pfig.TimeRange(start="2024-01-01T00:00:00Z", end="2024-02-01T00:00:00Z")
+    assert rect.x_range == figo.TimeRange(start="2024-01-01T00:00:00Z", end="2024-02-01T00:00:00Z")
 
 
 def test_mixed_date_and_number_bounds_on_one_axis_are_refused() -> None:
@@ -65,8 +65,8 @@ def test_a_rect_round_trips_and_validates(tmp_path: Path) -> None:
     with open_limelight(folder) as package:
         check_figures(package.figures(), package.datasets())
     rect = _rect(folder)
-    assert rect.x_range == pfig.NumberRange(lower=1.0, upper=2.0)
-    assert rect.y_range == pfig.NumberRange(lower=4.0, upper=12.0)
+    assert rect.x_range == figo.NumberRange(lower=1.0, upper=2.0)
+    assert rect.y_range == figo.NumberRange(lower=4.0, upper=12.0)
     assert rect.label == "box"
     assert rect.alpha == 0.25
 
@@ -82,7 +82,7 @@ def test_a_rect_with_a_bad_colour_is_rejected(tmp_path: Path) -> None:
 
 
 def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
-    from pfig.mpl.drawing import render_figure_view
+    from figo.mpl.drawing import render_figure_view
 
     with open_limelight(_package_with_rect(tmp_path, x_lower=-50.0, x_upper=50.0, y_lower=-50.0, y_upper=50.0, label="box")) as package:
         runtime = LimelightRuntime(package, package.manifest())
@@ -106,9 +106,9 @@ def test_a_rect_is_drawn_without_moving_the_axes(tmp_path: Path) -> None:
 def test_a_views_limits_and_bands_take_dates_or_numbers() -> None:
     dated = ViewBuilder('fig', 'v').xlim('2024-01-01', '2024-12-31').vspan('2024-04-01', '2024-06-30')
     numbered = ViewBuilder('fig', 'v').xlim(1.0, 2.0).vspan(1.2, 1.4)
-    dated_ranges = [action.range if isinstance(action, pfig.SetLimits) else action.decoration.range
+    dated_ranges = [action.range if isinstance(action, figo.SetLimits) else action.decoration.range
                     for action in dated.build(["fig-plot"]).actions]
-    numbered_ranges = [action.range if isinstance(action, pfig.SetLimits) else action.decoration.range
+    numbered_ranges = [action.range if isinstance(action, figo.SetLimits) else action.decoration.range
                        for action in numbered.build(["fig-plot"]).actions]
-    assert all(isinstance(range_, pfig.TimeRange) for range_ in dated_ranges) and len(dated_ranges) == 2
-    assert all(isinstance(range_, pfig.NumberRange) for range_ in numbered_ranges) and len(numbered_ranges) == 2
+    assert all(isinstance(range_, figo.TimeRange) for range_ in dated_ranges) and len(dated_ranges) == 2
+    assert all(isinstance(range_, figo.NumberRange) for range_ in numbered_ranges) and len(numbered_ranges) == 2

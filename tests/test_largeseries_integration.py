@@ -11,7 +11,7 @@ from pathlib import Path
 
 import h5py
 import numpy as np
-import pfig
+import figo
 import pytest
 import seriessource as ss
 
@@ -34,7 +34,7 @@ def _hdf_package(tmp_path: Path, rows: int = 1000, **artist_fields: object) -> P
         columns=[hdf_column("value", "/y")],
         step="1 ms", start="0 ms",
     ))
-    project.add_figure(Figure.line(id='fig1', title='Big Series', data='bigseries', x='unused', artists=[pfig.TimeSeries(data='bigseries', y='value', **artist_fields)]))
+    project.add_figure(Figure.line(id='fig1', title='Big Series', data='bigseries', x='unused', artists=[figo.TimeSeries(data='bigseries', y='value', **artist_fields)]))
 
     out_dir = tmp_path / "pkg.llf"
     project.write(out_dir)
@@ -89,11 +89,11 @@ def test_timeseries_artist_bad_fill_is_refused_by_the_writer(tmp_path: Path, art
 def _line_on(figures: dict, datasets: dict, data: str, x: str, y: str) -> None:
     """The one figure's first panel made a number line of one line artist, `data`'s `y` over its `x`."""
     [(figure_id, package)] = figures.items()
-    panel = dataclasses.replace(package.figure.panels[0], x=pfig.ContinuousAxis(),
-                                artists=[pfig.Line(data=data, x=x, y=y)])
+    panel = dataclasses.replace(package.figure.panels[0], x=figo.ContinuousAxis(),
+                                artists=[figo.Line(data=data, x=x, y=y)])
     figure = dataclasses.replace(package.figure, panels=[panel, *package.figure.panels[1:]])
     figures[figure_id] = dataclasses.replace(package, figure=figure,
-                                             datasets=[pfig.ReferencedDataset.of(datasets[data])])
+                                             datasets=[figo.ReferencedDataset.of(datasets[data])])
 
 
 def test_a_line_artist_may_draw_an_hdf_dataset_of_up_to_a_million_rows(tmp_path: Path) -> None:
@@ -128,7 +128,7 @@ def test_one_artist_cannot_pair_columns_of_two_datasets(tmp_path: Path) -> None:
 def _csv_timeseries_package(tmp_path: Path, step, start) -> Path:
     project = LimelightProject(title="CSV Test", authors=["Test"])
     project.add_dataset(csv_dataset(id="csvsrc", columns={"y": [2.0, 4.0, 3.0]}, step=step, start=start))
-    project.add_figure(Figure.line(id='fig2', title='CSV Fig', data='csvsrc', x='unused', artists=[pfig.TimeSeries(data='csvsrc', y='y')], x_axis=pfig.TimeAxis(label='Day', calendar='day')))
+    project.add_figure(Figure.line(id='fig2', title='CSV Fig', data='csvsrc', x='unused', artists=[figo.TimeSeries(data='csvsrc', y='y')], x_axis=figo.TimeAxis(label='Day', calendar='day')))
     project.write(tmp_path / "pkg.llf")
     return tmp_path / "pkg.llf"
 

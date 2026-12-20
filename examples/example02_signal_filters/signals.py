@@ -17,7 +17,7 @@ import numpy as np
 
 import common  # noqa: F401 - puts Limelight on the path
 
-import pfig
+import figo
 
 from limelight import ControlParameter, SyntaxStyle
 
@@ -52,7 +52,7 @@ FILTER = ControlParameter.discrete(
     options=[(config.id, config.label) for config in FILTERS],
     default=FILTERS[0].id,
 )
-FILTER_FORM = pfig.Form(controls=[FILTER.dropdown(label="Filter")])
+FILTER_FORM = figo.Form(controls=[FILTER.dropdown(label="Filter")])
 # The slider on the signal-components figure.
 REFERENCE_LINE_ALPHA = ControlParameter.float(
     id="reference-line-alpha", label="Reference line opacity", default=0.3, min=0.0, max=1.0

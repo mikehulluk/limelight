@@ -199,7 +199,7 @@ def _parser(*, default_rolling_build: bool) -> argparse.ArgumentParser:
         "mpl-compare",
         help="Draw a matplotlib script's figures plainly and through Limelight, and compare them",
         description=(
-            "Runs SCRIPT twice: as it is, saving each figure it makes, and under pfig.mpl.capture(), "
+            "Runs SCRIPT twice: as it is, saving each figure it makes, and under figo.mpl.capture(), "
             "drawing each captured figure as Limelight does. Writes both PNGs, a difference image and a "
             "side-by-side per figure, and report.md, to --out."
         ),

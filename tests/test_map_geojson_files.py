@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pfig
+import figo
 import pytest
 
 from limelight import Figure, LimelightProject
@@ -15,7 +15,7 @@ SHAPES = {"type": "FeatureCollection", "features": []}
 
 
 def _figure(*files: Path) -> Figure:
-    return Figure(id="map", title="Map", map=pfig.Map(layers=[pfig.GeoJsonLayer(file=file) for file in files]))
+    return Figure(id="map", title="Map", map=figo.Map(layers=[figo.GeoJsonLayer(file=file) for file in files]))
 
 
 def _project(*files: Path) -> LimelightProject:
@@ -59,7 +59,7 @@ def test_a_layer_file_is_a_geojson_file(tmp_path: Path) -> None:
 
 
 def test_a_figure_package_carries_its_geojson_layer_into_a_report(tmp_path: Path) -> None:
-    package = _figure(_geojson(tmp_path / "src" / "s.geojson")).write_pfig(tmp_path / "map.pfig")
+    package = _figure(_geojson(tmp_path / "src" / "s.geojson")).write_figo(tmp_path / "map.figo")
     project = LimelightProject(title="t", authors=["tests"])
     project.add_figure_package(package)
     with open_limelight(project.write(tmp_path / "r.llf")) as written:
@@ -84,7 +84,7 @@ def _drawn_map(tmp_path: Path, **layer):
 
     shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)
     project = LimelightProject(title="t", authors=["tests"])
-    project.add_figure(Figure(id='map', title='Map', map=pfig.Map(layers=[pfig.GeoJsonLayer(file=shapes, **layer)])))
+    project.add_figure(Figure(id='map', title='Map', map=figo.Map(layers=[figo.GeoJsonLayer(file=shapes, **layer)])))
     with open_limelight(project.write(tmp_path / "r.llf")) as package:
         manifest, _ = package.checked()
         with warnings.catch_warnings():
@@ -111,6 +111,6 @@ def test_an_unlabelled_layer_is_not(tmp_path: Path) -> None:
 def test_a_layer_holds_only_the_colours_its_author_set(tmp_path: Path) -> None:
     shapes = _geojson(tmp_path / "src" / "square.geojson", SQUARE)
     figure = LimelightProject(title="t", authors=["tests"]).add_figure(
-        Figure(id="map", title="Map", map=pfig.Map(layers=[pfig.GeoJsonLayer(file=shapes, label="Land")])))
+        Figure(id="map", title="Map", map=figo.Map(layers=[figo.GeoJsonLayer(file=shapes, label="Land")])))
     [layer] = figure.map.layers
     assert (layer.fill, layer.stroke, layer.alpha) == (None, None, None)

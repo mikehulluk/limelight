@@ -3,7 +3,7 @@
 This is guidance for structuring a report's figure-building scripts
 (`build_figure_*.py`-style modules, as in `examples/example40_incremental/`)
 so that they build quickly and incrementally, a step per figure package
-(`.pfig`), under a build tool's one-step-per-output model (SCons, in this
+(`.figo`), under a build tool's one-step-per-output model (SCons, in this
 repo; see `incremental-building.md`).
 
 ## The core contract: a pure builder
@@ -20,7 +20,7 @@ def build_figure_scatter(temperature: np.ndarray, pressure: np.ndarray) -> Captu
     return fig.configure(id="scatter", title=..., caption=..., ...)
 ```
 
-The caller - a thin per-figure script that writes it (`fig.write_pfig(out)`),
+The caller - a thin per-figure script that writes it (`fig.write_figo(out)`),
 or a report written in one script - decides what to do with the figure.
 This isn't just tidiness: it's the precondition for a figure being
 buildable, testable, or packageable on its own. A function that reaches into
@@ -106,13 +106,13 @@ load-bearing, and don't block on it - a build that can't write a preview
 report fails to build.
 
 **In a figure step, don't call `fig.savefig(...)` for this at all.**
-`fig.write_pfig(path)` renders and embeds its own preview as part of writing
+`fig.write_figo(path)` renders and embeds its own preview as part of writing
 the package - there is exactly one place a preview gets rendered, with one
 standard default resolution, not one `fig.savefig(..., dpi=110)` call per
 figure script picking its own number. A shared helper naming preview files,
 and every per-figure `savefig` call for this purpose, go away entirely; see `incremental-building.md`'s `FigureContext`
 section for where that resolution default comes from and why a figure's
-`pfig.Size(aspect=...)` has nothing to do with it (it sizes the figure in
+`figo.Size(aspect=...)` has nothing to do with it (it sizes the figure in
 the story, not the preview raster).
 
 ## Keep large series as large series
@@ -135,7 +135,7 @@ a module the figure scripts and the report both import, without a project:
 ```python
 # signals.py
 FILTER = ControlParameter.discrete(id="filter-design", label="Filter", options=[...], default="butterworth-8hz")
-FILTER_FORM = pfig.Form(controls=[FILTER.dropdown(label="Filter")])
+FILTER_FORM = figo.Form(controls=[FILTER.dropdown(label="Filter")])
 
 # build_figure_filtered_output.py
 for config in FILTERS:
@@ -158,7 +158,7 @@ What the dates resolve to picks the axis:
 
 | Plotted on x | Axis |
 |---|---|
-| `datetime.date`s, `datetime64[D]`, a dataset's `date` column | calendar days (`pfig.TimeAxis(calendar="day")`) |
+| `datetime.date`s, `datetime64[D]`, a dataset's `date` column | calendar days (`figo.TimeAxis(calendar="day")`) |
 | `datetime64[M]` - e.g. `dataset["date"].astype("datetime64[M]")` | months (`calendar="month"`) |
 | `datetime`s, `datetime64[s]` ... `[ns]` | UTC instants |
 
@@ -178,13 +178,13 @@ Same inputs, byte-identical spec and data, every time. Concretely:
   the dict was built;
 - if a builder ever needs randomness (jitter, sampling), seed it explicitly;
 - no embedded file metadata: matplotlib writes a creation date into SVG and
-  PDF output and its version into PNG by default. `write_pfig` strips this
+  PDF output and its version into PNG by default. `write_figo` strips this
   from the previews it renders (`savefig(..., metadata=...)` with those
   keys set to `None`); anything else a builder writes with `savefig` should
   do the same.
 
 This matters more here than it would for a one-off script: any caching -
-SCons's content hashes, a `.pfig`'s own content hash -
+SCons's content hashes, a `.figo`'s own content hash -
 is only as good as the assumption that identical inputs really do produce
 identical output. A nondeterministic builder quietly breaks that and causes
 either spurious rebuilds or, worse, stale caches that look fine.
@@ -207,7 +207,7 @@ def main() -> None:
     out = step(__file__)
     readings = read_dataset("_build/data/readings.ssrec")
     fig = build_figure_scatter(readings["temperature"], readings["pressure"])
-    print(fig.write_pfig(out))
+    print(fig.write_figo(out))
 
 
 if __name__ == "__main__":

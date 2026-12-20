@@ -12,7 +12,7 @@ FIGURES = {
 
 data = list(env.Data("build_data.py", DATASETS, ["signals.py", "common.py"]).values())
 figures = [
-    env.Step(script, f"_build/figures/{name}.pfig", ["signals.py", "common.py", data])
+    env.Step(script, f"_build/figures/{name}.figo", ["signals.py", "common.py", data])
     for name, script in FIGURES.items()
 ]
 env.Report("example02-signal-filters", ["signals.py", "common.py", data, figures])

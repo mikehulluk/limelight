@@ -6,8 +6,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable
 
-import pfig
-from pfig.mpl.source import (
+import figo
+from figo.mpl.source import (
     figure_aspect,
     figure_width_px,
 )
@@ -461,7 +461,7 @@ class StoryFigureViewPanel(QWidget):
         self.table.hide()
         self.image_label.show()
 
-    def _show_table(self, figure_model: pfig.Figure) -> None:
+    def _show_table(self, figure_model: figo.Figure) -> None:
         self.mode = "table"
         self.render_timer.stop()
         if self.plot_panel is not None:
