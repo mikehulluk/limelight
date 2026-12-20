@@ -7,6 +7,8 @@ versions may break things.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
 ### Changed: the figure-package format is figo
 
 The format, its package and its extension are now figo: `import figo` and
@@ -1605,7 +1607,10 @@ First release on PyPI, as `limelight-app`.
   `axes_action_add_rect_decorator`; bounds are dates on a calendar axis and
   numbers elsewhere.
 
-[Unreleased]: https://github.com/mikehulluk/limelight/compare/v0.0.27...HEAD
+[Unreleased]: https://github.com/mikehulluk/limelight/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mikehulluk/limelight/compare/v0.0.29...v0.1.0
+[0.0.29]: https://github.com/mikehulluk/limelight/compare/v0.0.28...v0.0.29
+[0.0.28]: https://github.com/mikehulluk/limelight/compare/v0.0.27...v0.0.28
 [0.0.27]: https://github.com/mikehulluk/limelight/compare/v0.0.26...v0.0.27
 [0.0.26]: https://github.com/mikehulluk/limelight/compare/v0.0.25...v0.0.26
 [0.0.25]: https://github.com/mikehulluk/limelight/compare/v0.0.24...v0.0.25
