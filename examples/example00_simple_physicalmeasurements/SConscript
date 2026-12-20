@@ -1,4 +1,4 @@
-# The smallest package, its manifest written by hand: one step.
+# The smallest report, written in one step: its data, its figure and its story.
 Import("env")
 
 env.Report("example00-simple-physicalmeasurements")

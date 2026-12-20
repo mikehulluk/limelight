@@ -1,9 +1,8 @@
 """Build every example and check the package it produces still validates.
 
 The examples are the only place several manifest shapes are exercised end to
-end, and example00 writes its package without `LimelightProject` (its
-`project.json` from the manifest's model), so it is the one package that does
-not follow the writer when the format moves.
+end. (A package written without `LimelightProject` is
+test_package_written_by_hand's.)
 """
 
 from __future__ import annotations

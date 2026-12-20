@@ -243,7 +243,8 @@ can override any style by name.
   package takes the target's place only once written whole
   (`package_io.replacing`).
 - A program writing a package without the writer builds the model and
-  writes it with `manifest.dumps`, as example00 does.
+  writes it with `manifest.dumps`, as
+  `tests/test_package_written_by_hand.py` does.
 
 ## 5. Decisions
 
@@ -267,6 +268,7 @@ can override any style by name.
 5. **An image's width is pfig's.** `displayWidth` is the same object as a
    figure's `size.width` (`{"kind": "mm"}` or `{"kind": "percent"}`), not a
    record of a value and a unit.
-6. **example00 builds its manifest in Python**, from the model, rather
+6. **A package written by hand builds its manifest in Python**
+   (`tests/test_package_written_by_hand.py`), from the model, rather
    than holding it as JSON text: shorter (the typography is the default's,
    not seventeen styles spelled out), and it cannot drift from the format.
