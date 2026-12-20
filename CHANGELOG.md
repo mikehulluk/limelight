@@ -73,8 +73,7 @@ limelight's are gone, and limelight imports figo.mpl's.
   (`LARGE_SERIES_POINTS`: `figo.mpl.capturing`).
 - **Deleted modules** → their figo.mpl home: `limelight.mpl_capture` →
   `figo.mpl.capturing`; `limelight.panel_render` → `figo.mpl.artists`;
-  `limelight.date_axis` → `figo.mpl.dates`; `limelight.figo_values` →
-  `figo.mpl._values`. `limelight.figure_render` keeps only what is
+  `limelight.date_axis` → `figo.mpl.dates`. `limelight.figure_render` keeps only what is
   limelight's (`configure_figure_typography`, `static_figure_view`,
   `render_figure_view_png`, which register a document's fonts);
   `render_figure_view`, `HoverPoint`, `format_hover_x` →
@@ -264,8 +263,7 @@ drawn by its figure id. Give exactly one of `figure=` and `view=`.
   writer's copy, with `entry()`, `write_files()` and `package_prefix`, is
   gone.
 - Gone: `FigureSpec`, `carried_control_parameters`,
-  `LimelightProject.figure_document` (`limelight.writer.figure_document`),
-  `figo_values.CALENDARS`.
+  `LimelightProject.figure_document` (`limelight.writer.figure_document`).
 
 - **Column, not array**, for a dataset's columns:
   `csv_dataset(arrays={...})` → `csv_dataset(columns={...})`;
