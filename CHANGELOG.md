@@ -27,6 +27,10 @@ Modules are named for what they hold. A report script that imports from
   `limelight.datasets`. The names `limelight.writer` re-exported
   (`column`, `csv_dataset`, `ViewBuilder`, `vline`, `ControlParameter`,
   ...) are all `from limelight import ...`, as before.
+- **One `ImageAsset`**, the manifest's. The writer's own (`id`, `path`,
+  `converted`, `entry()`) → `assets.PackagedImage(asset=manifest.ImageAsset,
+  source_path, converted)`; `ResolvedStory.assets` → `.images`.
+  `LimelightProject.image_assets`, which was always empty, is gone.
 - `limelight.qt_app` and `limelight.qt_downloads` → the package
   `limelight.qt`, a module for each part of the app: `qt.app`
   (`run_qt_app`, `prompt_for_package_path`), `qt.window`

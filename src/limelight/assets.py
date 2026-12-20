@@ -104,48 +104,32 @@ class ResolvedStory:
     """
 
     markdown: str
-    assets: list["ImageAsset"]
+    images: list[PackagedImage]
     signatures: list[DocumentSignature]
 
 
-@dataclass
-class ImageAsset:
-    """One image bundled into a package, with, from an SVG, the SVG to print.
+@dataclass(frozen=True)
+class PackagedImage:
+    """One image the story packages: as the manifest declares it (`asset`,
+    `manifest.ImageAsset`), the file the author edited (`source_path`), and
+    the converted bytes (with, from an SVG, the SVG to print).
 
-    ``source_path`` is the file the author edited; ``path`` is where the
-    converted copy lands in the package. The two are unrelated by design: an
-    author organises a source tree for editing, and the project decides the
+    The source and the packaged path are unrelated by design: an author
+    organises a source tree for editing, and the project decides the
     package layout.
     """
 
-    id: str
+    asset: manifest.ImageAsset
     source_path: Path
-    path: str
     converted: ConvertedImage
-    display_width: "pfig.Millimetres | pfig.Percent | None" = None
 
-    @property
-    def svg_path(self) -> str | None:
-        if self.converted.svg_data is None:
-            return None
-        return Path(self.path).with_suffix(".svg").as_posix()
-
-    def write_asset_file(self, package_root: Path) -> None:
-        target = package_root / self.path
+    def write(self, package_root: Path) -> None:
+        """Write the image (and its SVG) into the package at `package_root`."""
+        target = package_root / self.asset.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(self.converted.data)
-        if self.converted.svg_data is not None:
-            (package_root / self.svg_path).write_bytes(self.converted.svg_data)
-
-    def entry(self) -> manifest.ImageAsset:
-        """The image as the manifest declares it."""
-        return manifest.ImageAsset(
-            id=self.id,
-            path=self.path,
-            format=self.converted.format,
-            display_width=self.display_width,
-            svg_path=self.svg_path,
-        )
+        if self.asset.svg_path is not None:
+            (package_root / self.asset.svg_path).write_bytes(self.converted.svg_data)
 
 
 @dataclass(frozen=True)
@@ -167,9 +151,9 @@ def resolve_story(authored: str, images: "StoryImages", *, figures: Sequence[pfi
     their paths, number its `figures`' views (each `(figure id, view)` of
     `views`, and one named after a figure with none) and its images, resolve
     its cross-references, and sign it with `signers`."""
-    assets, packaged_paths = package_story_images(authored, images)
+    packaged, packaged_paths = package_story_images(authored, images)
     used_asset_paths: dict[str, str] = {}
-    for asset in assets:
+    for asset in (image.asset for image in packaged):
         for path in (asset.path, asset.svg_path):
             if path is None:
                 continue
@@ -201,7 +185,7 @@ def resolve_story(authored: str, images: "StoryImages", *, figures: Sequence[pfi
     # prose carries "Figure 3" and the signed document says what it means.
     # A reader numbering the same document the same way gets the same 3.
     anchors = dict(figure_view_numbers)
-    for asset in assets:
+    for asset in (image.asset for image in packaged):
         if asset.path in image_numbers:
             anchors[asset.id] = image_numbers[asset.path]
     markdown = resolve_cross_references(markdown, anchors.get)
@@ -211,19 +195,19 @@ def resolve_story(authored: str, images: "StoryImages", *, figures: Sequence[pfi
     )
     return ResolvedStory(
         markdown=markdown,
-        assets=assets,
+        images=packaged,
         signatures=signatures,
     )
 
 
-def package_story_images(markdown: str, images: "StoryImages") -> tuple[list[ImageAsset], dict[str, str]]:
+def package_story_images(markdown: str, images: "StoryImages") -> tuple[list[PackagedImage], dict[str, str]]:
     """Convert every image the story references and place it in the package."""
 
     declared_by_source = {
         declared.source_path.resolve(): declared for declared in images.declared
     }
     used_sources: set[Path] = set()
-    assets: list[ImageAsset] = []
+    packaged: list[PackagedImage] = []
     packaged_paths: dict[str, str] = {}
     used_ids: set[str] = set()
 
@@ -277,15 +261,11 @@ def package_story_images(markdown: str, images: "StoryImages") -> tuple[list[Ima
             if declared is not None and declared.path is not None
             else image_package_path(images.prefix, resolved_source, converted)
         )
-        assets.append(
-            ImageAsset(
-                id=asset_id,
-                source_path=resolved_source,
-                path=package_path,
-                converted=converted,
-                display_width=declared.display_width if declared is not None else None,
-            )
-        )
+        svg_path = Path(package_path).with_suffix(".svg").as_posix() if converted.svg_data is not None else None
+        asset = manifest.ImageAsset(id=asset_id, path=package_path, format=converted.format,
+                                    display_width=declared.display_width if declared is not None else None,
+                                    svg_path=svg_path)
+        packaged.append(PackagedImage(asset=asset, source_path=resolved_source, converted=converted))
         packaged_paths[source] = package_path
 
     for declared in images.declared:
@@ -297,7 +277,7 @@ def package_story_images(markdown: str, images: "StoryImages") -> tuple[list[Ima
                 declared.source_path,
             )
 
-    return assets, packaged_paths
+    return packaged, packaged_paths
 
 
 def image_package_path(prefix: str, source: Path, converted: ConvertedImage) -> str:

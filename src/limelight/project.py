@@ -19,7 +19,7 @@ from pfig.mpl.build import (
 )
 
 from . import manifest
-from .assets import BundledFontFace, DeclaredImage, ImageAsset, ResolvedStory, StoryImages, bundled_font, resolve_story
+from .assets import BundledFontFace, DeclaredImage, ResolvedStory, StoryImages, bundled_font, resolve_story
 from .builders import Figure, map_files
 from .checks import check_package
 from .datasets import Dataset, as_dataset, save_dataset
@@ -122,7 +122,6 @@ class LimelightProject:
         self._story_markdown: str | None = None
         self._story_base_dir: Path | None = None
         self._story_signers: list[tuple[str, bytes]] = []
-        self._image_assets: list[ImageAsset] = []
         self._declared_images: list[DeclaredImage] = []
         self._resolved_story: ResolvedStory | None = None
         self.image_max_width = DEFAULT_MAX_WIDTH
@@ -167,10 +166,6 @@ class LimelightProject:
     @property
     def code_tokens(self) -> Mapping[str, list[tuple[int, int, int, str]]]:
         return MappingProxyType(self._code_tokens)
-
-    @property
-    def image_assets(self) -> tuple[ImageAsset, ...]:
-        return tuple(self._image_assets)
 
     @property
     def story_markdown(self) -> str | None:
@@ -554,7 +549,7 @@ class LimelightProject:
             metadata=tuple(self._metadata),
             datasets=tuple(dataset_path(dataset_id) for dataset_id in self._datasets),
             figures=tuple(figure_document_path(figure.id) for figure in self._figures),
-            assets=tuple(asset.entry() for asset in resolved.assets),
+            assets=tuple(image.asset for image in resolved.images),
             code_tokens=tuple(manifest.CodeTokens(id=code_id, path=_code_tokens_path(code_id))
                               for code_id in self._code_tokens),
             fonts=self.fonts,
@@ -636,8 +631,8 @@ class LimelightProject:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
 
-        for asset in resolved.assets:
-            asset.write_asset_file(package_root)
+        for image in resolved.images:
+            image.write(package_root)
         for package_path, source in self._font_files.items():
             target = package_root / package_path
             target.parent.mkdir(parents=True, exist_ok=True)
