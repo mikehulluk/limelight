@@ -6,11 +6,9 @@ paths here are relative to it.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 DATA = "_build/data"
 FIGURES = "_build/figures"

@@ -7,11 +7,9 @@ relative to the .ssrec.
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "src"))
 
 # Generated once, outside _build, so `scons -c` leaves it.
 SERIES = "_generated/bigseries.h5"
