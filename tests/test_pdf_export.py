@@ -491,7 +491,7 @@ def qt_app():
     import os
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import limelight.qt_app  # noqa: F401  (QtWebEngine before the application)
+    import limelight.qt  # noqa: F401  (QtWebEngine before the application)
     from PySide6.QtWidgets import QApplication
 
     yield QApplication.instance() or QApplication([])
@@ -499,7 +499,7 @@ def qt_app():
 
 def test_the_window_exports_its_story_to_pdf(qt_app, tmp_path, monkeypatch):
     pytest.importorskip("typst")
-    from limelight import qt_app as qt_module
+    from limelight.qt import window as qt_module
     from limelight.reader import open_limelight
     from limelight.writer import LimelightProject
 

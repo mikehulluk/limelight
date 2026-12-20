@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 @pytest.fixture(scope="module")
 def qt_app():
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
@@ -28,7 +28,8 @@ def _table_rows(table) -> list[list[str]]:
 def test_the_typography_tab_lists_the_fonts_and_the_face_each_style_really_gets(qt_app, tmp_path: Path) -> None:
     from PySide6.QtWidgets import QTableWidget
 
-    from limelight.qt_app import LimelightWindow, _typography_page
+    from limelight.qt.window import LimelightWindow
+    from limelight.qt.document_info import typography_page
 
     project = LimelightProject(title="Type", authors=["Test"])
     project.set_story_markdown("# Heading\n\nBody text.\n", base_dir=Path("."))
@@ -37,7 +38,7 @@ def test_the_typography_tab_lists_the_fonts_and_the_face_each_style_really_gets(
     with open_limelight(tmp_path / "pkg.llf") as package:
         window = LimelightWindow(package, package.manifest())
         try:
-            page = _typography_page(window.runtime)
+            page = typography_page(window.runtime)
             fonts, styles = page.findChildren(QTableWidget)
             font_rows = _table_rows(fonts)
             assert [row[0] for row in font_rows] == ["ubuntu", "noto-sans", "ubuntu-mono", "dejavu-sans-mono"]
@@ -56,7 +57,8 @@ def test_the_typography_tab_lists_the_syntax_styles_and_where_each_comes_from(qt
     from PySide6.QtWidgets import QTableWidget
 
     from limelight import runtime as runtime_module
-    from limelight.qt_app import LimelightWindow, _typography_page
+    from limelight.qt.window import LimelightWindow
+    from limelight.qt.document_info import typography_page
     from limelight.typography import SyntaxStyle, Typography
 
     monkeypatch.setattr(runtime_module, "load_settings", lambda: {"syntax": {"keyword": {"colour": "#7a3e9d"}, "comment": {"italic": True}}})
@@ -68,7 +70,7 @@ def test_the_typography_tab_lists_the_syntax_styles_and_where_each_comes_from(qt
     with open_limelight(tmp_path / "pkg.llf") as package:
         window = LimelightWindow(package, package.manifest())
         try:
-            page = _typography_page(window.runtime)
+            page = typography_page(window.runtime)
             _, _, syntax_table = page.findChildren(QTableWidget)
             assert _table_rows(syntax_table) == [
                 ["variable.state", "#1f4e79", "", "Italic", "Document"],
@@ -82,7 +84,8 @@ def test_the_typography_tab_lists_the_syntax_styles_and_where_each_comes_from(qt
 def test_the_spacing_tab_shows_the_page_and_the_rhythm_in_millimetres(qt_app, tmp_path: Path) -> None:
     from PySide6.QtWidgets import QLabel
 
-    from limelight.qt_app import LimelightWindow, _spacing_page
+    from limelight.qt.window import LimelightWindow
+    from limelight.qt.document_info import spacing_page
 
     project = LimelightProject(title="Space", authors=["Test"])
     project.set_story_markdown("Body text.\n", base_dir=Path("."))
@@ -91,7 +94,7 @@ def test_the_spacing_tab_shows_the_page_and_the_rhythm_in_millimetres(qt_app, tm
     with open_limelight(tmp_path / "pkg.llf") as package:
         window = LimelightWindow(package, package.manifest())
         try:
-            page = _spacing_page(window.runtime)
+            page = spacing_page(window.runtime)
             texts = [label.text() for label in page.findChildren(QLabel)]
             geometry = window.runtime.declared_page_geometry
             spacing = window.runtime.story_spacing

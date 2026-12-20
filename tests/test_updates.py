@@ -189,14 +189,14 @@ def test_sha256sums_are_parsed_and_files_hashed(tmp_path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def qt_app():
-    import limelight.qt_app  # noqa: F401 - QtWebEngine must be imported before the application exists
+    import limelight.qt  # noqa: F401 - QtWebEngine must be imported before the application exists
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
 
 
 def test_update_dialog_offers_what_fits_the_install(qt_app) -> None:
-    from limelight.qt_app import UpdateDialog
+    from limelight.qt.update_dialog import UpdateDialog
 
     release = updates.release_from_payload(RELEASE_PAYLOAD)
     labels = {}
@@ -213,7 +213,7 @@ def test_update_dialog_offers_what_fits_the_install(qt_app) -> None:
 
 
 def test_update_dialog_for_a_checkout_says_how_and_offers_no_upgrade(qt_app, monkeypatch, tmp_path) -> None:
-    from limelight.qt_app import UpdateDialog
+    from limelight.qt.update_dialog import UpdateDialog
 
     monkeypatch.setattr(updates, "editable_checkout", lambda: tmp_path)
     release = updates.release_from_payload(RELEASE_PAYLOAD)
@@ -226,7 +226,7 @@ def test_update_dialog_for_a_checkout_says_how_and_offers_no_upgrade(qt_app, mon
 def test_window_has_the_help_action_and_reports_up_to_date(qt_app, tmp_path: Path, monkeypatch) -> None:
     from PySide6.QtWidgets import QMessageBox
 
-    from limelight.qt_app import LimelightWindow
+    from limelight.qt.window import LimelightWindow
     from limelight.reader import open_limelight
     from limelight.writer import LimelightProject
 

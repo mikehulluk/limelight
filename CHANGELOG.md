@@ -17,6 +17,21 @@ Modules are named for what they hold. A report script that imports from
   `limelight.gui_cli`, which starts the app.
 - `limelight.semantic` → `limelight.checks` (`check_package`,
   `check_story`, `check_figures`, `verify_datasets`).
+- `limelight.qt_app` and `limelight.qt_downloads` → the package
+  `limelight.qt`, a module for each part of the app: `qt.app`
+  (`run_qt_app`, `prompt_for_package_path`), `qt.window`
+  (`LimelightWindow`) and `qt.tabs` (its tabs), `qt.story`,
+  `qt.story_text` and `qt.story_figures` (the story view), `qt.figures`,
+  `qt.tables`, `qt.packages` (the recent list and `StartupPackageDialog`),
+  `qt.downloads` (was `qt_downloads`), `qt.document_info`,
+  `qt.update_dialog`, `qt.progress` and `qt.common`. Helpers that one
+  module now gives another lost their underscore: `_story_html` →
+  `qt.story_text.story_html`, `_populate_table_widget` and
+  `_fit_auto_widths` → `qt.tables.populate_table_widget` and
+  `fit_auto_widths`, `_typography_page` and `_spacing_page` →
+  `qt.document_info.typography_page` and `spacing_page` (with
+  `show_document_information(parent, runtime)`), `_parameter_signature` →
+  `qt.figures.parameter_signature`.
 
 ### Changed: capture and drawing are pfig.mpl's (old → new)
 

@@ -12,7 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 @pytest.fixture(scope="module")
 def qt_app():
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
@@ -45,7 +45,7 @@ def _recent_items(dialog) -> list[str]:
 
 
 def test_a_package_that_is_gone_is_dropped_from_the_recents(settings, tmp_path: Path) -> None:
-    from limelight.qt_app import RECENT_PACKAGES_KEY, add_recent_package, load_recent_packages
+    from limelight.qt.packages import RECENT_PACKAGES_KEY, add_recent_package, load_recent_packages
 
     here = tmp_path / "here.limelight"
     here.mkdir()
@@ -63,7 +63,7 @@ def test_a_package_that_is_gone_is_dropped_from_the_recents(settings, tmp_path: 
 
 
 def test_the_most_recent_comes_first_and_is_never_listed_twice(settings, tmp_path: Path) -> None:
-    from limelight.qt_app import MAX_RECENT_PACKAGES, add_recent_package
+    from limelight.qt.packages import MAX_RECENT_PACKAGES, add_recent_package
 
     packages = []
     for index in range(MAX_RECENT_PACKAGES + 3):
@@ -79,7 +79,7 @@ def test_the_most_recent_comes_first_and_is_never_listed_twice(settings, tmp_pat
 
 
 def test_the_welcome_screen_offers_the_recents_and_opens_one(settings, tmp_path: Path) -> None:
-    from limelight.qt_app import StartupPackageDialog, add_recent_package
+    from limelight.qt.packages import StartupPackageDialog, add_recent_package
 
     package = tmp_path / "recent.limelight"
     package.mkdir()
@@ -96,7 +96,7 @@ def test_the_welcome_screen_offers_the_recents_and_opens_one(settings, tmp_path:
 
 
 def test_the_welcome_screen_has_no_recents_section_when_there_are_none(settings, tmp_path: Path) -> None:
-    from limelight.qt_app import StartupPackageDialog, add_recent_package
+    from limelight.qt.packages import StartupPackageDialog, add_recent_package
 
     gone = tmp_path / "gone.limelight"
     gone.mkdir()

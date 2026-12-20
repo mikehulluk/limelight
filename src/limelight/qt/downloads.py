@@ -48,7 +48,7 @@ import seriessource as ss
 from seriessource import signin
 from seriessource.signin import Device, SignInPlan, Token, TokenStore
 
-from .download_policy import ALLOWED, BLOCKED, Wanted, consent_decisions, plan
+from ..download_policy import ALLOWED, BLOCKED, Wanted, consent_decisions, plan
 
 logger = logging.getLogger("limelight.downloads")
 

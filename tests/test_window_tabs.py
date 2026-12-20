@@ -24,7 +24,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 def qt_app():
     # QtWebEngine has to be imported before the application exists, or the
     # first web view blocks forever; importing the app module does that.
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
@@ -38,7 +38,7 @@ def _tabs(window) -> tuple[list[str], list[str]]:
 
 
 def _open_window(qt_app, folder: Path):
-    from limelight.qt_app import LimelightWindow
+    from limelight.qt.window import LimelightWindow
 
     with open_limelight(folder) as package:
         return LimelightWindow(package, package.manifest())
@@ -132,7 +132,7 @@ def test_a_package_of_tables_alone_has_no_figures_tab(qt_app, tmp_path: Path) ->
 
 
 def test_cache_progress_indicator_shows_builds_and_hides_when_done(qt_app) -> None:
-    from limelight.qt_app import CacheProgressIndicator
+    from limelight.qt.progress import CacheProgressIndicator
 
     indicator = CacheProgressIndicator()
     indicator.LINGER_MS = 0
@@ -176,7 +176,8 @@ def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> Non
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
 
-    from limelight.qt_app import STORY_ZOOM_STEPS, StoryFigureViewPanel
+    from limelight.qt.common import STORY_ZOOM_STEPS
+    from limelight.qt.story_figures import StoryFigureViewPanel
 
     project = LimelightProject(title="Zoom", authors=["Test"])
     project.add_dataset(csv_dataset(id="src", columns={"x": [1.0, 2.0], "y": [3.0, 4.0]}))

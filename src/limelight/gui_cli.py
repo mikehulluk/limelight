@@ -26,7 +26,7 @@ def run_app(path: str | None = None, *, debug_timing: bool = False, dbg_server_p
     log_path = configure_logging()
     logger.info("Starting Limelight app for %s; log file is %s", path, log_path)
     try:
-        from .qt_app import prompt_for_package_path, run_qt_app
+        from .qt.app import prompt_for_package_path, run_qt_app
     except ImportError as error:
         logger.exception("Could not import Limelight Qt application dependencies")
         raise LimelightError(GUI_MISSING_MESSAGE) from error

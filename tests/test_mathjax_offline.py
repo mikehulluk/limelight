@@ -35,7 +35,7 @@ EQUATIONS = [
 
 @pytest.fixture(scope="module")
 def qt_app():
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
@@ -58,9 +58,9 @@ def _local_path(uri: str) -> Path:
 
 @pytest.mark.parametrize("maths_font", list(MATHS_FONTS))
 def test_the_story_page_loads_mathjax_and_its_font_from_limelight_itself(tmp_path: Path, maths_font: str) -> None:
-    from limelight.qt_app import MATHJAX_FONTS, MATHJAX_SCRIPT, _story_html
+    from limelight.qt.story_text import MATHJAX_FONTS, MATHJAX_SCRIPT, story_html
 
-    page = _story_html("<p>\\(x\\)</p>", _runtime(tmp_path, maths_font))
+    page = story_html("<p>\\(x\\)</p>", _runtime(tmp_path, maths_font))
     assert not re.search(r"https?://", page)
     assert _local_path(MATHJAX_SCRIPT).is_file()
     font = MATHS_FONTS[maths_font].mathjax
@@ -73,7 +73,7 @@ def test_maths_is_set_with_no_network(qt_app, tmp_path: Path, maths_font: str) -
     from PySide6.QtCore import QEventLoop, QTimer, QUrl
     from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineUrlRequestInterceptor
 
-    from limelight.qt_app import _story_html
+    from limelight.qt.story_text import story_html
 
     refused: list[str] = []
 
@@ -86,7 +86,7 @@ def test_maths_is_set_with_no_network(qt_app, tmp_path: Path, maths_font: str) -
 
     body = "".join(f"<p>\\[{tex}\\]</p>" for tex in EQUATIONS)
     story = tmp_path / "story.html"
-    story.write_text(_story_html(body, _runtime(tmp_path, maths_font)), encoding="utf-8")
+    story.write_text(story_html(body, _runtime(tmp_path, maths_font)), encoding="utf-8")
 
     profile = QWebEngineProfile()
     interceptor = Offline()

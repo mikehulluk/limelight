@@ -238,10 +238,10 @@ def test_both_renderers_constrain_a_story_image_to_its_column() -> None:
     """
 
     from limelight.runtime import STORY_IMAGE_CSS
-    from limelight.qt_app import _story_html
+    from limelight.qt.story_text import story_html
 
     assert "max-width: 100%" in STORY_IMAGE_CSS
-    panel_document = _story_html("<p>body</p>", _story_runtime())
+    panel_document = story_html("<p>body</p>", _story_runtime())
     assert "img.limelight-story-image" in panel_document
     assert "max-width: 100%" in panel_document
 
@@ -254,9 +254,9 @@ def test_the_story_body_does_not_let_child_margins_escape() -> None:
     still renders it. The panel is sized from that measurement.
     """
 
-    from limelight.qt_app import _story_html
+    from limelight.qt.story_text import story_html
 
-    assert "display: flow-root" in _story_html("<p>body</p>", _story_runtime())
+    assert "display: flow-root" in story_html("<p>body</p>", _story_runtime())
 
 
 def test_a_width_written_at_the_reference_is_applied() -> None:

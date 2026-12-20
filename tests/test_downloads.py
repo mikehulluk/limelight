@@ -206,14 +206,14 @@ def test_signatures_on_a_remote_file_verify_without_downloading_it(tmp_path: Pat
 @pytest.fixture
 def qt_app():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
 
 
 def test_the_settings_dialog_lists_and_forgets_hosts(qt_app) -> None:
-    from limelight.qt_downloads import SettingsDialog
+    from limelight.qt.downloads import SettingsDialog
 
     ss.downloads.decide("a.example.org", "allow")
     ss.downloads.decide("b.example.org", "block")
@@ -240,7 +240,7 @@ def _runtime(folder: Path):
 
 
 def test_an_allowed_host_is_downloaded_without_asking(qt_app, tmp_path: Path, monkeypatch, https_server) -> None:
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     folder, h5 = _package(tmp_path)
     ss.downloads.decide("data.example.org", "allow")
@@ -260,7 +260,7 @@ def test_an_allowed_host_is_downloaded_without_asking(qt_app, tmp_path: Path, mo
 def test_an_allowed_parent_domain_does_not_cover_a_subdomain(qt_app, tmp_path: Path, monkeypatch) -> None:
     from PySide6.QtWidgets import QDialog
 
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     folder, _ = _package(tmp_path)
     ss.downloads.decide("example.org", "allow")
@@ -283,7 +283,7 @@ def test_an_allowed_parent_domain_does_not_cover_a_subdomain(qt_app, tmp_path: P
 def test_the_reader_is_asked_and_can_remember_allow(qt_app, tmp_path: Path, monkeypatch, https_server) -> None:
     from PySide6.QtWidgets import QDialog
 
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     folder, h5 = _package(tmp_path)
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))
@@ -310,7 +310,7 @@ def test_the_reader_is_asked_and_can_remember_allow(qt_app, tmp_path: Path, monk
 def test_dont_download_and_remember_blocks_the_host(qt_app, tmp_path: Path, monkeypatch, https_server) -> None:
     from PySide6.QtWidgets import QDialog
 
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     folder, _ = _package(tmp_path)
 
@@ -337,7 +337,7 @@ def test_dont_download_and_remember_blocks_the_host(qt_app, tmp_path: Path, monk
 def test_a_declined_download_fetches_nothing(qt_app, tmp_path: Path, monkeypatch, https_server) -> None:
     from PySide6.QtWidgets import QDialog
 
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     folder, h5 = _package(tmp_path)
     monkeypatch.setattr(qt_downloads.ConsentDialog, "exec", lambda self: QDialog.DialogCode.Rejected)
@@ -358,8 +358,8 @@ def test_the_window_is_shown_before_anything_is_fetched(qt_app, tmp_path: Path, 
 
     from PySide6.QtWidgets import QDialog
 
-    from limelight import qt_downloads
-    from limelight.qt_app import LimelightWindow
+    from limelight.qt import downloads as qt_downloads
+    from limelight.qt.window import LimelightWindow
 
     folder, h5 = _package(tmp_path)
     https_server.route("GET", URL, Reply(200, h5.read_bytes()))

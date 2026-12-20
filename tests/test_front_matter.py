@@ -85,13 +85,13 @@ def test_the_pdf_opens_with_the_front_matter(tmp_path: Path) -> None:
 
 def test_the_viewer_opens_with_the_front_matter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    qt_app = pytest.importorskip("limelight.qt_app")
+    qt_story = pytest.importorskip("limelight.qt.story")
     from PySide6.QtWidgets import QApplication, QPushButton
 
     application = QApplication.instance() or QApplication([])
     with open_limelight(_package(tmp_path, EVERYTHING)) as package:
         runtime = LimelightRuntime(package, package.manifest())
-        panel = qt_app.StoryBlockPanel(runtime)
+        panel = qt_story.StoryBlockPanel(runtime)
         try:
             panel.show_blocks(runtime.story_blocks, runtime.story_sections)
             pages = [panel._widget_at(index) for index in range(3)]
@@ -188,13 +188,13 @@ def test_an_empty_list_is_left_out_of_the_pdf_and_the_viewer(tmp_path: Path) -> 
     assert "Only prose" in pages[0] and "Just a paragraph" in pages[1]
     assert not any("Contents" in page or "Table of Figures" in page for page in pages)
 
-    qt_app = pytest.importorskip("limelight.qt_app")
+    qt_story = pytest.importorskip("limelight.qt.story")
     from PySide6.QtWidgets import QApplication
 
     application = QApplication.instance() or QApplication([])
     with open_limelight(package_path) as package:
         runtime = LimelightRuntime(package, package.manifest())
-        panel = qt_app.StoryBlockPanel(runtime)
+        panel = qt_story.StoryBlockPanel(runtime)
         try:
             front_matter = [spec[1][0].__name__ for spec in panel._front_matter_specs(runtime.story_sections)]
         finally:

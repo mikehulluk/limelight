@@ -27,7 +27,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 @pytest.fixture(scope="module")
 def qt_app():
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
@@ -60,7 +60,7 @@ def _manifest_and_spec(folder: Path):
 def _table_widget(folder: Path, width: int):
     from PySide6.QtWidgets import QTableWidget
 
-    from limelight.qt_app import _populate_table_widget
+    from limelight.qt.tables import populate_table_widget
 
     with open_limelight(folder) as package:
         runtime = LimelightRuntime(package, package.manifest())
@@ -72,7 +72,7 @@ def _table_widget(folder: Path, width: int):
             column_formats=table_view_column_formats(table_view_spec),
         )
         table = QTableWidget()
-        _populate_table_widget(table, preview, table_view_spec, runtime=runtime)
+        populate_table_widget(table, preview, table_view_spec, runtime=runtime)
     table.resize(width, 300)
     table.show()
     table._ll_column_sizer.apply()
@@ -128,16 +128,16 @@ def test_the_pdf_table_takes_its_widths_as_typst_tracks() -> None:
 
 
 def test_auto_widths_stay_natural_when_they_fit() -> None:
-    from limelight.qt_app import _fit_auto_widths
+    from limelight.qt.tables import fit_auto_widths
 
-    assert _fit_auto_widths([100, 50, 200], 400) == [100, 50, 200]
+    assert fit_auto_widths([100, 50, 200], 400) == [100, 50, 200]
 
 
 def test_when_auto_widths_do_not_fit_only_the_widest_are_cut() -> None:
-    from limelight.qt_app import _fit_auto_widths
+    from limelight.qt.tables import fit_auto_widths
 
-    assert _fit_auto_widths([100, 50, 400], 300) == [100, 50, 150]
-    assert _fit_auto_widths([300, 50, 400], 350) == [150, 50, 150]
+    assert fit_auto_widths([100, 50, 400], 300) == [100, 50, 150]
+    assert fit_auto_widths([300, 50, 400], 350) == [150, 50, 150]
 
 
 def test_in_the_app_auto_columns_fit_their_content(qt_app, tmp_path: Path) -> None:
@@ -222,7 +222,7 @@ def test_a_table_with_a_share_column_may_take_the_whole_width(qt_app, tmp_path: 
 def test_in_the_tables_tab_the_caption_sits_under_a_short_table(qt_app, tmp_path: Path) -> None:
     from PySide6.QtWidgets import QApplication
 
-    from limelight.qt_app import LimelightWindow
+    from limelight.qt.window import LimelightWindow
 
     with open_limelight(_package(tmp_path)) as package:
         window = LimelightWindow(package, package.manifest())

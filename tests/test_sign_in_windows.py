@@ -71,7 +71,7 @@ def _site(server) -> None:
 @pytest.fixture
 def qt_app():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import limelight.qt_app  # noqa: F401
+    import limelight.qt  # noqa: F401
     from PySide6.QtWidgets import QApplication
 
     return QApplication.instance() or QApplication([])
@@ -104,7 +104,7 @@ def test_a_host_is_named_as_seriessource_names_it() -> None:
 
 
 def test_the_consent_dialog_decisions(qt_app) -> None:
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
     from limelight.download_policy import consent_decisions
 
     assert consent_decisions(True, ["a.example.org"]) == {"a.example.org": "allow"}
@@ -140,7 +140,7 @@ def _wait_for(dialog, qt_app) -> None:
 
 
 def test_the_sign_in_dialog_opens_the_plain_link_and_takes_the_token(qt_app) -> None:
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     opened: list[str] = []
     dialog = qt_downloads.SignInDialog(
@@ -156,7 +156,7 @@ def test_the_sign_in_dialog_opens_the_plain_link_and_takes_the_token(qt_app) -> 
 
 
 def test_the_sign_in_dialog_shows_a_denial(qt_app) -> None:
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     def denied(*_a, **_k):
         raise ss.SignInDenied("Denied")
@@ -172,7 +172,7 @@ def test_the_sign_in_dialog_shows_a_denial(qt_app) -> None:
 def test_the_app_signs_in_on_the_gui_thread_and_retries_the_file(qt_app, https_server, monkeypatch) -> None:
     from PySide6.QtWidgets import QDialog
 
-    from limelight import qt_downloads
+    from limelight.qt import downloads as qt_downloads
 
     _site(https_server)
     ss.downloads.decide("data.example.org", "allow")

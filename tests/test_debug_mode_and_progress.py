@@ -18,7 +18,7 @@ from conftest import view_of
 @pytest.fixture(scope="module")
 def qt_app():
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import limelight.qt_app  # noqa: F401  (QtWebEngine before the application)
+    import limelight.qt  # noqa: F401  (QtWebEngine before the application)
     from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance() or QApplication([])
@@ -36,19 +36,20 @@ def _package(tmp_path: Path) -> Path:
 
 
 def test_debug_mode_is_one_flag_shared_by_menu_and_figure_toolbar(qt_app, tmp_path: Path) -> None:
-    from limelight.qt_app import LimelightWindow, _parameter_signature
+    from limelight.qt.window import LimelightWindow
+    from limelight.qt.figures import parameter_signature
 
     with open_limelight(_package(tmp_path)) as package:
         window = LimelightWindow(package, package.manifest())
         try:
             assert window.runtime.debug_ui is False
-            plain = _parameter_signature(window.runtime)
+            plain = parameter_signature(window.runtime)
 
             window.debug_ui_action.trigger()
             assert window.runtime.debug_ui is True
             assert window.figure_view_panel.debug_action.isChecked()
             # A cached static render is only good for the mode it was made in.
-            assert _parameter_signature(window.runtime) != plain
+            assert parameter_signature(window.runtime) != plain
 
             window.figure_view_panel.debug_action.trigger()
             assert window.runtime.debug_ui is False
@@ -58,7 +59,7 @@ def test_debug_mode_is_one_flag_shared_by_menu_and_figure_toolbar(qt_app, tmp_pa
 
 
 def test_render_progress_counts_a_burst(qt_app) -> None:
-    from limelight.qt_app import RenderProgressIndicator
+    from limelight.qt.progress import RenderProgressIndicator
 
     indicator = RenderProgressIndicator()
     indicator.report(0, 3)
