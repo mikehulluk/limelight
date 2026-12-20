@@ -12,7 +12,7 @@ versions may break things.
 ### Changed: the figure-package format is figo
 
 The format, its package and its extension are now figo: `import figo` and
-`figo.mpl`, the dependency `figo[mpl]`, a figure package `.figo` (a zip) or
+`figo.mpl`, the dependency `figo-format[mpl]` (figo on PyPI, where the name figo is reserved), a figure package `.figo` (a zip) or
 `.figof` (a folder), headed `"figo": 3` (still version 3), and a figure
 script's `CapturingFigure.write_figo`. Packages written under the old name
 are refused: rebuild them. Nothing is kept under the old names.

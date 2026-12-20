@@ -380,7 +380,7 @@ wheels = [
 ]
 
 [[package]]
-name = "figo"
+name = "figo-format"
 version = "0.0.1"
 source = { editable = "../lightspeed/figo" }
 dependencies = [
@@ -813,7 +813,7 @@ name = "limelight-app"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
-    { name = "figo", extra = ["mpl"] },
+    { name = "figo-format", extra = ["mpl"] },
     { name = "filelock" },
     { name = "fonttools" },
     { name = "h5py" },
@@ -850,7 +850,7 @@ packaging = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", specifier = ">=42.0" },
-    { name = "figo", extras = ["mpl"], editable = "../lightspeed/figo" },
+    { name = "figo-format", extras = ["mpl"], editable = "../lightspeed/figo" },
     { name = "filelock", specifier = ">=3.12" },
     { name = "fonttools", specifier = ">=4.40" },
     { name = "h5py", specifier = ">=3.10" },
