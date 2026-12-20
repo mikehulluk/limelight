@@ -229,3 +229,75 @@ def test_ctrl_wheel_over_a_figure_zooms_the_story(qt_app, tmp_path: Path) -> Non
         assert story._zoom == 1.0
     finally:
         window.close()
+
+
+def test_story_and_popped_out_figures_draw_their_view_by_id(qt_app, tmp_path: Path) -> None:
+    """Each story figure, and its pop-out, draws the view it places, looked
+    up by its id: the view's limits, with the reader's parameter values."""
+    from limelight import column
+    from limelight.qt.story_figures import StoryFigureViewPanel
+
+    scenario = ControlParameter.discrete(id="scenario", label="Scenario", options=[("a", "A"), ("b", "B")], default="a")
+    project = LimelightProject(title="Views", authors=["Test"])
+    project.add_dataset(csv_dataset(id="d", columns={
+        "x": column([0.0, 1.0, 2.0, 3.0], dtype="double"), "y": column([0.0, 1.0, 4.0, 9.0], dtype="double"),
+        "z": column([1.0, 2.0, 3.0, 4.0], dtype="double")}))
+    project.add_figure(Figure.line(id="fig", title="Fig", data="d", x="x", artists=[
+        "y", pfig.Line(data=None, y="z", label="z", visible_when=scenario.when("b"))],
+        forms=[pfig.Form(controls=[scenario.dropdown()])]))
+    project.add_view(view_of(project, "fig", id="zoom").xlim(0.5, 1.5))
+    project.add_view(view_of(project, "fig", id="whole"))
+    project.set_story_markdown("# Story\n\n@figure(zoom)\n\n@figure(whole)\n", base_dir=tmp_path)
+    folder = tmp_path / "pkg.llf"
+    project.write(folder)
+
+    def lines(figure) -> list[str]:
+        return [line.get_label() for line in figure.axes[0].get_lines()]
+
+    window = _open_window(qt_app, folder)
+    try:
+        story = window.story_blocks
+        qt_app.processEvents()
+        panels = [story.layout.itemAt(i).widget() for i in range(story.layout.count())
+                  if isinstance(story.layout.itemAt(i).widget(), StoryFigureViewPanel)]
+        assert [(panel.view_id, panel.figure_id, panel.figure_number) for panel in panels] == [
+            ("zoom", "fig", 1), ("whole", "fig", 2)]
+
+        # Explored in place, the story's figure is the view.
+        zoom, whole = panels
+        zoom._explore_inline()
+        assert zoom.plot_panel.figure.axes[0].get_xlim() == pytest.approx((0.5, 1.5))
+        assert lines(zoom.plot_panel.figure) == ["y"]
+
+        # Popped out, each view has a window of its own, kept by its id.
+        zoom._popout()
+        whole._popout()
+        assert set(window.figure_view_windows) == {("fig", "zoom"), ("fig", "whole")}
+        zoomed = window.figure_view_windows[("fig", "zoom")]
+        assert zoomed.windowTitle().startswith("Figure 1")
+        assert zoomed.figure_view_panel.figure.axes[0].get_xlim() == pytest.approx((0.5, 1.5))
+        assert window.figure_view_windows[("fig", "whole")].figure_view_panel.figure.axes[0].get_xlim() != (
+            pytest.approx((0.5, 1.5)))
+
+        # A parameter set by the reader redraws every view with it, the view's limits kept.
+        assert window.runtime.set_control_parameter_value("scenario", "b")
+        window._on_parameter_changed()
+        assert lines(zoomed.figure_view_panel.figure) == ["y", "z"]
+        assert lines(zoom.plot_panel.figure) == ["y", "z"]
+        assert zoomed.figure_view_panel.figure.axes[0].get_xlim() == pytest.approx((0.5, 1.5))
+
+        # The static render is cached by view id and the parameters' values.
+        whole.redraw()
+        for _ in range(200):
+            qt_app.processEvents()
+            if any(key[0] == "whole" for key in story.image_cache):
+                break
+            story.figure_pool.waitForDone(50)
+        [key] = [key for key in story.image_cache if key[0] == "whole"]
+        assert ("scenario", "b") in key[1]
+
+        # The Figures tab's bare figure is the figure as written, in a window of its own.
+        window._open_or_focus_figure("fig")
+        assert ("fig", None) in window.figure_view_windows
+    finally:
+        window.close()
