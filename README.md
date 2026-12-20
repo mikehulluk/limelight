@@ -9,9 +9,10 @@ describes, the figure specs drawn from them, and a story that walks a reader
 through the analysis. The app opens either form, validates the manifest,
 resolves the data, renders the figures, and follows the story.
 
-Packages are meant to be produced by libraries and tools rather than by hand;
-`limelight.writer` is the Python library for building them, and
-`limelight.reader` for opening them without the app.
+Packages are meant to be produced by libraries and tools rather than by hand:
+the `limelight` package is the Python library for writing them (see
+[Write a report](#write-a-report)), and `limelight.reader` opens them
+without the app.
 
 ## Installing
 
@@ -24,8 +25,7 @@ The distribution is `limelight-app` (PyPI would not allow plain `limelight`),
 but the package imports as `limelight` and the commands are named as below.
 The `gui` extra is Qt (PySide6), which only the desktop app and `LL pdf`
 need, and Typst, which `LL pdf` sets the story's PDF with; a program that
-builds or reads packages with `limelight.writer` and `limelight.reader` leaves
-it out.
+only builds or reads packages leaves it out.
 
 A package's manifest, `project.json`, is JSON designed as pfig's and
 seriessource's documents are: headed `"limelight": 1`, closed, strictly
@@ -34,6 +34,46 @@ specification; `limelight.manifest` its model.
 
 Native installers for Windows, macOS and Linux are built by `packaging/`;
 see `packaging/README.md`.
+
+## Write a report
+
+A report is a `LimelightProject`: datasets, figures, a story in Markdown that
+places them, and settings. A figure drawn with matplotlib is captured as it
+is drawn (`mpl_subplots`, pfig.mpl's), and the story places it by its id:
+
+```python
+import numpy as np
+
+from limelight import LimelightProject, mpl_subplots
+
+t = np.linspace(0.0, 2.0, 200)
+fig, ax = mpl_subplots()
+ax.plot(t, np.sin(2 * np.pi * t), label="sin")
+ax.set_xlabel("Time (s)")
+ax.set_ylabel("Signal")
+fig.configure(id="wave", title="A wave", caption="Two periods of a sine.")
+
+project = LimelightProject(title="A minimal report", authors=["Me"])
+project.add_figure(fig)
+project.set_story_markdown("# A wave\n\nIt goes up and down.\n\n@figure(wave)\n")
+project.write("minimal.limelight")
+```
+
+The figure's data travels with it, and `write` refuses a project a reader
+would refuse (a story placing a figure there is not, say) before writing
+anything. Then:
+
+```bash
+LL minimal.limelight            # read it in the app
+LL verify minimal.limelight     # check it as the app does
+LL pdf minimal.limelight        # set its story as minimal.pdf
+```
+
+A figure can also be built in Python from pfig's model (`Figure` and
+`Panel`), with views (`fig.view("id").xlim(...)`) and controls
+(`ControlParameter`); `examples/example00_simple_physicalmeasurements/` is
+a report written that way in one script. Data a figure shares with others is
+a dataset (`csv_dataset`, `hdf_dataset`, see [Datasets](#datasets)).
 
 ## Using it
 
@@ -52,14 +92,82 @@ native installers have: an entry in the applications menu, a taskbar icon,
 and `.limelight` files that open with Limelight. `LL desktop-entry --remove`
 takes it away again.
 
-Each folder in `examples/` is a sample report built a step at a time - the
-data written once as datasets (seriessource `.ssrec` files beside their
-data), each figure a figure package, then the report - with an `SConscript`
-listing its steps.
-`examples/example40_incremental/` is the one to read first. `uv run scons
+Each folder in `examples/` is a sample report. `example00` is the smallest,
+written in one step; the others are built a step at a time (see [Building a
+report with SCons](#building-a-report-with-scons)), and
+`examples/example40_incremental/` is the one to read for that. `uv run scons
 -j8` builds every example into `_build/examples/`, each as a `.limelight`
 bundle and a proof PDF; `uv run scons -j8 example01-lotka-volterra` builds
-one. SCons compares contents, so only what changed is rebuilt.
+one.
+
+## Building a report with SCons
+
+A report whose data and figures take a while to make is built a step at a
+time: a data step writes its datasets once, a step per figure writes a
+figure package, and the report step gathers them. SCons runs each step when
+what it reads has changed, comparing contents, so changing one figure's
+script redraws that figure and rewrites the report, and nothing else.
+`limelight.scons` gives an SCons environment the steps:
+
+```py
+# SConstruct
+import os
+
+import limelight.scons
+
+env = Environment(ENV=dict(os.environ))
+limelight.scons.generate(env, out="#_build")
+env.SConscript("report/SConscript", exports="env")
+```
+
+```py
+# report/SConscript
+Import("env")
+data = env.Data("build_data.py", ["readings"], ["raw/readings.csv"])
+trace = env.Step("build_figure_trace.py", "_build/figures/trace.pfig", [data["readings"]])
+env.Report("my-report", [data["readings"], trace])
+```
+
+`env.Data` writes `_build/data/<id>.ssrec` for each dataset named,
+`env.Step` runs a script for the targets given, and `env.Report` runs
+`build_report.py` for `<out>/my-report.limelight`, then proofs it with `LL
+pdf`. Each step is a script given the path to write; `limelight.build.step`
+moves to the script's folder and returns that path:
+
+```py
+# report/build_figure_trace.py
+from limelight import mpl_subplots, read_dataset
+from limelight.build import step
+
+out = step(__file__)
+readings = read_dataset("_build/data/readings.ssrec")
+fig, ax = mpl_subplots()
+ax.series(readings, "temperature")
+fig.configure(id="trace", title="Temperature")
+fig.write_pfig(out)
+```
+
+and the report adds what the other steps made:
+
+```py
+# report/build_report.py
+from limelight import LimelightProject
+from limelight.build import step
+
+out = step(__file__)
+project = LimelightProject(title="Readings", authors=["Me"])
+project.add_dataset("_build/data/readings.ssrec")
+project.add_figure_package("_build/figures/trace.pfig")
+project.set_story_markdown_file("story.md")
+project.write(out)
+```
+
+A figure package refers to the datasets it plots by id and digest, so the
+data is held once, by the report. Every step also depends on the installed
+limelight, seriessource, pfig and lightspeed, so upgrading one rebuilds
+everything. `doc/design/incremental-building.md` is the design, and
+`doc/design/capturing-figure-best-practices.md` how to write a figure's
+script.
 
 ## Datasets
 
@@ -89,10 +197,12 @@ SHA-256 and size in bytes instead (downloading and reading are
 seriessource's):
 
 ```python
+from limelight import hdf_column, hdf_dataset
+
 project.add_dataset(hdf_dataset(
     id="recording",
-    hdf5_path="recording.h5",  # checked against the bindings, then left out
-    y_arrays=[hdf_array("voltage", "/v")],
+    hdf5_path="recording.h5",  # checked against the columns, then left out
+    columns=[hdf_column("voltage", "/v")],
     url="https://data.example.org/recording.h5",
 ))
 ```
@@ -136,18 +246,18 @@ Each array names an integer status dataset beside its values (or a column of
 a 2-D one), and the dataset declares what each code means:
 
 ```python
-from limelight import StatusCode
+import seriessource as ss
 
 project.add_dataset(hdf_dataset(
-    id="recording",
+    id="channels",
     hdf5_path="recording.h5",
     status_codes=[
-        StatusCode(0, "valid", "Valid"),
-        StatusCode(1, "absent", "Bad read", marker="cross", color="#d62728"),
-        StatusCode(2, "skip", "Not scheduled"),
-        StatusCode(3, "absent", "Row gap", marker="none"),
+        ss.StatusCode(0, "valid", label="Valid"),
+        ss.StatusCode(1, "absent", label="Bad read", marker="cross", color="#d62728"),
+        ss.StatusCode(2, "skip", label="Not scheduled"),
+        ss.StatusCode(3, "absent", label="Row gap", marker="none"),
     ],
-    y_arrays=[hdf_array(f"ch{j}", "/values", column=j, status="/status", status_column=j) for j in range(3)],
+    columns=[hdf_column(f"ch{j}", "/values", column=j, status="/status", status_column=j) for j in range(3)],
 ))
 ```
 
@@ -203,7 +313,7 @@ Tokens are labelled in three places:
   ```` ```python {tokens=listing} ````, and the file,
   `story/code/listing.json`, is `{"tokens": [[line, start, length, label],
   ...]}`, lines and columns from 0 in Unicode code points. It is declared in
-  the manifest's `codeTokens` list; `Project.add_code_tokens` writes both,
+  the manifest's `codeTokens` list; `project.add_code_tokens` writes both,
   and any lexer can make them - `examples/example02_signal_filters/`
   uses Python's own `tokenize`. A fence without tokens is set plain on
   screen; in the PDF Typst highlights it by its language.
@@ -220,7 +330,7 @@ so a document that names only those (the default: Ubuntu, falling back to
 Noto Sans) needs nothing installed. A `system` font is used where the
 reader's machine has it and skipped where it does not, so it goes first in a
 stack, never last. A `bundled` font travels in the package, one static file
-per weight with its licence beside it (`Project.add_bundled_font`); most
+per weight with its licence beside it (`project.add_bundled_font`); most
 open licences allow this and ask for exactly that, while a font that came
 with an operating system usually may not be redistributed. The fonts
 Limelight ships are under the Ubuntu Font Licence and the SIL Open Font
@@ -232,3 +342,9 @@ Licence, in `src/limelight/fonts/` with their licence texts.
 uv sync --all-extras --all-groups
 uv run pytest
 ```
+
+The library's modules: `project` (`LimelightProject`), `builders` (`Figure`,
+`Panel`, `FigureContext`), `assets` (the story's images, bundled fonts),
+`datasets`, `manifest` (the model of `project.json`), `checks` (what writing
+and reading refuse), `reader`, `runtime` (a package opened for reading,
+without Qt), `pdf_export` and `cli`; the desktop app is `limelight.qt`.

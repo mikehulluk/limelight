@@ -234,7 +234,7 @@ can override any style by name.
   once, values in range, fonts and the typography naming them). The result
   is the typed model, `limelight.manifest.Manifest`, which every renderer
   reads. `checked()` then loads the datasets and checks the figures against
-  them (`semantic.check_figures`).
+  them (`checks.check_figures`).
 - **Writing** is `LimelightProject.write`, which builds the model
   (`LimelightProject.manifest()`) and writes `manifest.dumps(manifest)`:
   the same rules checked first, then keys sorted, two-space indent, UTF-8

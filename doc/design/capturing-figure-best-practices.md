@@ -2,18 +2,16 @@
 
 This is guidance for structuring a report's figure-building scripts
 (`build_figure_*.py`-style modules, as in `examples/example40_incremental/`)
-so that they build quickly and incrementally - under a build tool's
-one-step-per-output model (SCons, in this repo), and more fully once figure packages
-(`.pfig`/`.pfigf`, see `incremental-building.md`) exist. Most of this applies
-today, independent of `.pfig`; the last section is what changes once it
-ships.
+so that they build quickly and incrementally, a step per figure package
+(`.pfig`), under a build tool's one-step-per-output model (SCons, in this
+repo; see `incremental-building.md`).
 
 ## The core contract: a pure builder
 
 Every figure-building function should:
 
 - take only plain data (arrays, scalars, paths) as arguments,
-- return a configured `CapturingFigure` (and any `FigureView`s it defines),
+- return a configured `CapturingFigure`, with the views it defines (`fig.view("id")`),
 - and **never receive or touch a `LimelightProject`.**
 
 ```python
@@ -22,14 +20,12 @@ def build_figure_scatter(temperature: np.ndarray, pressure: np.ndarray) -> Captu
     return fig.configure(id="scatter", title=..., caption=..., ...)
 ```
 
-The caller - without figure packages, the report's build script
-(`build_report.py`); with `.pfig`, a thin per-figure
-script that also calls `fig.write_pfig(...)` - decides if and when to add
-the figure to a project. This isn't just tidiness: it's the precondition
-for a figure ever being buildable, testable, or packageable on its own. A
-function that reaches into a project to register itself can't become a
-build step with one clean output, and can't be swapped for a `.pfig`
-reader later without changing its signature.
+The caller - a thin per-figure script that writes it (`fig.write_pfig(out)`),
+or a report written in one script - decides what to do with the figure.
+This isn't just tidiness: it's the precondition for a figure being
+buildable, testable, or packageable on its own. A function that reaches into
+a project to register itself can't become a build step with one clean
+output.
 
 ## Load expensive data once; share it as plain values
 
@@ -48,18 +44,14 @@ import build_data
 def build_figure_scatter(temperature, pressure) -> CapturingFigure: ...
 ```
 
-Without figure packages, the caller (`build_report.py`) loads once and passes the same
-in-memory values into every figure builder, so the CSV parse is a single
-step. Once each figure is its own build step, each figure is also its
-own process, and loading in each one would mean parsing the raw CSVs once
-per figure. So the parse becomes its own rule: `build_data.py` reads the raw
-sources once and writes an intermediate file (an HDF5 under `_build/data/`),
-and every figure rule depends on that file and reads it - a cheap read, not
-a re-parse. The figure modules still import loading *functions* from
-`build_data.py`; what changes is that those functions read the intermediate
-file rather than the raw sources. A shared HDF5 is also what lets figures
-that plot the same series share one dataset (see "Sharing a dataset across
-figures" below).
+Each figure is its own build step, so its own process, and loading in each
+one would mean parsing the raw sources once per figure. So the parse is its
+own step: `build_data.py` reads the raw sources once and writes a dataset
+(`write_dataset`, an `.ssrec` under `_build/data/`, with an HDF5 file beside
+it for a large one), and every figure step depends on that dataset and
+reads it (`read_dataset`) - a cheap read, not a re-parse. A shared dataset
+is also what lets figures that plot the same series share their data (see
+"Sharing a dataset across figures" below).
 
 ## One figure, one file - once there's more than a couple
 
@@ -91,15 +83,15 @@ need to end up pointing at one dataset, not two. The rule:
 - the two figures still don't need a reference to each other, only to the
   same `CapturingDataset` object.
 
-**With one rule per figure, this handshake no longer applies:** it relies
+**With one step per figure, this handshake does not apply:** it relies
 on object identity, which only works within one project-building process.
 Instead, shared data becomes a **dataset**: the data rule writes it once
 as an `.ssrec` (`write_dataset`), each figure script reads it
 (`read_dataset`) and plots its columns, and the figure package records a
 reference to it rather than a copy, for each artist whose columns all come
 from one table of it. The report adds the dataset, then the figure packages.
-(`dataset-packages.md` describes the dataset packages this replaced.) `examples/example01_lotka_volterra/` is the pattern: one
-data rule writes each simulation once, and a rule per figure plots them.
+`examples/example01_lotka_volterra/` is the pattern: one data step writes
+each simulation once, and a step per figure plots them.
 
 ## Dev-preview images are a convenience, never a requirement
 
@@ -113,15 +105,15 @@ load-bearing, and don't block on it - a build that can't write a preview
 (no write access to a scratch directory, say) should never be the reason a
 report fails to build.
 
-**Once `.pfig` exists, stop calling `fig.savefig(...)` for this at all.**
+**In a figure step, don't call `fig.savefig(...)` for this at all.**
 `fig.write_pfig(path)` renders and embeds its own preview as part of writing
 the package - there is exactly one place a preview gets rendered, with one
 standard default resolution, not one `fig.savefig(..., dpi=110)` call per
 figure script picking its own number. A shared helper naming preview files,
 and every per-figure `savefig` call for this purpose, go away entirely; see `incremental-building.md`'s `FigureContext`
 section for where that resolution default comes from and why a figure's
-`FigureSize(aspect=...)` has nothing to do with it (it sizes the interactive
-figure in the story, not the preview raster).
+`pfig.Size(aspect=...)` has nothing to do with it (it sizes the figure in
+the story, not the preview raster).
 
 ## Keep large series as large series
 
@@ -131,7 +123,8 @@ lightspeed path automatically; an explicit `ax.series(dataset, "column")` or
 large series get forced down the small `CapturingDataset`/CSV path (or vice
 versa) - besides the runtime cost, line, scatter and stem artists read at
 most 1,000,000 rows, and a large series lets a figure's data live in its own
-file that a `.pfigf` folder can simply name instead of copying.
+file, which a report written as a folder (`.llf`) names where it is instead
+of copying.
 
 ## Lines a control shows and hides
 
@@ -142,7 +135,7 @@ a module the figure scripts and the report both import, without a project:
 ```python
 # signals.py
 FILTER = ControlParameter.discrete(id="filter-design", label="Filter", options=[...], default="butterworth-8hz")
-FILTER_FORM = FormSpec(controls=[FILTER.dropdown(label="Filter")])
+FILTER_FORM = pfig.Form(controls=[FILTER.dropdown(label="Filter")])
 
 # build_figure_filtered_output.py
 for config in FILTERS:
@@ -165,13 +158,13 @@ What the dates resolve to picks the axis:
 
 | Plotted on x | Axis |
 |---|---|
-| `datetime.date`s, `datetime64[D]`, a dataset package's `date` column | calendar days (`CalendarDay`) |
-| `datetime64[M]` - e.g. `package["date"].astype("datetime64[M]")` | months (`monthOrdinal1970`) |
+| `datetime.date`s, `datetime64[D]`, a dataset's `date` column | calendar days (`pfig.TimeAxis(calendar="day")`) |
+| `datetime64[M]` - e.g. `dataset["date"].astype("datetime64[M]")` | months (`calendar="month"`) |
 | `datetime`s, `datetime64[s]` ... `[ns]` | UTC instants |
 
 One panel's x holds one kind; convert the others (`.astype("datetime64[D]")`).
-A line drawn from a package against an x the script made - months from the
-package's dates - still refers to the package for its y: only the x is
+A line drawn from a dataset against an x the script made - months from the
+dataset's dates - still refers to the dataset for its y: only the x is
 captured. `set_xlim`, `axvline` and `axvspan` take dates on any of the three.
 
 ## Determinism
@@ -196,35 +189,42 @@ is only as good as the assumption that identical inputs really do produce
 identical output. A nondeterministic builder quietly breaks that and causes
 either spurious rebuilds or, worse, stale caches that look fine.
 
-## Once `.pfig` exists: the shape each figure script takes
+## The shape each figure script takes
 
-Without `.pfig`, a figure module exports a pure builder function, and
-`build_report.py` is the only thing that calls it and adds the result to
-a project. With `.pfig`, each figure module becomes runnable on its own:
+A figure module exports its pure builder, and runs on its own as a build
+step:
 
 ```python
 # build_figure_scatter.py
+from limelight import CapturingFigure, read_dataset
+from limelight.build import step
+
+
 def build_figure_scatter(temperature, pressure) -> CapturingFigure: ...
 
+
 def main() -> None:
-    temperature, pressure = ...  # whatever this figure alone needs loaded
-    fig = build_figure_scatter(temperature, pressure)
-    fig.write_pfig("_build/figures/scatter.pfigf")
+    out = step(__file__)
+    readings = read_dataset("_build/data/readings.ssrec")
+    fig = build_figure_scatter(readings["temperature"], readings["pressure"])
+    print(fig.write_pfig(out))
+
 
 if __name__ == "__main__":
     main()
 ```
 
-and `build_report.py` shrinks to gluing already-compiled figures and the
-story markdown together:
+and `build_report.py` glues the compiled figures and the story together:
 
 ```python
+out = step(__file__)
+project.add_dataset("_build/data/readings.ssrec")
 for path in figure_package_paths:
     project.add_figure_package(path)
-project.set_story_markdown(..., base_dir=ROOT)
+project.set_story_markdown_file("story.md")
+project.write(out)
 ```
 
-The pure-builder function itself doesn't change at all - this is purely
-about what wraps it at the bottom of the file and what `build_report.py`
-does with the result - which is why getting the pure-builder contract
-right today is what makes the move to `.pfig` cheap later.
+The pure builder is the same function a report written in one script
+would call and add with `project.add_figure(fig)`: only what wraps it
+differs.
